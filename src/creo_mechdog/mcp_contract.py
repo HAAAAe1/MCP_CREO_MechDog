@@ -17,11 +17,22 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-#: A compact family entry is an index. Two hints ride along because a client must
-#: see them before choosing a route: ``limits_note`` (DEV-081/F05) and
-#: ``runtime_admission`` (FEAT-074, the callback requirement of a direct blend).
+#: A compact family entry is an index. Hints ride along because a client must
+#: see them before choosing a route: ``limits_note`` (DEV-081/F05),
+#: ``runtime_admission`` (FEAT-074, the callback requirement of a direct blend),
+#: and ``runtime_callable``/``runtime_status`` (0.49.0 feedback: enabled only
+#: means registered; the compact page must say whether the route can be
+#: submitted on this release/session).
 FAMILY_INDEX_KEYS = frozenset(
-    {"enabled", "tool", "limits_note", "runtime_admission", "runtime_ready"}
+    {
+        "enabled",
+        "tool",
+        "limits_note",
+        "runtime_admission",
+        "runtime_ready",
+        "runtime_callable",
+        "runtime_status",
+    }
 )
 
 SECTION = "families"
