@@ -285,6 +285,38 @@ class BlendCallbackSetupTests(unittest.TestCase):
         self.assertEqual(value["readiness"], "unknown")
         self.assertEqual(value["reason"], "disconnect_failed")
 
+    def test_not_loaded_probe_records_a_connected_channel(self):
+        # 0.49.0 feedback: a read-only callback probe that succeeds but finds
+        # the callback not loaded must not look like a disconnected Toolkit
+        # channel, otherwise normal modeling admission is invalidated.
+        self.prepare(self.build, self.digest)
+        (self.build / "creo_worker.exe").touch()
+        result = subprocess.CompletedProcess(
+            [],
+            0,
+            json.dumps(
+                {
+                    "connected": True,
+                    "disconnect_code": 0,
+                    "direct_blend_callback": {
+                        "readiness": "not_loaded",
+                        "reason": "recorded_application_not_active",
+                    },
+                }
+            ).encode(),
+        )
+        with (
+            patch.object(bridge, "ROOT", self.build.parent),
+            patch.object(bridge, "toolkit_lock", return_value=contextlib.nullcontext()),
+            patch.object(bridge, "native_environment", return_value={}),
+            patch.object(bridge, "record_channel_health") as health,
+            patch.object(bridge.subprocess, "run", return_value=result),
+        ):
+            value = bridge.callback_status()
+        self.assertEqual(value["readiness"], "not_loaded")
+        self.assertTrue(health.call_args_list)
+        self.assertTrue(all(call.args[0] is True for call in health.call_args_list))
+
     def test_real_channel_contention_reports_unknown_and_preserves_the_holder(self):
         self.prepare(self.build, self.digest)
         (self.build / "creo_worker.exe").touch()

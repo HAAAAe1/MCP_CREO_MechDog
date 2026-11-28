@@ -326,6 +326,8 @@ class Bug139Admission(Bug139StartupFixture):
         message = str(caught.exception)
         self.assertIn("toolkit_code=-38", message)
         self.assertIn("connect_timeout_seconds=7", message)
+        self.assertIn("creo_startup_status(retry=true)", message)
+        self.assertIn("force_new_session=true", message)
         self.assertIn("No modeling job was queued", message)
 
 

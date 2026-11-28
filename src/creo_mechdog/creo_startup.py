@@ -993,8 +993,10 @@ class CreoStartup:
         toolkit_code = native.get("toolkit_code")
         raise RuntimeError(
             f"Creo is not ready ({value['state']}): {value['message']}; "
-            f"last toolkit_code={toolkit_code!r}, connect_timeout_seconds={probe_timeout}; "
-            f"poll creo_startup_status. No modeling job was queued."
+            f"last toolkit_code={toolkit_code!r}, connect_timeout_seconds={probe_timeout}. "
+            "Recovery: call creo_startup_status(retry=true) to re-verify the channel (add "
+            "force_new_session=true only when the session must be relaunched), then resubmit. "
+            "No modeling job was queued."
         )
 
     def session_report(self, snapshot: dict | None = None) -> dict:
