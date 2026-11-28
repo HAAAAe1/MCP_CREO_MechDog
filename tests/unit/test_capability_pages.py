@@ -36,9 +36,52 @@ class CapabilityPageRules(unittest.TestCase):
         self.assertEqual(compact["support_status"], PAYLOAD["support_status"])
         self.assertIn("pagination", compact)
         self.assertIn("families", compact)
-        self.assertEqual(compact["families"]["family_0"], {"enabled": True, "tool": "t0"})
+        self.assertEqual(
+            compact["families"]["family_0"],
+            {
+                "enabled": True,
+                "runtime_callable": True,
+                "runtime_status": "unverified",
+                "tool": "t0",
+            },
+        )
+        self.assertEqual(compact["runtime_callable_summary"]["status"], "ready")
         encoded = len(str(compact).encode("utf-8"))
         self.assertLess(encoded, pages.PAGE_BYTES)
+
+    def test_compact_distinguishes_registered_from_runtime_callable(self):
+        payload = {
+            **PAYLOAD,
+            "families": {
+                "surface_loft": {
+                    "enabled": True,
+                    "runtime_ready": False,
+                    "tool": "creo_surface_loft",
+                    "runtime_admission": {"status": "not_ready"},
+                },
+                "loft": {"enabled": True, "runtime_ready": False, "tool": "creo_loft"},
+                "extrude": {"enabled": True, "tool": "creo_execute_plan"},
+            },
+        }
+        pages.reset_snapshot()
+        compact = pages.capabilities_response(lambda: payload)
+        families = compact["families"]
+        self.assertTrue(families["surface_loft"]["enabled"])
+        self.assertFalse(families["surface_loft"]["runtime_callable"])
+        self.assertEqual(
+            families["surface_loft"]["runtime_status"],
+            "registered_but_unavailable_on_this_release",
+        )
+        self.assertEqual(
+            compact["runtime_callable_summary"]["blocked_families"], ["surface_loft", "loft"]
+        )
+        self.assertEqual(
+            compact["runtime_callable_summary"]["enabled_but_not_callable"],
+            ["surface_loft", "loft"],
+        )
+        self.assertTrue(families["extrude"]["runtime_callable"])
+        self.assertEqual(compact["runtime_callable_summary"]["status"], "partial")
+        self.assertLess(len(str(compact).encode("utf-8")), pages.PAGE_BYTES)
 
     def test_compact_rejects_section_and_cursor(self):
         for kwargs in ({"section": "overview"}, {"cursor": encode_cursor({"offset": 0})}):

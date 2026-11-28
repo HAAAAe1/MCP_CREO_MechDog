@@ -18,6 +18,9 @@ class WindowObservations(unittest.TestCase):
         self.assertEqual(result[10]["top_level_count"], 2)
         self.assertEqual(result[11]["state"], "hidden_only")
         self.assertTrue(result[11]["hung_window_observed"])
+        self.assertIn("not proof", result[11]["hung_window_note"])
+        self.assertIn("unresponsive", result[11]["hung_window_note"])
+        self.assertNotIn("hung_window_note", result[10])
         self.assertEqual(result[12]["state"], "none_observed")
 
     def test_access_failure_is_unknown_not_no_window(self):

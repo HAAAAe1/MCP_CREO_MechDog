@@ -99,15 +99,39 @@ def _section_entries(payload: dict, section: str) -> list[tuple[str, object]]:
     return [(key, value)]
 
 
+def _runtime_status(family: object) -> str:
+    """Say whether a family can be submitted now, not only whether it is registered."""
+    if not isinstance(family, dict):
+        return "unknown"
+    if family.get("enabled") is False:
+        return "disabled"
+    ready = family.get("runtime_ready")
+    if ready is True:
+        return "callable"
+    if ready is False:
+        return "registered_but_unavailable_on_this_release"
+    return "unverified" if family.get("enabled") is True else "unknown"
+
+
+def _runtime_callable(family: object, status: str) -> bool | None:
+    if status in ("callable", "unverified"):
+        return True
+    if status in ("disabled", "registered_but_unavailable_on_this_release"):
+        return False
+    return None
+
+
 def _section_summary(payload: dict) -> dict:
     families = payload.get("families", {})
-    summary = {
-        name: {
+    summary = {}
+    for name, family in families.items():
+        status = _runtime_status(family)
+        summary[name] = {
             "enabled": family.get("enabled") if isinstance(family, dict) else None,
+            "runtime_callable": _runtime_callable(family, status),
+            "runtime_status": status,
             **({"tool": family["tool"]} if isinstance(family, dict) and "tool" in family else {}),
         }
-        for name, family in families.items()
-    }
     for name in COMPACT_LIMITS:
         family = families.get(name)
         if name in summary and isinstance(family, dict) and isinstance(family.get("limits"), str):
@@ -153,10 +177,36 @@ def _compact(snapshot: dict) -> dict:
         if isinstance(examples, list)
         else None
     )
+    families_summary = _section_summary(snapshot["payload"])
+    blocked = [
+        name for name, entry in families_summary.items() if entry.get("runtime_callable") is False
+    ]
     overview.update(
         {
             "detail": "compact",
-            "families": _section_summary(snapshot["payload"]),
+            "families": families_summary,
+            # BUG-201 / 0.49.0 feedback: enabled=true only means "registered".
+            # This top-level verdict names the families a client cannot submit
+            # on the current release/session, so the compact page cannot be read
+            # as "everything enabled is callable".
+            "runtime_callable_summary": {
+                "status": "ready" if not blocked else "partial",
+                "family_count": len(families_summary),
+                "callable_family_count": sum(
+                    1
+                    for entry in families_summary.values()
+                    if entry.get("runtime_callable") is True
+                ),
+                "blocked_families": blocked,
+                "enabled_but_not_callable": [
+                    name for name in blocked if families_summary[name].get("enabled") is True
+                ],
+                "note": (
+                    "runtime_callable=false means registered but not executable on this "
+                    "release/session; use runtime_status and runtime_admission for the "
+                    "reason and recovery. enabled only means the tool is registered."
+                ),
+            },
             **({"known_limitations": limitation_hint} if limitation_hint else {}),
             **({"plan_examples": example_hint} if example_hint else {}),
             "pagination": {

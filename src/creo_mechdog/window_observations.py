@@ -50,12 +50,14 @@ def window_observations(pids: set[int]) -> dict[int, dict]:
     for pid in pids:
         owned = [(visible, hung) for owner, visible, hung in rows if owner == pid]
         count = sum(visible for visible, _ in owned)
-        result[pid] = {
+        hung = any(value for _, value in owned)
+        visible_hung = any(visible and value for visible, value in owned)
+        entry = {
             "state": "visible" if count else "hidden_only" if owned else "none_observed",
             "top_level_count": len(owned),
             "visible_count": count,
-            "hung_window_observed": any(hung for _, hung in owned),
-            "visible_hung_window_observed": any(visible and hung for visible, hung in owned),
+            "hung_window_observed": hung,
+            "visible_hung_window_observed": visible_hung,
             "hung_implies_modal": False,
             "window_title": None,
             "window_title_unavailable_reason": (
@@ -64,6 +66,15 @@ def window_observations(pids: set[int]) -> dict[int, dict]:
             ),
             "scope": "current Windows desktop; window absence does not prove process failure",
         }
+        if hung and not visible_hung:
+            # 0.49.0 feedback: the hidden launcher window's message timeout is
+            # routinely read as "Creo is unresponsive" even while jobs succeed.
+            entry["hung_window_note"] = (
+                "hung_window_observed is a hidden-window message-timeout signal, not proof "
+                "that the Creo session is unresponsive or modal; visible_hung_window_observed "
+                "is the visible-window signal."
+            )
+        result[pid] = entry
     return result
 
 

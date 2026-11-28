@@ -85,6 +85,7 @@ class LoftRuntimeReadinessTests(unittest.TestCase):
         self.assertIn("operations_note", payload)
         for op in payload["registered_but_unavailable_operations"]:
             self.assertNotIn(op, payload["operations"])
+        capability_pages.reset_snapshot()
         compact = capability_pages.capabilities_response(lambda: payload, detail="compact")
         self.assertIn("runtime_ready", compact["families"]["loft"])
         self.assertIn("runtime_ready", compact["families"]["surface_loft"])
