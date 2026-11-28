@@ -11,5 +11,5 @@
 
 ## 剩余待验收 / 待规划
 
-- 在交互桌面手动启动 Creo 10 回调后，实机补验同一 `model_id` 上 `creo_loft` 追加 Blend（原特征保留、`revision` 推进、保存重载与失败回滚）。
+- ~~在交互桌面手动启动 Creo 10 回调后，实机补验同一 `model_id` 上 `creo_loft` 追加 Blend（原特征保留、`revision` 推进、保存重载与失败回滚）。~~ 已于 2026-11-28 完成：`model_id=556dc53053cb41a5b3fb69ea4c410dd9` 追加 job `1ff9b0f81742475cbdea47d63333b072`，revision 3→4，原特征 56 与新特征 90 均保留，`saved_file_reloaded_and_verified=true`。证据：`live/summary.json`。
 - 免回调向已有零件追加放样，以及 7 截面 / 带导线实心放样能力仍待后续独立规划与 SDK 评估。

@@ -13,8 +13,8 @@
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
-| 待复现/待核实 | 31 |
-| 已有修复但待验收 | 104 |
+| 待复现/待核实 | 30 |
+| 已有修复但待验收 | 105 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -43,7 +43,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-004](BACKLOG_COMPLETED.md#legacy-bug-004) | P1 | 待复现/待核实 | 未排期 | 核对对象句柄、种子身份、直线/平滑/三截面编辑和重载；依赖：需可用 Creo 12 会话与原始失败输入。 |
 | [BUG-011](BACKLOG_COMPLETED.md#legacy-bug-011) | P1 | 待复现/待核实 | 未排期 | 取得状态查询与提交时间线，标明快照时间及实时性；依赖：需真实异常通道现场；禁止主动制造。 |
 | [BUG-012](BACKLOG_COMPLETED.md#legacy-bug-012) | P1 | 待复现/待核实 | 未排期 | 区分未尝试/成功/失败/未知；核对新件无检查点和旧字段兼容；依赖：需失败样例与当前回执对照。 |
-| [BUG-014](work-items/BUG-014.md) | P1 | 待复现/待核实 | 未排期 | counts=null 与后续查询有值的时点/来源差异及恢复失败路径仍待核对。 |
 | [BUG-015](BACKLOG_COMPLETED.md#legacy-bug-015) | P2 | 待复现/待核实 | 未排期 | 以真实 body ID 做干净件/组合件保存重载对照，定位保存阶段；依赖：t30_probe 模型、原生返回与 Creo 会话。 |
 | [BUG-016](BACKLOG_COMPLETED.md#legacy-bug-016) | P2 | 待复现/待核实 | 未排期 | 核对 side、工具面与切除语义，做双侧几何、体积及重载对照；依赖：原报告操作输入及 Creo 可用会话。 |
 | [BUG-018](BACKLOG_COMPLETED.md#legacy-bug-018) | P2 | 待复现/待核实 | 未排期 | 逐输入结果契约已实施；历史 effect/status 矛盾需按当前返回核对，关联 T02/T13。 |
@@ -74,13 +73,14 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-014](work-items/BUG-014.md) | P1 | 已有修复但待验收 | 0.51.0 | 0.49.0 外部报告装配计数假零已复现并修复：装配 `counts.surfaces/edges/quilts/bodies` 与 `merged_counts` 输出 null 并标 `not_applicable_for_assembly`，`counts.components`/体积/面积保留，普通零件真实零仍为 0；Creo 10 两实体装配三入口实机通过。剩：Creo 9 外部 29 实例原案不在本机重放。 |
 | [DEV-114](work-items/DEV-114.md) | P1 | 已有修复但待验收 | 0.50.1 | 修正 runner 工厂识别，Windows 两项清理用例并发 200 次通过；0.49.0 外部反馈两次全测 run ID 与 `2779c367`/`2670da41` 托管 CI 绿色结果已回填；剩：无。 |
 | [BUG-202](work-items/BUG-202.md) | P1 | 已有修复但待验收 | 0.50.0 | 面板锁未知 `model_id` 披露/活动持有者保护与退役、无 Creo `restore_baseline`/`accept_live` 提交前拒绝并保留状态已通过 Creo 10 实机；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [DEV-113](work-items/DEV-113.md) | P1 | 已有修复但待验收 | 0.50.0 | `test_startup_retry.py` 改用显式事件握手消除 `join(2)` 竞态，隔离 `2×60` 与并发 `3×120` 压测均为 0 失败；剩：托管 CI 同并发复测。 |
-| [BUG-203](work-items/BUG-203.md) | P1 | 已有修复但待验收 | 0.50.0 | 分离公开 `weld_pairs` 与内部 `weld_plan`，40 弧等价夹具实机验证显式报错/仅 weld 拒绝/`snap_endpoints` `184.9802 mm³` 重载通过；剩：外部 `scripts/gear10.json`、Creo 9/12.4 与 WorkBuddy 黑盒。 |
-| [BUG-204](work-items/BUG-204.md) | P1 | 已有修复但待验收 | 0.50.0 | 定位冷启动 `not_loaded` 根因为 `protkdat` `delay_start true`；`startup`/`session` 补非阻塞 `callback_advisory`，`callback_status` 输出 `affected_operations`/`recovery_steps` 与 Creo 10 冷启动一致；剩：交互桌面手动启动回调后最小 `creo_loft` 创建、Creo 9/12.4 与 WorkBuddy 黑盒。 |
-| [BUG-205](work-items/BUG-205.md) | P1 | 已有修复但待验收 | 0.50.0 | Creo 10（release 42）`element_tree`（含 `accept_unverified_completion=true`）提交前拒绝并在 `creo_capabilities` compact 明确披露；剩：交互桌面启动回调后 `resident_panel` 100 mm² 曲面复验、Creo 9/12.4 与 WorkBuddy 黑盒。 |
-| [BUG-206](work-items/BUG-206.md) | P2 | 已有修复但待验收 | 0.50.0 | `creo_list_seeds` 输出精确 9 组合与 `5/straight` 缺失并标明 `new_part_only`，Creo 10 `5/straight` 拒绝与 `2/straight` 重载通过；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-203](work-items/BUG-203.md) | P1 | 已有修复但待验收 | 0.51.0 | 分离公开 `weld_pairs` 与内部 `weld_plan`；2026-11-28 新基线 40 弧 10 轮廓等价夹具复验：默认 weld 创建 job 前给出可执行诊断、显式 20 对 pairs 提交前拒绝、`snap_endpoints` job `c086775f…` `snap_applied_pairs=40`、体积 `184.9801642 mm³`、保存重载通过；剩：外部 `scripts/gear10.json`、Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-204](work-items/BUG-204.md) | P1 | 已有修复但待验收 | 0.51.0 | 定位冷启动 `not_loaded` 根因为 `protkdat` `delay_start true`；补非阻塞 `callback_advisory` 与恢复提示（`creo_startup_status(retry=true)`）。0.49.0 反馈实机：仅 `not_loaded` 时普通拉伸成功（未被连带失效），真实断连按预期预检拒绝且无 job，恢复后拉伸成功；拒绝文案已补显式 retry 指引。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-205](work-items/BUG-205.md) | P1 | 已有修复但待验收 | 0.51.0 | Creo 10（release 42）`element_tree`（含 `accept_unverified_completion=true`）提交前拒绝；桌面加载回调后最小 loft、`resident_panel` 100 mm² 开放曲面、同 model 追加 loft 三项实机通过（均 saved/reload）；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-206](work-items/BUG-206.md) | P2 | 已有修复但待验收 | 0.51.0 | `creo_list_seeds` 输出精确 9 组合与 `5/straight` 缺失并标明 `new_part_only`、显式 2–20；Creo 10 `5/straight`/`7/straight` 创建 job 前拒绝、默认 `2/straight` 新建体积 5131.268 mm³ 且 saved/reload 通过；剩：Creo 9/12.4、WorkBuddy 黑盒与 7 段内置种子功能范围。 |
 | [BUG-207](work-items/BUG-207.md) | P1 | 已有修复但待验收 | 0.50.0 | 修正混合弧 `selection_reason`、补 `autodim→coordinates` 回退与 `PRO_2D_ELLIPSE` `coordinates` 标注/偏差快照，Creo 10 混合弧三路与偏置椭圆 `max_deviation=0.0` 重载通过；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-208](work-items/BUG-208.md) | P1 | 已有修复但待验收 | 0.50.0 | `boolean_bodies` 支持活动初始体 `-5778`（4625.0 mm³、1 实体、重载通过）与空 `-5778` 拒绝（`BOOLEAN_BODY_NOT_FOUND`）及正+正对照（12000.0 mm³）；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-209](work-items/BUG-209.md) | P2 | 已有修复但待验收 | 0.50.0 | `known_limitations` 披露相切/相交轮廓限制，共享边/点接触/自交三例提交前报错、合法嵌套 `1680.0 mm³` Creo 10 重载通过；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
@@ -88,9 +88,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-198](work-items/BUG-198.md) | P1 | 已有修复但待验收 | 0.49.0 | 修复 Windows JSON 原子替换把缺失目标/瞬时 `stat` 锁误判为永久 WinError 5 及 `.tmp` 清理失败，`dev_check` 4592 单测通过；剩：真实索引器/杀软锁与 WorkBuddy 黑盒。 |
 | [BUG-199](work-items/BUG-199.md) | P0 | 已有修复但待验收 | 0.49.0 | 补全 Job Object 实测探测/Explorer 脱离、`tid==0` 防护、`owner_liveness`、`cancel_job` PID/128、`confirm_panel_closed` 死所有者解锁及模态框日志，Creo 10 断连清锁通过；剩：`WinSta0\Default` 断连保活、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-200](work-items/BUG-200.md) | P1 | 已有修复但待验收 | 0.49.0 | 移除 115 s 硬编码超时，落地可配/自适应 `utility_worker_timeout_seconds`（300–3600 s）及超时强杀证据，单测通过；剩：大模型实机加载与 WorkBuddy 黑盒。 |
-| [BUG-201](work-items/BUG-201.md) | P2 | 已有修复但待验收 | 0.49.0 | 统一 `creo_capabilities` `direct_blend_callback.readiness` 口径、消歧 `startup_in_progress`、强制 UTF-8 stderr 及提示完善，单测与契约通过；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-201](work-items/BUG-201.md) | P2 | 已有修复但待验收 | 0.51.0 | 统一 `creo_capabilities` `direct_blend_callback.readiness` 口径、消歧 `startup_in_progress`、强制 UTF-8 stderr；0.49.0 反馈再补 compact `runtime_callable`/`runtime_status` 与顶层 `runtime_callable_summary`，区分“已注册”与“当前可否提交”；单测与契约通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-093](work-items/FEAT-093.md) | P1 | 已有修复但待验收 | 0.49.0 | 交付 `ExtrudeOp.depth2` 双向不等深拉伸、`datum_planes[].name` 及 `cut_scope` 边界说明，Creo 10 增/切与重载验收通过；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
-| [BUG-196](work-items/BUG-196.md) | P1 | 已有修复但待验收 | 0.48.1 | 0.48.0 交付 `creo_refresh_model(write_back_snapshot=True)` 无版本破坏只读快照回写与 `stale_fields`/`refresh_hint`，0.48.1 补修分拆 `inspection_ref` 快照 `surfaces[].area_mm2` 检出与装配 `merged_counts` 误报；Creo 10 退化快照实机与单测通过。剩：Creo 9/12.4、WorkBuddy 黑盒与 0.39.0 原模型复验。 |
+| [BUG-196](work-items/BUG-196.md) | P1 | 已有修复但待验收 | 0.51.0 | 0.48.0/0.48.1 交付只读回填与 `stale_fields`/`refresh_hint`；0.49.0 反馈补修：compact job 与 inspect 统一 `surface_areas_available`/`surface_areas_state`（complete/partial/unknown），旧摘要显式 unknown；`snapshot.at/saved_at` 保持保存时间，新增 `measured_at`/`measured_at_source`，只读回填不升 revision、不改文件哈希。Creo 10 实机通过。剩：Creo 9/12.4、WorkBuddy 黑盒与 0.39.0 原模型复验。 |
 | [BUG-197](work-items/BUG-197.md) | P2 | 已有修复但待验收 | 0.48.0 | 已交付 `bounding_box_status` `basis`/`query_code`、`compact_job` 巡检摘要、`creo_round`/`creo_chamfer` 参数示例与 `session_health` 连接/保存双子块拆分；Creo 10 实机与单测通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-194](work-items/BUG-194.md) | P1 | 已有修复但待验收 | 0.47.0 | `auto` 求解器恢复将 `b_spline`/`arc`/`spline`/`ellipse` 路由到 `autodim`；失败回执补 `dimensioning='autodim'`/`geometry_tolerance_mm=<cap>` 自助提示；Creo 10 实机通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-195](work-items/BUG-195.md) | P2 | 已有修复但待验收 | 0.47.0 | `bounding_box_status` 披露面细分内缩误差界；空件平面报错指向 `datum_plane`；边选择器歧义附 `adjacent_surfaces` 与新出口；Creo 10 实机通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
@@ -288,7 +288,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [FEAT-094](work-items/FEAT-094.md) | P2 | 部分交付，剩余待规划 | 0.50.0（范围边界与前置拦截）；剩余未排期 | 已界定 `creo_new_loft_part`（`new_part_only`）与已有零件 `creo_loft`（需已加载常驻回调）的契约边界；剩：交互桌面手动启动回调后 `creo_loft` 同 `model_id` 追加实机复验，以及免回调追加与 7 截面/导线能力后续规划。 |
+| [FEAT-094](work-items/FEAT-094.md) | P2 | 部分交付，剩余待规划 | 0.50.0（范围边界与前置拦截）；剩余未排期 | 已界定 `creo_new_loft_part`（`new_part_only`）与已有零件 `creo_loft`（需已加载常驻回调）的契约边界；2026-11-28 已完成同 `model_id` 追加 loft 实机（revision 3→4、双特征保留、saved/reload）；剩：免回调追加与 7 截面/导线能力后续规划。 |
 | [DEV-080](work-items/DEV-080.md) | P1 | 首批离线收口已随 0.19.3 交付；原生/实机余项待接手 | 0.19.3 | 接手0.19.0三份报告复核后仍未闭环的H01—H09及未编号缺口；首批交付手写TU头门控契约测试、COMPATIBILITY缺头降级说明、计数自检进CI；原生解耦/等价元素树、开放弧trim、残留quilt、原生截面面积、大作业compact、连续顶边选边、entities_file、native_bundle、负origin resize待Creo10 SDK或实机；解压单测发布前阻断与verify_stages优先留后续。 |
 | [DEV-082](work-items/DEV-082.md) | P1 | 部分交付，剩余待规划 | 0.23.0（门禁已交付）；H01 未排期 | 0.19.3反馈P1-1/P1-2 的跨TU符号门控已交付；0.21.0反馈P1 把 `surface_loft`/`surface_boundary_fill` 从 `__has_include(<Probbl.h>)` 改为 `MECHDOG_HAS_BNBLN_TREE`（`ProElemId.h` 五个 `PRO_E_BNBLN_*`），worker/能力文案同步，随 0.23.0 发布，Creo 12.4 实机放样回归全 PASS。H01抽 `element_tree_json.h`、单一真值源、真实Creo10 SDK整包编译与运行期元素树再生仍开放。 |
 | [DEV-101](work-items/DEV-101.md) | P1 | 部分交付，剩余待规划 | 0.44.0/0.47.1（已交付子项）；剩余未排期 | BUG-187..190、FEAT-088/089 已交付；剩余 FEAT-086/FEAT-087/DEV-092 待规划及跨环境验收。 |
