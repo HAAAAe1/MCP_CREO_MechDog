@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.50.1**（2026-11-28 PATCH，公开工具 112）。交付 [DEV-114](work-items/DEV-114.md)（Windows CI 临时目录被 runner 占用）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.51.0**（2026-11-28 MINOR，公开工具 112）。交付 [BUG-014](work-items/BUG-014.md) 装配计数不适用口径、[BUG-196](work-items/BUG-196.md) 逐面面积/快照时间回读、[BUG-204](work-items/BUG-204.md) 回调断连恢复指引与 [BUG-201](work-items/BUG-201.md)/[BUG-193](work-items/BUG-193.md) 能力页可提交性。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
@@ -225,7 +225,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [DEV-077](work-items/DEV-077.md) | P1 | R01—R04 已随 0.19.2 交付；实机/黑盒/远端余项待接手 | 0.19.2 | 0.18.2四份反馈对比归档、RELEASING/POSTCHECK回填、台账计数门禁、质量属性诊断与阶段计时回退；R01可配rotation_tolerance、R02质量属性提示/get_job 300s/known_limitations/plan_examples已在0.19.1交付；0.19.2新增草图closure_tolerance/snap_endpoints/偏差断言、mirror feature引用与回执、session_health降级策略、quilt_merge消耗回执；余项见DEV-077-HANDOFF R01—R08。 |
 | [DEV-100](work-items/DEV-100.md) | P1 | 部分交付，剩余待验收 | 0.44.0（子项已交付）；剩余未排期 | 0.44.0 已交付 BUG-186/FEAT-084/FEAT-085/草图闭合与旋转轴弧度等子项；剩余项及跨环境验收按各子卡跟踪。 |
 | [DEV-091](work-items/DEV-091.md) | P1 | 部分交付，剩余待验收 | 未排期 | 四原件归档、源码对照与分批计划已完成；R/M1/A0/A1/G1 已实现，原生构建成功，M1/A0/A1 实机通过并保存重载。A2（61条）与 G1 原生选区仍待输入/查证，Arm2 完整装配未逐条对照。 |
-| [BUG-193](work-items/BUG-193.md) | P1 | 部分交付 | 未排期 | 0.46.1 已交付提交前零锁预检并通过 Creo 10 保存重载。剩余为 Creo 9/12.4 实机及本版提交后的 WorkBuddy 黑盒复验。 |
+| [BUG-193](work-items/BUG-193.md) | P1 | 部分交付 | 0.51.0 | 0.46.1 已交付提交前零锁预检并通过 Creo 10 保存重载；0.51.0 补 compact `runtime_callable` 与隐藏窗口 `hung_window_note`。剩余为 Creo 9/12.4 实机及本版提交后的 WorkBuddy 黑盒复验。 |
 | [FEAT-078](work-items/FEAT-078.md) | P1 | 部分交付，剩余待验收 | 未排期 | 0.45.0 已交付实体面包围盒修正，Creo 10 已验三种零件及旋转装配。待外部原计划、Creo 9/12 与 WorkBuddy 复验。 |
 | [DEV-076](work-items/DEV-076.md) | P1 | 部分交付，剩余待验收 | 未排期 | 0.19.1 已交付 H13/H15/H16，Creo 12.4 已验。H14 交线诊断、H17 原件、H18 同载荷与 H19 旧输入继续按工作卡跟踪。 |
 | [BUG-076](work-items/BUG-076.md) | P1 | 部分交付 0.32.0（组件列表分页已实施；真实零件全链路复核仍待） | 未排期 | 0.32.0 已交付组件列表分页。待真实零件全链路及公开接口复核；阻断修复由 BUG-077 跟踪。 |
@@ -368,6 +368,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-087](work-items/FEAT-087.md) | P1 | 待规划 | 未排期 | 按重建镜像特征的一等操作，公开反射帧规则；保留 `PRO_FEATURE` 挂死拒绝。 |
 
 ## 近期动态
+
+2026-11-28（0.51.0 MINOR，公开工具 112）：逐字节归档 [三份 0.49.0 外部反馈](validation/feedback-0.49.0-2026-11-28/SOURCE_MANIFEST.json)，交付 [BUG-014](work-items/BUG-014.md)（装配零件级计数 null + `counts_applicability`）、[BUG-196](work-items/BUG-196.md)（`surface_areas_available` 三态与 `snapshot.measured_at`）、[BUG-204](work-items/BUG-204.md)（`not_loaded` 与真实断连分流、`retry=true` 恢复指引）与 [BUG-201](work-items/BUG-201.md)/[BUG-193](work-items/BUG-193.md)（compact `runtime_callable`/`runtime_callable_summary`、`hung_window_note`）；Creo 10 完成 A/B/C 实机与 40 弧焊接、种子、100 mm² 曲面、追加 loft 复验；外部 `scripts/gear10.json`、Creo 9/12.4 与 WorkBuddy 黑盒单列未测。[版本说明](release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](validation/RELEASE-0.51.0.md)
 
 2026-11-28（0.50.1 PATCH，公开工具 112）：交付 [DEV-114](work-items/DEV-114.md)，`spawn_detached_runner` 以实际选用的进程工厂判断 Explorer 脱离路径，消除托管 Windows CI 作业临时目录清理的 `WinError 32/5`；本机 200 次并发复现 0 错误。[版本说明](release-notes/RELEASE_NOTES_0.50.1.md) · [发布记录](validation/RELEASE-0.50.1.md)
 

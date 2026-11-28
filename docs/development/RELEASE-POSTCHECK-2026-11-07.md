@@ -2,6 +2,17 @@
 
 本文件补记 [DEV-075](../work-items/DEV-075.md) 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.51.0（2026-11-28，打包时点）
+
+交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md)、[BUG-201](../work-items/BUG-201.md) 与 [BUG-193](../work-items/BUG-193.md)（装配零件级计数不再输出假零、逐面面积与快照时间口径统一、回调探测不误伤普通建模、能力页可提交性字段与隐藏窗口提示）。[版本说明](../release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](../validation/RELEASE-0.51.0.md)
+
+- `MCP_CREO_MechDog-0.51.0-source.zip`
+- `MCP_CREO_MechDog-0.51.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.51.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.51.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `e7cce997961a57eb3dada8f88323a1a6bad0025ec4f3a5b55f08cd55dcc05282`。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.0)
+
 ## v0.50.1（2026-11-28，打包时点）
 
 交付 [DEV-114](../work-items/DEV-114.md)（`spawn_detached_runner` 按实际选用的进程工厂判断 Explorer 脱离路径，修复托管 Windows CI 作业临时目录清理的 `WinError 32/5`）。[版本说明](../release-notes/RELEASE_NOTES_0.50.1.md) · [发布记录](../validation/RELEASE-0.50.1.md)

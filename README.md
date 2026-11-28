@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.50.1
+# MCP_CREO_MechDog 0.51.0
 
-![version](https://img.shields.io/badge/version-0.50.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.51.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.50.1**（PATCH，公开工具 112）。交付 [DEV-114](docs/work-items/DEV-114.md)（Windows 托管 CI 作业清理时误用 Explorer 脱离启动路径的修复）。[版本说明](docs/release-notes/RELEASE_NOTES_0.50.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.50.1)
+当前正式版 **0.51.0**（MINOR，公开工具 112）。交付 [BUG-014](docs/work-items/BUG-014.md) 装配计数不适用口径、[BUG-196](docs/work-items/BUG-196.md) 逐面面积/快照时间回读、[BUG-204](docs/work-items/BUG-204.md) 回调断连恢复指引，以及 [BUG-201](docs/work-items/BUG-201.md)/[BUG-193](docs/work-items/BUG-193.md) 能力页可提交性与隐藏窗口提示。[版本说明](docs/release-notes/RELEASE_NOTES_0.51.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
@@ -11,7 +11,7 @@ MCP_CREO_MechDog 是运行在你自己 Windows 电脑上的本地 MCP 服务（s
 **适合**：重复性参数化建模、批量零件、AI 驱动的草图→拉伸→孔→装配流程、接管已有模型继续修改。
 **不适合**：任意复杂自由曲面、专业模块的完整封装、没有真实 Creo 与许可的「云端建模」。
 
-0.50.1 修复（DEV-114）：`spawn_detached_runner` 以实际选用的进程工厂判断是否需要经 Explorer 脱离 Job Object，替换工厂的测试不再被误路由到桌面启动器，Windows 托管 CI 的作业临时目录清理不再报 `WinError 32/5`。
+0.51.0 修复：装配的 `counts.surfaces/edges/bodies` 不再以 `0` 冒充实测值，改为 `null` + `counts_applicability="not_applicable_for_assembly"`；`surface_areas_available`/`surface_areas_state` 在 compact job 与 inspect 入口统一，`snapshot.measured_at` 明确最近实测时间；真实断连预检拒绝直接给出 `creo_startup_status(retry=true)` 恢复步骤；能力页新增 `runtime_callable`/`runtime_callable_summary`，`enabled=true` 不再被误读为“当前可提交”。
 
 ## 特性
 
