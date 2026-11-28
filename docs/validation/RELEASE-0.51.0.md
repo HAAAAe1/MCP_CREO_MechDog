@@ -18,7 +18,9 @@
 ## 单元与离线门禁
 
 - 本机候选工作树（`dirty=true`，HEAD=`cb05af2b`）：`tools/test_unit.py` 全量通过（4,626 项，6 跳过，0 失败，0 错误，`run_id=97d51c269afa48adb769c0d284bc122f`、`source_fingerprint=aff9e0cd1aa6c24a22c16d9f18499f7cab3fe1ec32f2a9d4bbeb5090c5581520`、`source_file_count=707`）。
+- 源码 ZIP 解包至独立目录（无 `.git/`，`git_status="unavailable"`）在隔离 venv 下通过 `tools/test_unit.py`（4,618 项，15 跳过，0 失败，0 错误，`run_id=61cdcb1845b04ad68ee1cc8554c88f70`、`source_fingerprint=62f562b44493114b9add2011545e1bb2befbbb7ea7cce81a53b7cef2fa6a46e1`、`source_file_count=690`）。
 - `tools/dev_check.py --skip-unit`：退出码 0，0 lint / 0 unformatted、71 个 C++ 与 619 个 Python 文件、3/3 离线验收通过、`checked_source_sha256=880fac8ecc35b3a3dc25301ecd3333803791dc2b2992595ec003bce5e234a98e`。
+- 托管 Windows CI（`main` 提交 `e60aaa9c619dd6304e2923b1d24d42547049628f`）：[运行 46166950303](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/46166950303) 通过。
 
 ## 逐 ID 状态核对
 
@@ -41,4 +43,6 @@
 - `MCP_CREO_MechDog-0.51.0-seed-library.zip`
 - `MCP_CREO_MechDog-0.51.0-seed-library.zip.sha256`
 
-种子包 SHA256 为 `e7cce997961a57eb3dada8f88323a1a6bad0025ec4f3a5b55f08cd55dcc05282`。源码包摘要记录在同名 `.zip.sha256` sidecar，种子包摘要同样记录在其同名 sidecar；两个 sidecar 分别与对应 ZIP 一致。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.0)
+种子包 SHA256 为 `e7cce997961a57eb3dada8f88323a1a6bad0025ec4f3a5b55f08cd55dcc05282`，源码包 SHA256 为 `e645f8768ec38c7dbdf155163262b753d698ff53833559a78ec58353d8861a8f`。源码包摘要记录在同名 `.zip.sha256` sidecar，种子包摘要同样记录在其同名 sidecar；两个 sidecar 分别与对应 ZIP 一致。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.0)
+
+发布后核对：Release `461711257`（非 draft、非 prerelease），发布时间 `2026-11-28T16:56:43Z`；`tools/check_release_assets.py --tag v0.51.0 --dir build\release-assets\v0.51.0 --body-file build\release-0.51.0\release-body.md` 退出码 0（四附件齐全、两个 sidecar 与 ZIP 一致、Release body 自证通过），`gh api` 四个附件 `state=uploaded` 且 `digest` 与下载重算一致。

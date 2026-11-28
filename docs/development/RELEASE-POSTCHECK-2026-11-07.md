@@ -13,6 +13,22 @@
 
 种子包 SHA256 为 `e7cce997961a57eb3dada8f88323a1a6bad0025ec4f3a5b55f08cd55dcc05282`。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.0)
 
+### v0.51.0 发布后核对
+
+- 发布记录：Release `461711257`（非 draft、非 prerelease），发布时间 `2026-11-28T16:56:43Z`，核对时间 `2026-11-28T17:02:41Z`（`2026-11-29T01:02:41+08:00`），附注标签 `v0.51.0`（标签对象 `15efeff78a06d28aaa0a428979d81a2f19c300a3` -> 主干提交 `e60aaa9c619dd6304e2923b1d24d42547049628f`）。
+- 远端核对：`gh release download v0.51.0 --dir build\release-assets\v0.51.0` 取得四件后，`$env:PYTHONUTF8="1"; .\.venv\Scripts\python.exe tools\check_release_assets.py --tag v0.51.0 --dir build\release-assets\v0.51.0 --body-file build\release-0.51.0\release-body.md` 退出码 0（`local_verified: four assets present; both sidecars match (version 0.51.0); release body self-proof verified`）；`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.51.0` 返回四个 `state=uploaded` 附件，API `digest` 与下载重算逐一一致。首次自动下载通道 TLS/限速中断，改用 `gh release download` 重试后补齐。
+- 本机候选工作树（`dirty=true`，HEAD=`cb05af2b`）：`tools/dev_check.py --skip-unit` 通过（0 lint / 0 unformatted、71 个 C++ 与 619 个 Python 文件、3/3 离线验收、`checked_source_sha256=880fac8ecc35b3a3dc25301ecd3333803791dc2b2992595ec003bce5e234a98e`）；`tools/test_unit.py` 全量通过（4,626 项，6 跳过，0 失败，0 错误，`run_id=97d51c269afa48adb769c0d284bc122f`、`source_fingerprint=aff9e0cd1aa6c24a22c16d9f18499f7cab3fe1ec32f2a9d4bbeb5090c5581520`）；源码 ZIP 解包至独立目录（无 `.git/`，`git_status="unavailable"`）在隔离 venv 下通过 `tools/test_unit.py`（4,618 项，15 跳过，0 失败，0 错误，`run_id=61cdcb1845b04ad68ee1cc8554c88f70`、`source_fingerprint=62f562b44493114b9add2011545e1bb2befbbb7ea7cce81a53b7cef2fa6a46e1`、`source_file_count=690`）。
+- 托管 Windows CI（`main` 提交 `e60aaa9c619dd6304e2923b1d24d42547049628f`）：[运行 46166950303](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/46166950303) 通过。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.51.0-seed-library.zip` | 493442 | `e7cce997961a57eb3dada8f88323a1a6bad0025ec4f3a5b55f08cd55dcc05282` |
+| `MCP_CREO_MechDog-0.51.0-seed-library.zip.sha256` | 107 | `4db0275b05a23742aa91822d1d56d4e97c00e47f27feb46916ecf893d876c30a` |
+| `MCP_CREO_MechDog-0.51.0-source.zip` | 11602434 | `e645f8768ec38c7dbdf155163262b753d698ff53833559a78ec58353d8861a8f` |
+| `MCP_CREO_MechDog-0.51.0-source.zip.sha256` | 101 | `db6cc8547af6ceeed3ce1165ec07f016aecff318005d8e48455f564b4a3fb55e` |
+
+- 未测范围：Creo 9 / 12.4 本机实机与 WorkBuddy 黑盒未测；外部 `scripts/gear10.json` 原案缺失，焊接以 40 弧等价夹具验收，外部原案未验。
+
 ## v0.50.1（2026-11-28，打包时点）
 
 交付 [DEV-114](../work-items/DEV-114.md)（`spawn_detached_runner` 按实际选用的进程工厂判断 Explorer 脱离路径，修复托管 Windows CI 作业临时目录清理的 `WinError 32/5`）。[版本说明](../release-notes/RELEASE_NOTES_0.50.1.md) · [发布记录](../validation/RELEASE-0.50.1.md)

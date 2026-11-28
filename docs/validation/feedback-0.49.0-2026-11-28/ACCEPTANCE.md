@@ -32,6 +32,7 @@
 - `BUG-204`：`b45cac26`，恢复提示 + `test_not_loaded_probe_records_a_connected_channel`。
 - `BUG-201/BUG-193`：`752640d1`、`b4ec56a9`，`runtime_callable`/`runtime_status`、`hung_window_note` + 契约白名单。
 - 本机候选工作树（`dirty=true`，HEAD=`cb05af2b`）：`tools/test_unit.py` 全量通过（4,626 项，6 跳过，0 失败，0 错误，`run_id=97d51c269afa48adb769c0d284bc122f`、`source_fingerprint=aff9e0cd1aa6c24a22c16d9f18499f7cab3fe1ec32f2a9d4bbeb5090c5581520`）；`tools/dev_check.py --skip-unit` 退出码 0（0 lint / 0 unformatted、71 个 C++ 与 619 个 Python 文件、3/3 离线验收、`checked_source_sha256=880fac8ecc35b3a3dc25301ecd3333803791dc2b2992595ec003bce5e234a98e`）。
+- 发布与远端：Release `461711257`（`v0.51.0`，主干提交 `e60aaa9c619dd6304e2923b1d24d42547049628f`，标签对象 `15efeff78a06d28aaa0a428979d81a2f19c300a3`），四附件 `state=uploaded`，`tools/check_release_assets.py --tag v0.51.0` 退出码 0（sidecar 与 ZIP 一致、Release body 自证通过）；托管 Windows CI 运行 `46166950303` 通过。
 - 发布流程、源码包与远端核对见 [RELEASE-0.51.0.md](RELEASE-0.51.0.md)。
 
 ## 未验与保留
