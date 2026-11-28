@@ -74,7 +74,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [DEV-114](work-items/DEV-114.md) | P1 | 已有修复但待验收 | 0.50.1 | 修正 runner 工厂识别，Windows 两项清理用例并发 200 次通过；剩：托管 Windows CI 全量复核。 |
+| [DEV-114](work-items/DEV-114.md) | P1 | 已有修复但待验收 | 0.50.1 | 修正 runner 工厂识别，Windows 两项清理用例并发 200 次通过；0.49.0 外部反馈两次全测 run ID 与 `2779c367`/`2670da41` 托管 CI 绿色结果已回填；剩：无。 |
 | [BUG-202](work-items/BUG-202.md) | P1 | 已有修复但待验收 | 0.50.0 | 面板锁未知 `model_id` 披露/活动持有者保护与退役、无 Creo `restore_baseline`/`accept_live` 提交前拒绝并保留状态已通过 Creo 10 实机；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [DEV-113](work-items/DEV-113.md) | P1 | 已有修复但待验收 | 0.50.0 | `test_startup_retry.py` 改用显式事件握手消除 `join(2)` 竞态，隔离 `2×60` 与并发 `3×120` 压测均为 0 失败；剩：托管 CI 同并发复测。 |
 | [BUG-203](work-items/BUG-203.md) | P1 | 已有修复但待验收 | 0.50.0 | 分离公开 `weld_pairs` 与内部 `weld_plan`，40 弧等价夹具实机验证显式报错/仅 weld 拒绝/`snap_endpoints` `184.9802 mm³` 重载通过；剩：外部 `scripts/gear10.json`、Creo 9/12.4 与 WorkBuddy 黑盒。 |

@@ -13,6 +13,11 @@ from creo_mechdog.f08_contract import is_cut_scope_body_id
 
 RESPONSE_BUDGET = 32 * 1024
 COUNT_KEYS = ("features", "surfaces", "edges", "quilts", "bodies", "components")
+# BUG-014 (0.49.0 feedback): an assembly's inspection carries empty part-level
+# arrays because those counts describe a single solid body, not the assembly.
+# Reporting len([]) as 0 presents "not measured / not applicable" as a
+# measured zero, contradicting has_solid and total_surface_area_mm2.
+ASSEMBLY_NOT_APPLICABLE_COUNT_KEYS = ("surfaces", "edges", "quilts", "bodies")
 # BUG-040: counts.bodies is the number of body *objects* (records), which
 # includes non-active records that hold no material. The native body_counts
 # block carries the separated numbers; it is projected only when present, and
@@ -51,7 +56,10 @@ def summary_of_model(model: dict[str, Any]) -> dict[str, Any]:
     # Deferred import: inspection_refs reads this module for the summary shape.
     from creo_mechdog.inspection_refs import summary_of
 
-    return qualify_bounding_box(summary_of(model))
+    summary = qualify_bounding_box(summary_of(model))
+    if model.get("model_type") == "assembly" or summary.get("model_type") == "assembly":
+        summary = {**summary, "model_type": "assembly"}
+    return normalize_summary(summary)
 
 
 def full_inspection_of_model(model: dict[str, Any]) -> dict[str, Any]:
@@ -268,25 +276,102 @@ def _merged_topology_counts(state: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _surface_area_state(
+    state: dict[str, Any], counts: dict[str, Any], is_assembly: bool
+) -> tuple[bool | None, str]:
+    """Classify per-surface area readability as complete/partial/unknown.
+
+    ``surface_areas_available`` stays the decisive boolean (None when the
+    snapshot cannot answer, which is different from False = known partial).
+    ``surface_areas_state`` spells the same conclusion out for compact readers.
+    """
+    if is_assembly:
+        return None, "not_applicable"
+    surfaces = state.get("surfaces")
+    if isinstance(surfaces, list) and surfaces:
+        available = all(
+            isinstance(surface, dict) and surface.get("area_mm2") is not None
+            for surface in surfaces
+        )
+        return available, "complete" if available else "partial"
+    stored = state.get("surface_areas_available")
+    if isinstance(stored, bool):
+        return stored, "complete" if stored else "partial"
+    if isinstance(surfaces, list) and not surfaces:
+        # No surface record means no per-surface area can be missing.
+        return True, "complete"
+    if counts.get("surfaces") == 0:
+        return True, "complete"
+    return None, "unknown"
+
+
+def assembly_counts_projection(summary: dict[str, Any]) -> dict[str, Any]:
+    """Mark part-level counts of an assembly as not applicable instead of zero.
+
+    The projection is idempotent and only rewrites an already-summarized view;
+    it never recomputes real component/feature counts.
+    """
+    if summary.get("model_type") != "assembly":
+        return summary
+    projected = dict(summary)
+    counts = dict(projected.get("counts") or {})
+    for key in ASSEMBLY_NOT_APPLICABLE_COUNT_KEYS:
+        if not (type(counts.get(key)) is int and counts[key] > 0):
+            counts[key] = None
+    projected["counts"] = counts
+    projected["counts_applicability"] = "not_applicable_for_assembly"
+    projected["merged_counts"] = None
+    if projected.get("body_counts") is not None:
+        projected["body_counts"] = None
+    projected["body_counts_reason"] = "not_applicable_for_assembly"
+    projected["surface_areas_available"] = None
+    projected["surface_areas_state"] = "not_applicable"
+    return projected
+
+
+def normalize_summary(summary: Any) -> Any:
+    """Fill the surface-area verdict for a stored summary and assembly counts."""
+    if not isinstance(summary, dict):
+        return summary
+    projected = dict(summary)
+    if projected.get("model_type") == "assembly":
+        return assembly_counts_projection(projected)
+    if "surface_areas_available" not in projected or "surface_areas_state" not in projected:
+        available, state_label = _surface_area_state(
+            projected, projected.get("counts") or {}, False
+        )
+        projected["surface_areas_available"] = available
+        projected["surface_areas_state"] = state_label
+    return projected
+
+
 def inspection_summary(inspection: Any) -> dict[str, Any]:
     """Summarize an inspection payload without changing its meaning.
 
     ``counts`` keeps its historical meaning: the number of records per
     section (``bodies`` counts body objects, not material bodies). The native
     ``body_counts`` block is the separated view and is passed through as-is.
+    An assembly's part-level arrays are reported as ``null`` with
+    ``counts_applicability="not_applicable_for_assembly"`` so a real measured
+    zero is never confused with "not measured".
     """
     state = qualify_bounding_box(inspection) if isinstance(inspection, dict) else {}
     supplied = state.get("counts") or {}
+    is_assembly = state.get("model_type") == "assembly"
     counts = {}
     for key in COUNT_KEYS:
         value = supplied.get(key)
-        counts[key] = (
-            len(state[key])
-            if isinstance(state.get(key), list)
-            else value
-            if type(value) is int and value >= 0
-            else None
-        )
+        items = state.get(key)
+        if is_assembly and key in ASSEMBLY_NOT_APPLICABLE_COUNT_KEYS:
+            counts[key] = value if type(value) is int and value > 0 else None
+        else:
+            counts[key] = (
+                len(items)
+                if isinstance(items, list)
+                else value
+                if type(value) is int and value >= 0
+                else None
+            )
     summary = {
         **{
             key: state[key]
@@ -316,15 +401,14 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
         "body_counts": body_counts(state.get("body_counts")),
         "inspection_available": bool(state) and state.get("inspection_available", True),
     }
-    if isinstance(state.get("surfaces"), list) and state["surfaces"]:
-        summary["surface_areas_available"] = all(
-            isinstance(s, dict) and s.get("area_mm2") is not None for s in state["surfaces"]
-        )
-    merged = _merged_topology_counts(state)
+    available, state_label = _surface_area_state(state, counts, is_assembly)
+    summary["surface_areas_available"] = available
+    summary["surface_areas_state"] = state_label
+    merged = None if is_assembly else _merged_topology_counts(state)
     if merged is not None:
         summary["merged_counts"] = merged
         summary["counts_convention"] = COUNTS_CONVENTION
-    return summary
+    return assembly_counts_projection(summary)
 
 
 def model_summary(model: dict[str, Any]) -> dict[str, Any]:
@@ -357,15 +441,27 @@ def model_summary(model: dict[str, Any]) -> dict[str, Any]:
         if saved and model.get("snapshot_source") == "refresh_verified"
         else ("saved_verified" if saved else "unavailable")
     )
+    saved_at = model.get("updated_at")
+    refreshed_at = (
+        model.get("snapshot_refreshed_at") if snapshot_source == "refresh_verified" else None
+    )
+    measured_at = refreshed_at or saved_at
     snapshot_meta: dict[str, Any] = {
         "source": snapshot_source,
         "revision": model.get("revision"),
-        "at": model.get("updated_at"),
+        # ``at`` keeps its historical meaning: the save/revision timestamp of
+        # the file the snapshot describes. A read-only backfill never moves it.
+        "at": saved_at,
+        "saved_at": saved_at,
+        # ``measured_at`` answers "when was this snapshot last measured?" after
+        # either a verified save or a read-only backfill (0.49.0 feedback).
+        "measured_at": measured_at,
+        "measured_at_source": "refresh" if refreshed_at else "save",
         "live_state_verified": False,
         "mutation_pending": bool(model.get("pending_job") or model.get("recovery_pending")),
     }
-    if snapshot_source == "refresh_verified" and model.get("snapshot_refreshed_at"):
-        snapshot_meta["refreshed_at"] = model.get("snapshot_refreshed_at")
+    if refreshed_at:
+        snapshot_meta["refreshed_at"] = refreshed_at
     insp_summary = result["inspection"]
     if saved and insp_summary.get("inspection_available"):
         counts = insp_summary.get("counts") or {}
@@ -398,7 +494,7 @@ def model_summary(model: dict[str, Any]) -> dict[str, Any]:
             elif not is_assembly and raw_surfaces is None:
                 surface_areas_avail = insp_summary.get("surface_areas_available")
                 if surface_areas_avail is False or (
-                    "surface_areas_available" not in insp_summary
+                    surface_areas_avail is None
                     and isinstance(counts.get("surfaces"), int)
                     and counts["surfaces"] > 0
                     and insp_summary.get("total_surface_area_mm2") is None

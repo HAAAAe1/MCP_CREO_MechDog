@@ -3156,6 +3156,14 @@ async def creo_inspect_model(
     snapshot without changing revision or model file bytes, or read live results via
     creo_get_job(detail='compact', sections=['inspection_summary']) / detail='full'.
     For legacy outlines, legacy_regeneration_outline_mm carries the historical outline.
+    Assemblies report part-level counts.surfaces/edges/bodies/quilts and merged_counts as null
+    with counts_applicability='not_applicable_for_assembly'; counts.components and the measured
+    volume/area stay real, so "not measured" is never confused with a measured zero.
+    surface_areas_available (with surface_areas_state complete|partial|unknown) states whether
+    every surfaces[].area_mm2 is readable; the compact job inspection_summary carries the same
+    verdict. snapshot.at is the original save timestamp; snapshot.measured_at (with
+    measured_at_source save|refresh) says when the data was last measured, and refreshed_at is
+    added after a read-only write_back_snapshot refresh, which preserves revision and file bytes.
     Query refresh_model for a new live inspection or save_model to advance revision.
 
     Use detail=full for geometry; large snapshots return data grouped by section,

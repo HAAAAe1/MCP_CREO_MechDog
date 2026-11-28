@@ -2728,17 +2728,27 @@ def compact_job(manifest: dict, sections: list[str] | None = None) -> dict:
     result = manifest.get("result")
     if result:
         native = {key: result[key] for key in RESULT_KEYS if key in result}
-        from creo_mechdog.model_queries import inspection_summary
+        from creo_mechdog.model_queries import (
+            assembly_counts_projection,
+            inspection_summary,
+            normalize_summary,
+        )
 
         # Legacy results inline a full inspection; split results carry only a
         # summary plus a controlled reference (BUG-076). Both stay small here.
-        native["inspection"] = inspection_summary(result.get("inspection"))
+        native["inspection"] = assembly_counts_projection(
+            inspection_summary(result.get("inspection"))
+        )
         if "inspection_summary" in result:
-            native["inspection_summary"] = result["inspection_summary"]
+            # BUG-196 (0.49.0 feedback): the compact job must publish the same
+            # surface-area verdict as inspect_model. A stored summary written by
+            # an older release is normalized instead of silently dropping the
+            # flag; "unknown" is explicit rather than an absent key.
+            native["inspection_summary"] = normalize_summary(result["inspection_summary"])
             if not native["inspection"].get("inspection_available") and isinstance(
                 result["inspection_summary"], dict
             ):
-                native["inspection"] = result["inspection_summary"]
+                native["inspection"] = native["inspection_summary"]
         if "inspection_ref" in result:
             native["inspection_ref"] = result["inspection_ref"]
         if "aliases_ref" in result:
