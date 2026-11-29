@@ -817,9 +817,22 @@ def inspect_page(
         payload = whole.get("inspection")
         if isinstance(payload, dict):
             payload = qualify_bounding_box(payload)
+            # BUG-014 (0.51.0 review P1-1): the whole `full` read-back used to
+            # serve the raw stored inspection, so an assembly's empty part-level
+            # arrays still read as a measured zero while the compact view of the
+            # same model already answered `null`. Project the same applicability
+            # verdict onto the full payload WITHOUT dropping the component,
+            # surface, volume or area records a full read is supposed to carry.
+            # A real part with a measured zero keeps its 0: the projection is a
+            # no-op unless model_type == "assembly".
+            if payload.get("model_type") == "assembly":
+                payload = assembly_counts_projection(payload)
             whole["inspection"] = payload
-        if isinstance(whole.get("inspection_summary"), dict):
-            whole["inspection_summary"] = response["inspection"]
+        # BUG-014: always publish the normalized summary beside the full
+        # payload. Before this, a stored legacy summary was rewritten but an
+        # inline-only snapshot had no `inspection_summary` block at all, so the
+        # two `full` shapes (whole fast path vs paged sections) disagreed.
+        whole["inspection_summary"] = response["inspection"]
         if isinstance(payload, dict) and isinstance(payload.get("bodies"), list):
             payload = {**payload, "bodies": _body_records(payload["bodies"])}
             whole["inspection"] = payload
