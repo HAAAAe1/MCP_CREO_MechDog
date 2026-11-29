@@ -584,7 +584,39 @@ def callback_guidance(payload: dict) -> dict:
         payload.get("persistent_registration_config") or "build/blend_callback.config.pro"
     )
     reason = payload.get("reason")
-    if reason == "startup_in_progress":
+    session = payload.get("session")
+    next_action = None
+    if isinstance(session, dict) and session.get("connected") is False:
+        # BUG-204: the probe could not reach Toolkit, so nothing was learned about
+        # the callback. Say what is still true and what to do, instead of the
+        # generic "inspect session/channel details" the 0.50.x reports called
+        # non-actionable. Modeling admission is untouched by this outcome.
+        code = session.get("toolkit_code")
+        next_action = (
+            "Call creo_session_status to confirm the modeling channel, then query "
+            "creo_callback_status again; readiness stays unknown until a probe connects"
+        )
+        steps = [
+            (
+                "This probe did not reach Creo Toolkit "
+                f"(connection_state={session.get('connection_state')}, toolkit_code={code}); "
+                "it says nothing about whether the callback is registered or loaded."
+            ),
+            next_action
+            + ". A connected answer means the callback state is still unknown, not 'not loaded'.",
+            (
+                "Modeling is not blocked by this result: creo_new_part / creo_execute_plan "
+                "need no retry. Only a refusal naming a channel failure needs "
+                "creo_startup_status(retry=true)."
+            ),
+        ]
+        if code == -36:
+            steps.insert(
+                1,
+                "Several Creo sessions match: select the intended one with "
+                "creo_startup_status(retry=true, session_id=...) before querying again.",
+            )
+    elif reason == "startup_in_progress":
         steps = [
             "Wait for Creo startup coordination to finish (poll creo_startup_status).",
             "Re-query creo_callback_status once startup reaches ready.",
@@ -623,6 +655,18 @@ def callback_guidance(payload: dict) -> dict:
             }
         },
         "recovery_steps": steps,
+        **(
+            {
+                "next_action": next_action,
+                "instruction": (
+                    "This probe did not reach Creo Toolkit, so the callback state is unknown "
+                    "and nothing was learned about registration. Confirm the session with "
+                    "creo_session_status, then query again. Modeling admission is not affected."
+                ),
+            }
+            if next_action
+            else {}
+        ),
     }
 
 
