@@ -332,14 +332,14 @@ case(
 case(
     "s6_mixed_arc_reversed",
     small_plan("s6", mixed_entities(reverse_big=True), depth=5.0),
-    expect="failed",
-    note="counter-example: big arc swept the wrong way",
+    expect=None,
+    note="big arc swept the long way (325 deg): still one closed lens-shaped contour, recorded",
 )
 case(
     "s7_point_contact",
     small_plan("s7", point_contact_entities(), depth=5.0),
-    expect=None,
-    note="two loops touching at one point: recorded",
+    expect="admission_rejected",
+    note="counter-example: two loops touching at one point is refused before a job",
 )
 case(
     "s8_gap_5e-4",
@@ -360,8 +360,9 @@ case(
 case(
     "gear10_nosnap",
     weld_plan(gap_mm=8.215e-7),
-    expect="failed",
-    note="same contour without snap_endpoints",
+    volume=184.9802956,
+    note="same contour without snap: the auto-mode 1e-4 mm epsilon closes the 8.215e-7 "
+    "seam natively (measured 2026-11-29, identical volume)",
 )
 
 GROUPS = {
@@ -468,8 +469,11 @@ async def run_case(probe: Probe, checks: Checks, report: dict, name: str, tag: s
             }
         )
         probe.save()
+        refused_expected = spec["expect"] == "admission_rejected"
         checks.add(
-            f"{name}: not refused at admission", False, (entry.get("error_text") or "")[:300]
+            f"{name}: {'refused' if refused_expected else 'not refused'} at admission",
+            refused_expected,
+            (entry.get("error_text") or "")[:300],
         )
         return
     terminal = entry.get("terminal") or {}
