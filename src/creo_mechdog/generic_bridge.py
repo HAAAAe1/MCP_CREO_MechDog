@@ -1334,6 +1334,31 @@ def _watch_worker_log(
         return
 
 
+def callback_free_route_hint(*, has_loft: bool, has_panel: bool) -> str:
+    """Actionable route text for BLEND_CALLBACK_SETUP_REQUIRED.
+
+    0.51.0 feedback report II-2 suggestion 3 (dispatch F): when the rejected
+    request is a surface_loft on an existing part, the receipt must state that
+    creo_new_loft_part (scope=new_part_only) cannot substitute for it, instead
+    of staying silent and letting callers assume a callback-free route exists.
+    """
+    if has_loft:
+        return (
+            " callback_free_route=creo_new_loft_part (scope=new_part_only; bundled seeds "
+            "cover 2/3/4/6 straight & 2/3/4/5/6 smooth; use creo_list_seeds; cannot append "
+            "to an existing part)."
+        )
+    if has_panel:
+        return (
+            " callback_free_route: none for surface_loft on an existing part - "
+            "creo_new_loft_part is scope=new_part_only (it only creates a NEW solid "
+            "blend part; it cannot generate open surfaces and cannot append to an "
+            "existing model). Load the resident callback via Creo Auxiliary "
+            "Applications, then retry creation_route='resident_panel'."
+        )
+    return ""
+
+
 def submit(
     operations: list[dict],
     model_id: str | None = None,
@@ -1406,12 +1431,8 @@ def submit(
             and cb.get("readiness") != "ready"
             and not cb.get("admit_to_worker")
         ):
-            route_hint = (
-                " callback_free_route=creo_new_loft_part (scope=new_part_only; bundled seeds "
-                "cover 2/3/4/6 straight & 2/3/4/5/6 smooth; use creo_list_seeds; cannot append "
-                "to an existing part)."
-                if loft_requests
-                else ""
+            route_hint = callback_free_route_hint(
+                has_loft=bool(loft_requests), has_panel=bool(panel_requests)
             )
             raise ValueError(
                 "BLEND_CALLBACK_SETUP_REQUIRED (before-job preflight): "
