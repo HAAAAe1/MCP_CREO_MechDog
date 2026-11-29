@@ -73,7 +73,11 @@ def first_wall_section_problem(entities: list[dict[str, Any]]) -> str | None:
 # ProSmtedgeContourGet=-8 (0 eligible wall contours) and sheetmetal_unbend fails
 # with -1 and rolls back. A solid-to-solid union on the same sheetmetal part
 # succeeds (6800 mm3), so the boolean feature itself is legal there and the
-# failure is specific to the sheetmetal body. Creo 10 has never been tried.
+# failure is specific to the sheetmetal body. Creo 10.0.0.0 (release 42) was
+# tested 2026-11-28 (job 3298360c095d402dbfd62a7793e6ffd3): the union with the
+# sheetmetal body as target fails the same way (ProFeatureWithoptionsCreate=-1,
+# rollback verified), so the kernel refusal is now verified on both releases and
+# the 0.50.0 negative-id allowance covers ordinary solid bodies only.
 SOLID_ADD_UNSUPPORTED = "SHEETMETAL_SOLID_ADD_UNSUPPORTED"
 
 

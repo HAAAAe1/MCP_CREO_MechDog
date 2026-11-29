@@ -6,6 +6,10 @@
 >
 > **2026-11-07 补充（随 0.18.4 交付）：** `new_body=true` + `boolean_bodies(union)` 已实机反证（Creo 12.4 不可用，Creo 10 未测），门禁保持，见文末 H05 节与 [H05 证据](../validation/feat014-h05-sheetmetal-solid-add-2026-11-07/EVIDENCE.md)。附着增料仍是不可用结论，不构成新增能力。
 
+## 2026-11-29：H05 融合限制 Creo 10 实测补齐（0.50 系列派工 D）
+
+H05 当时"Creo 10 未测"的缺口已补：探针件 `d2_sm_union_r1`（作业 `7e0fd0fb…` 建成首壁+重叠块，bodies `-5778`+`115`）上 `boolean_bodies(union, target=-5778, tool=115)` 在 **Creo 10.0.0.0（release 42）** 同样 `ProFeatureWithoptionsCreate=-1` 并安全回滚（作业 `8dd611c84fa94410ad7644158d34a414`；原案 `3298360c095d402dbfd62a7793e6ffd3` 同形）。双版本一致拒绝，**一体成形不可用结论与门禁保持不变**。附带修复：空钣金模板增料的 `ProSolidBodyDelete=-1` 整单回滚已改为跳过清理并披露（`empty_body_cleanup` 回执），见 [BUG-208](BUG-208.md)。
+
 ## 2026-11-07：0.17.1 反馈离线增量（DEV-072）
 
 多道相邻折边会改变后续附着边的实际端点：`edge_geometry` 可跨 ID 重排，但不代表端点不变。若前道折边缩短了后道边，按“提交一段 → 等终态 → `creo_inspect_model` 重读 `edges[].start/end` → 带当前 revision 提交下一段”的工作流执行。容差用于毫米坐标误差，不能用大容差吞掉毫米级让位或让歧义边自动选中；新失配诊断提供最多五条最近候选及端点误差，仍严格唯一匹配，不自动吸附。

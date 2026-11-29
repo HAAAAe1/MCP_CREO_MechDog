@@ -5485,8 +5485,14 @@ static J extrude_or_revolve(const J &op, bool revolve) {
         }
     }
     int active = active_body_count();
-    if (active == 1 && !op.value("skip_empty_body_cleanup", false))
-        remove_empty_body();
+    if (active == 1 && !op.value("skip_empty_body_cleanup", false)) {
+        // BUG-208: cleanup of an undeletable empty base body (sheetmetal
+        // template) is skipped and disclosed instead of failing the feature.
+        J cleanup = remove_empty_body();
+        if (cleanup.contains("skipped") && cleanup["skipped"].is_array() &&
+            !cleanup["skipped"].empty())
+            details["empty_body_cleanup"] = cleanup;
+    }
     return details;
 }
 static bool hole_plane_normal(ProSelection selection, V &normal, const char *role) {
