@@ -96,9 +96,7 @@ class CallbackAdmission(unittest.TestCase):
         self.assertIn("cannot append", hint)
 
     def test_route_hint_absent_without_callback_routed_requests(self):
-        self.assertEqual(
-            general.callback_free_route_hint(has_loft=False, has_panel=False), ""
-        )
+        self.assertEqual(general.callback_free_route_hint(has_loft=False, has_panel=False), "")
 
     def test_both_public_tools_are_registered_and_startup_probe_stays_offline(self):
         tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
