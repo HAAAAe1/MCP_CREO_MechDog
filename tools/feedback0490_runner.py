@@ -42,11 +42,7 @@ class SessionBlocked(RuntimeError):
 
 
 def new_run_id() -> str:
-    return (
-        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        + "-"
-        + uuid.uuid4().hex[:8]
-    )
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
 
 
 def utc_now() -> str:
@@ -176,15 +172,11 @@ class SessionIsolation:
 
     # -- config.pro -------------------------------------------------------
     def _snapshot_files(self) -> None:
-        self._config_before = (
-            self.config_path.read_bytes() if self.config_path.is_file() else None
-        )
+        self._config_before = self.config_path.read_bytes() if self.config_path.is_file() else None
         self._config_sha256_before = (
             sha256_bytes(self._config_before) if self._config_before is not None else None
         )
-        self._protk_before = (
-            self._protk_path.read_bytes() if self._protk_path.is_file() else None
-        )
+        self._protk_before = self._protk_path.read_bytes() if self._protk_path.is_file() else None
         self.operations.append(
             {
                 "op": "snapshot_files",
@@ -242,11 +234,7 @@ class SessionIsolation:
             else:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(before)
-        after = (
-            sha256_bytes(self.config_path.read_bytes())
-            if self.config_path.is_file()
-            else None
-        )
+        after = sha256_bytes(self.config_path.read_bytes()) if self.config_path.is_file() else None
         unchanged = after == self._config_sha256_before
         entry = {
             "op": "restore",
@@ -272,20 +260,14 @@ class SessionIsolation:
             raise
         except Exception as exc:  # enumeration failure => cannot confirm ownership
             raise SessionBlocked(f"could not enumerate Creo processes: {exc}") from exc
-        creo = [
-            item
-            for item in processes
-            if str(item.get("image", "")).lower() in CREO_IMAGES
-        ]
+        creo = [item for item in processes if str(item.get("image", "")).lower() in CREO_IMAGES]
         owned = {
             int(item["pid"])
             for item in creo
             if self.marker in str(item.get("command_line", ""))
             or int(item["pid"]) in self.registered_pids
         }
-        foreign = [
-            int(item["pid"]) for item in creo if int(item["pid"]) not in owned
-        ]
+        foreign = [int(item["pid"]) for item in creo if int(item["pid"]) not in owned]
         self.operations.append(
             {
                 "op": "guard",

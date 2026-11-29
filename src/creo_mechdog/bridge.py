@@ -2750,9 +2750,7 @@ def compact_job(manifest: dict, sections: list[str] | None = None) -> dict:
             if isinstance(inline, dict) and inline
             else None
         )
-        stored_summary = (
-            normalize_summary(stored) if isinstance(stored, dict) and stored else None
-        )
+        stored_summary = normalize_summary(stored) if isinstance(stored, dict) and stored else None
         if inline_summary is not None and inline_summary.get("inspection_available"):
             authoritative = inline_summary
         elif stored_summary is not None and stored_summary.get("inspection_available"):

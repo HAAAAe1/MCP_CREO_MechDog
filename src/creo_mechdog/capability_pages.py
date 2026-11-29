@@ -233,8 +233,7 @@ def _compact(snapshot: dict) -> dict:
                     "callable": "runtime_ready=true; a job can be submitted on this session",
                     "blocked": "runtime_callable=false on this release/session",
                     "unverified": (
-                        "enabled but no runtime_ready evidence; NOT counted as confirmed "
-                        "callable"
+                        "enabled but no runtime_ready evidence; NOT counted as confirmed callable"
                     ),
                     "unknown": "no usable runtime evidence; an explicit coverage gap",
                     "descriptive_only": "family has no registered tool; documentation only",

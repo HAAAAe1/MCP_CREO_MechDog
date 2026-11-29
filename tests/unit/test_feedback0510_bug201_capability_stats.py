@@ -54,9 +54,7 @@ def observed_distribution() -> dict:
         },
         "loft": {"enabled": True, "runtime_ready": True, "tool": "creo_loft"},
     }
-    families.update(
-        {f"unverified_{i}": {"enabled": True, "tool": f"t{i}"} for i in range(37)}
-    )
+    families.update({f"unverified_{i}": {"enabled": True, "tool": f"t{i}"} for i in range(37)})
     families["job_reporting"] = {}
     families["planar_constraint_verification"] = {}
     return families
@@ -102,8 +100,10 @@ class CompactStatisticsTests(unittest.TestCase):
             sum(1 for e in families.values() if e.get("runtime_status") == "callable"),
         )
         self.assertEqual(
-            summary["callable_family_count"] + recomputed.get("unverified", 0)
-            + recomputed.get("unknown", 0) + recomputed.get("disabled", 0)
+            summary["callable_family_count"]
+            + recomputed.get("unverified", 0)
+            + recomputed.get("unknown", 0)
+            + recomputed.get("disabled", 0)
             + recomputed.get("registered_but_unavailable_on_this_release", 0),
             summary["family_count"],
         )
@@ -122,8 +122,7 @@ class CompactStatisticsTests(unittest.TestCase):
 
     def test_fully_verified_page_is_the_only_ready_page(self):
         all_ready = {
-            f"f{i}": {"enabled": True, "runtime_ready": True, "tool": f"t{i}"}
-            for i in range(4)
+            f"f{i}": {"enabled": True, "runtime_ready": True, "tool": f"t{i}"} for i in range(4)
         }
         summary = self.compact(all_ready)["runtime_callable_summary"]
         self.assertEqual(summary["status"], "ready")
@@ -179,23 +178,15 @@ class ColdStartVersusCallbackReadyTests(unittest.TestCase):
         cold = self._loft_family(ready=False)
         ready = self._loft_family(ready=True)
         pages.reset_snapshot()
-        cold_compact = pages.capabilities_response(
-            lambda: base_payload({"surface_loft": cold})
-        )
+        cold_compact = pages.capabilities_response(lambda: base_payload({"surface_loft": cold}))
         pages.reset_snapshot()
-        ready_compact = pages.capabilities_response(
-            lambda: base_payload({"surface_loft": ready})
-        )
+        ready_compact = pages.capabilities_response(lambda: base_payload({"surface_loft": ready}))
         cold_entry = cold_compact["families"]["surface_loft"]
         ready_entry = ready_compact["families"]["surface_loft"]
         self.assertEqual(cold_entry["runtime_status"], "registered_but_unavailable_on_this_release")
         self.assertEqual(ready_entry["runtime_status"], "callable")
-        self.assertEqual(
-            cold_compact["runtime_callable_summary"]["callable_family_count"], 0
-        )
-        self.assertEqual(
-            ready_compact["runtime_callable_summary"]["callable_family_count"], 1
-        )
+        self.assertEqual(cold_compact["runtime_callable_summary"]["callable_family_count"], 0)
+        self.assertEqual(ready_compact["runtime_callable_summary"]["callable_family_count"], 1)
         # The full families section must still separate resident_panel from the
         # element_tree route that is restricted on the current release.
         pages.reset_snapshot()

@@ -91,9 +91,7 @@ def assembly_model(*, inline: bool = True, sidecars: Path | None = None) -> dict
 class WholeFullReadbackTests(unittest.TestCase):
     def setUp(self):
         (ROOT / "build").mkdir(parents=True, exist_ok=True)
-        self.temp = tempfile.TemporaryDirectory(
-            prefix="bug014_sidecars_", dir=str(ROOT / "build")
-        )
+        self.temp = tempfile.TemporaryDirectory(prefix="bug014_sidecars_", dir=str(ROOT / "build"))
         self.addCleanup(self.temp.cleanup)
         self.sidecars = Path(self.temp.name)
 

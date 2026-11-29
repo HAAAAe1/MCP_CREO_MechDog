@@ -134,9 +134,7 @@ class StandInRunnerTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertEqual(code, 1)
         self.assertEqual(final["statuses"], ["FAIL", "PASS"])
-        self.assertEqual(
-            run_json["phases"], {"stand_in_first": "FAIL", "stand_in_second": "PASS"}
-        )
+        self.assertEqual(run_json["phases"], {"stand_in_first": "FAIL", "stand_in_second": "PASS"})
         self.assertTrue((self.root / "runs" / final["run_id"] / "stand_in_first.json").is_file())
         self.assertTrue((self.root / "runs" / final["run_id"] / "stand_in_second.json").is_file())
 
