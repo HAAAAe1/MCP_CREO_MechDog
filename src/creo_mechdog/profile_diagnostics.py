@@ -842,7 +842,7 @@ def validate_solid_profile(
             )
         details.append(f"[{name}] {detail} ({names}){where}" if names else f"[{name}] {detail}")
     weld_advice = (
-        " " + _weld_verdict(entities, tolerance=tolerance)
+        " " + _weld_verdict(entities, tolerance=tolerance, report=report)
         if {"open", "near_tolerance"}.intersection(problems)
         else ""
     )
@@ -880,15 +880,37 @@ def validate_solid_profile(
     )
 
 
-def _weld_verdict(entities: list, tolerance: float | None = None) -> str:
+def _weld_verdict(
+    entities: list, tolerance: float | None = None, report: dict | None = None
+) -> str:
     """Quote what welding can actually do, so the advice is not self-contradictory.
 
     ``endpoint_welding`` imports this module, so the qualification is imported
     lazily here; the function only formats text and never changes the decision.
+
+    BUG-207: a seam below ``KERNEL_COINCIDENT_TOLERANCE_MM`` (measured live
+    2026-11-29: 2.78e-7 mm, line/arc) is "already one point" for welding, so the
+    eligibility verdict is ``not_needed`` and the generic sentence claimed the
+    contour was structurally open or wider than the 1e-4 mm diagnostic scale -
+    while the same profile closed with ``snap_endpoints=true``. Name the real
+    situation instead.
     """
+
     try:
         from creo_mechdog import endpoint_welding
     except ImportError:  # pragma: no cover - defensive, the module is a sibling
         return ""
     eligibility = endpoint_welding.weld_eligibility(entities, cluster_tolerance_mm=tolerance)
+    near = ((report or {}).get("categories") or {}).get("near_tolerance") or {}
+    items = near.get("items") or []
+    if eligibility.get("verdict") == "not_needed" and items:
+        gaps = ", ".join(f"{item['gap_mm']:.3e}" for item in items[:3] if "gap_mm" in item)
+        return (
+            "For this profile: the near-tolerance seam(s) ("
+            f"{gaps} mm) sit below the {KERNEL_COINCIDENT_TOLERANCE_MM:.0e} mm endpoint "
+            "coincidence tolerance, so endpoint_policy='weld' has nothing to move; in "
+            "coordinates dimensioning (1e-9 mm epsilon) such a seam still stays open. Close "
+            "it with snap_endpoints=true (bounded by max_endpoint_move_mm) or exact "
+            "endpoint coordinates."
+        )
     return "For this profile: " + endpoint_welding.eligibility_summary(eligibility)

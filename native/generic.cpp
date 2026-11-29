@@ -3977,6 +3977,26 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         if (in_solve && fallback_eligible)
             throw SketchAutodimSolveFailed(ex.what());
         throw;
+    } catch (ProError code) {
+        // BUG-207: check() throws the bare ProError, not a std::exception, so the
+        // std::exception handler never saw the very failures the auto->coordinates
+        // fallback exists for (AutodimensionSketch=-1 went straight to the
+        // caller and the fallback log line was unreachable from Toolkit codes).
+        if (root) {
+            if (root_extracted)
+                ProFeatureElemtreeFree(&f, root);
+            else
+                ProElementFree(&root);
+            root = nullptr;
+        }
+        ProSelectionFree(&plane_ref);
+        ProSelectionFree(&orient);
+        if (!feature_committed && f.id > 0)
+            delete_feature_quiet(f.id);
+        if (in_solve && fallback_eligible)
+            throw SketchAutodimSolveFailed("Toolkit call " + last_toolkit_error + "=" +
+                                           std::to_string((int)code) + " during sketch solve");
+        throw;
     } catch (...) {
         if (root) {
             if (root_extracted)
@@ -3989,6 +4009,8 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         ProSelectionFree(&orient);
         if (!feature_committed && f.id > 0)
             delete_feature_quiet(f.id);
+        if (in_solve && fallback_eligible)
+            throw SketchAutodimSolveFailed("non-Toolkit exception during sketch solve");
         throw;
     }
 }
