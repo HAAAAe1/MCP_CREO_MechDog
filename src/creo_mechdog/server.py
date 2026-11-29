@@ -979,6 +979,12 @@ def _capabilities_payload(tool_entries: list[dict[str, Any]]) -> dict[str, Any]:
         "extrude_modes": ["add", "cut", "surface"],
         "extrude_depth_types": ["blind", "through_all"],
         "extrude_directions": ["positive", "negative", "symmetric"],
+        "extrude_symmetric_depth_semantics": "total_span",
+        "extrude_symmetric_depth_note": (
+            "direction='symmetric' depth is the TOTAL span centered on the sketch plane "
+            "(Creo native symmetric): depth=74 builds +/-37 mm, each side = depth/2; "
+            "the extrude_depth receipt reports depth_semantics/per_side_mm."
+        ),
         "extrude_two_sided_asymmetric": True,
         "extrude_through_all_modes": ["cut"],
         "revolve_modes": ["add", "cut", "surface"],
@@ -1658,7 +1664,11 @@ async def creo_extrude(
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
       - XY: normal=+Z (u=+X, v=+Y); XZ: normal=-Y (u=+X, v=+Z, so +Y is "negative"); YZ: normal=+X (u=+Y, v=+Z).
     depth_type is "blind" (depth in mm, any mode) or "through_all" (cut mode only; depth is ignored);
-    direction is "positive", "negative" or "symmetric". Optional depth2 (mm, blind + positive/negative only)
+    direction is "positive", "negative" or "symmetric". **direction="symmetric" depth is the TOTAL
+    span centered on the sketch plane** (Creo native symmetric semantics): depth=74 builds +/-37 mm,
+    i.e. each side is depth/2 — NOT the per-side convention of some other CAD tools. The receipt's
+    extrude_depth block reports depth_semantics="total_span", per_side_mm and requested_per_side_mm
+    so both sides can be checked directly. Optional depth2 (mm, blind + positive/negative only)
     extrudes an independent second-side distance opposite to direction (PRO_EXT_DEPTH_FROM_BLIND) in one feature.
     These enums are the same as the plan operation {"op":"extrude",...}: this tool submits exactly that
     operation, so the standalone tool and the execute_plan entry accept the same values.

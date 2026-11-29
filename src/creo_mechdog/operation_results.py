@@ -930,7 +930,7 @@ def annotate_native_result(
         if "solver" in operation:
             operation["solver"] = normalize_solver_receipt(operation["solver"])
     annotate_revolve_axis(result)
-    annotate_extrude_depth(result)
+    annotate_extrude_depth(result, inputs)
     annotate_source_area_status(result)
     annotate_offset_distance_status(result)
     annotate_kept_side_basis(result)
@@ -1517,10 +1517,35 @@ def normalize_extrude_depth(block: Any) -> dict[str, Any]:
         entry["defaulted_fields"] = [
             field for field in EXTRUDE_DEPTH_DEFAULTED if field in defaulted
         ]
+    # 0.50.1 feedback report II-1 (Creo 9 dispatch B): direction="symmetric"
+    # carries the TOTAL span (Creo PRO_EXT_DEPTH_SYMMETRIC semantics), so
+    # depth=74 builds +/-37 mm. Spell the interpretation out on the receipt
+    # so both sides can be verified without re-deriving the convention.
+    if entry["effective_depth_type"] == "symmetric":
+        value = entry["effective_depth_mm"]
+        if value is not None:
+            entry["depth_semantics"] = "total_span"
+            entry["per_side_mm"] = value / 2.0
     return entry
 
 
-def annotate_extrude_depth(result: dict[str, Any]) -> dict[str, Any]:
+def annotate_symmetric_depth_semantics(entry: dict[str, Any], direction: Any) -> None:
+    """Label the request side of a direction="symmetric" extrude.
+
+    The public API spells the symmetric depth mode as ``direction`` (depth_type
+    is only blind/through_all), so the requested breakdown is derived from the
+    operation's direction when the depth block alone cannot know it. Only real
+    request values are halved; nothing is backfilled.
+    """
+    if direction != "symmetric":
+        return
+    entry.setdefault("depth_semantics", "total_span")
+    requested = entry.get("requested_depth_mm")
+    if isinstance(requested, (int, float)) and not isinstance(requested, bool):
+        entry.setdefault("requested_per_side_mm", float(requested) / 2.0)
+
+
+def annotate_extrude_depth(result: dict[str, Any], inputs: Any = None) -> dict[str, Any]:
     """Normalize the extruded feature's depth receipt on its own record.
 
     A record without the block (legacy jobs or a failed create) is left alone;
@@ -1529,12 +1554,20 @@ def annotate_extrude_depth(result: dict[str, Any]) -> dict[str, Any]:
     operations = result.get("operations")
     if not isinstance(operations, list):
         return result
-    for operation in operations:
+    input_list = inputs if isinstance(inputs, list) else []
+    for position, operation in enumerate(operations):
         if not isinstance(operation, dict) or operation.get("op") != "extrude":
             continue
         if "extrude_depth" not in operation:
             continue
-        operation["extrude_depth"] = normalize_extrude_depth(operation.get("extrude_depth"))
+        entry = normalize_extrude_depth(operation.get("extrude_depth"))
+        direction = operation.get("direction")
+        if direction is None and position < len(input_list):
+            source = input_list[position]
+            if isinstance(source, dict):
+                direction = source.get("direction")
+        annotate_symmetric_depth_semantics(entry, direction)
+        operation["extrude_depth"] = entry
     return result
 
 
