@@ -1615,6 +1615,13 @@ class CreoStartup:
         self._phase_deadline = deadline
         launched = False
         process = None
+        # G (FEAT-072/141/001): identity of the Creo this call just launched, so a
+        # follow-up -36 can name the session to prefer instead of only listing
+        # processes the caller cannot tell apart. ``pre_launch_pids`` is the
+        # inventory taken just before the launch; a process outside it that
+        # appears afterwards is the fresh session.
+        launched_process: dict | None = None
+        pre_launch_pids: set | None = None
         attempt = previous.get("launch_attempt", 0)
         # BUG-139: surface the connection phase as soon as native build returns so
         # observers no longer see a stale "building_worker" during the connect loop.
@@ -1726,6 +1733,41 @@ class CreoStartup:
                 # actually recovers, in the order that works without a restart.
                 # FEAT-072 adds the two steps that no longer need one: the
                 # candidate list in this response and an explicit selection.
+                # G (FEAT-141/001): after force_new_session this call knows which
+                # processes existed before its own launch; a process outside that
+                # set is the fresh session, and the two recovery steps (select the
+                # new session / close the preserved old ones) are named explicitly
+                # so they cannot contradict each other.
+                if launched_process is None and launched and pre_launch_pids is not None:
+                    try:
+                        after = inventory(settings)
+                    except (OSError, RuntimeError):
+                        after = None
+                    fresh = [
+                        p
+                        for p in (after or {}).get("processes") or []
+                        if isinstance(p, dict) and p.get("pid") not in pre_launch_pids
+                    ]
+                    if len(fresh) == 1:
+                        launched_process = {
+                            "pid": fresh[0].get("pid"),
+                            "created_filetime": fresh[0].get("created"),
+                            "source": "process_appeared_during_force_new_session_launch",
+                        }
+                fresh_note = ""
+                if launched_process is not None:
+                    fresh_note = (
+                        f" This call just launched a fresh Creo session (pid="
+                        f"{launched_process.get('pid')}); the preserved older "
+                        "process(es) are what makes Toolkit report ambiguity, and none "
+                        "of them was closed. Prefer the freshly launched session: it is "
+                        "the newest entry of session_candidates. Read its session id in "
+                        "Creo (Session Info) and select it with "
+                        "creo_startup_status(retry=true, session_id=...), or close every "
+                        "older Creo process listed in session_candidates and call "
+                        "creo_startup_status(retry=true) again. Those two steps recover "
+                        "the same state; do not combine them with a config.json edit."
+                    )
                 self._publish(
                     "selection_required",
                     "Multiple Creo sessions match and this service cannot tell them apart "
@@ -1738,8 +1780,9 @@ class CreoStartup:
                     "but the one you want and retry, or set creo_session_id in config.json and "
                     "restart the MCP service: editing config.json alone does not change the "
                     "running service. An unknown id is never replaced by another session and "
-                    "no Creo is closed",
+                    "no Creo is closed" + fresh_note,
                     native=native,
+                    launched_process=launched_process,
                 )
                 return
             if settings.selected:
@@ -1815,7 +1858,14 @@ class CreoStartup:
                     "starting",
                     (
                         "Launching a fresh Creo session alongside unreachable existing Creo "
-                        "process(es) per explicit force_new_session=true (existing processes preserved)"
+                        "process(es) per explicit force_new_session=true (existing processes "
+                        "preserved). If the next probe instead reports selection_required "
+                        "(toolkit_code=-36), the preserved old process(es) are still "
+                        "registered and this service cannot tell the sessions apart: select "
+                        "the freshly launched session (it is the newest session_candidates "
+                        "entry; read its id in Creo Session Info and pass session_id=...) or "
+                        "close the older processes listed there and retry. Neither step "
+                        "closes Creo automatically."
                         if allow_forced_launch
                         else "Launching configured Creo with its PSF"
                     ),
@@ -1825,6 +1875,9 @@ class CreoStartup:
                 )
                 directory = bridge.ROOT / "build/creo_session"
                 directory.mkdir(parents=True, exist_ok=True)
+                pre_launch_pids = {
+                    p.get("pid") for p in (current.get("processes") or []) if isinstance(p, dict)
+                }
                 try:
                     process = launch_creo(settings, directory)
                 except (OSError, RuntimeError) as exc:
