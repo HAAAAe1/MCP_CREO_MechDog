@@ -79,6 +79,27 @@ class CallbackAdmission(unittest.TestCase):
         spawn.assert_not_called()
         self.assertEqual(general.model_info(first["model_id"])["pending_job"], timed["job_id"])
 
+    def test_surface_loft_rejection_says_new_loft_part_is_no_substitute(self):
+        # 0.51.0 feedback report II-2 suggestion 3 (dispatch F): the open
+        # surface panel rejection must name the callback_free_route scope so
+        # callers cannot assume creo_new_loft_part could fill an existing part.
+        hint = general.callback_free_route_hint(has_loft=False, has_panel=True)
+        self.assertIn("callback_free_route: none for surface_loft", hint)
+        self.assertIn("scope=new_part_only", hint)
+        self.assertIn("cannot generate open surfaces", hint)
+        self.assertIn("creation_route='resident_panel'", hint)
+
+    def test_loft_rejection_keeps_the_seeded_new_part_route_hint(self):
+        hint = general.callback_free_route_hint(has_loft=True, has_panel=False)
+        self.assertIn("callback_free_route=creo_new_loft_part", hint)
+        self.assertIn("scope=new_part_only", hint)
+        self.assertIn("cannot append", hint)
+
+    def test_route_hint_absent_without_callback_routed_requests(self):
+        self.assertEqual(
+            general.callback_free_route_hint(has_loft=False, has_panel=False), ""
+        )
+
     def test_both_public_tools_are_registered_and_startup_probe_stays_offline(self):
         tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
         # 108 = the 97 published in 0.12.1 plus creo_surface_trim (live P3),
