@@ -2736,19 +2736,35 @@ def compact_job(manifest: dict, sections: list[str] | None = None) -> dict:
 
         # Legacy results inline a full inspection; split results carry only a
         # summary plus a controlled reference (BUG-076). Both stay small here.
-        native["inspection"] = assembly_counts_projection(
-            inspection_summary(result.get("inspection"))
+        # BUG-196 (0.51.0 review P1-2): an explicit
+        # `sections=["inspection_summary"]` request must always find a block,
+        # and the verdict must be derived from full per-surface records when
+        # they exist. Before this, inline-only results published no
+        # `inspection_summary` at all, and an older stored summary sitting
+        # beside complete inline data won with `unknown` from the lack of a
+        # flag in the legacy summary.
+        inline = result.get("inspection")
+        stored = result.get("inspection_summary")
+        inline_summary = (
+            assembly_counts_projection(inspection_summary(inline))
+            if isinstance(inline, dict) and inline
+            else None
         )
-        if "inspection_summary" in result:
-            # BUG-196 (0.49.0 feedback): the compact job must publish the same
-            # surface-area verdict as inspect_model. A stored summary written by
-            # an older release is normalized instead of silently dropping the
-            # flag; "unknown" is explicit rather than an absent key.
-            native["inspection_summary"] = normalize_summary(result["inspection_summary"])
-            if not native["inspection"].get("inspection_available") and isinstance(
-                result["inspection_summary"], dict
-            ):
-                native["inspection"] = native["inspection_summary"]
+        stored_summary = (
+            normalize_summary(stored) if isinstance(stored, dict) and stored else None
+        )
+        if inline_summary is not None and inline_summary.get("inspection_available"):
+            authoritative = inline_summary
+        elif stored_summary is not None and stored_summary.get("inspection_available"):
+            authoritative = stored_summary
+        else:
+            authoritative = (
+                inline_summary
+                or stored_summary
+                or assembly_counts_projection(inspection_summary({}))
+            )
+        native["inspection"] = authoritative
+        native["inspection_summary"] = dict(authoritative)
         if "inspection_ref" in result:
             native["inspection_ref"] = result["inspection_ref"]
         if "aliases_ref" in result:

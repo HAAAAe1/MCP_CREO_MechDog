@@ -445,7 +445,19 @@ def model_summary(model: dict[str, Any]) -> dict[str, Any]:
     refreshed_at = (
         model.get("snapshot_refreshed_at") if snapshot_source == "refresh_verified" else None
     )
-    measured_at = refreshed_at or saved_at
+    # BUG-196 (0.51.0 review P1-2): `updated_at` is a revision/save timestamp,
+    # not a measurement. When no verified inspection+file exists there is no
+    # answer to "when was this measured?", so both the value and its provenance
+    # must say `unavailable` instead of silently reusing `updated_at`/`save`.
+    if snapshot_source == "unavailable":
+        measured_at = None
+        measured_at_source = "unavailable"
+    elif refreshed_at:
+        measured_at = refreshed_at
+        measured_at_source = "refresh"
+    else:
+        measured_at = saved_at
+        measured_at_source = "save"
     snapshot_meta: dict[str, Any] = {
         "source": snapshot_source,
         "revision": model.get("revision"),
@@ -456,7 +468,7 @@ def model_summary(model: dict[str, Any]) -> dict[str, Any]:
         # ``measured_at`` answers "when was this snapshot last measured?" after
         # either a verified save or a read-only backfill (0.49.0 feedback).
         "measured_at": measured_at,
-        "measured_at_source": "refresh" if refreshed_at else "save",
+        "measured_at_source": measured_at_source,
         "live_state_verified": False,
         "mutation_pending": bool(model.get("pending_job") or model.get("recovery_pending")),
     }
@@ -817,9 +829,22 @@ def inspect_page(
         payload = whole.get("inspection")
         if isinstance(payload, dict):
             payload = qualify_bounding_box(payload)
+            # BUG-014 (0.51.0 review P1-1): the whole `full` read-back used to
+            # serve the raw stored inspection, so an assembly's empty part-level
+            # arrays still read as a measured zero while the compact view of the
+            # same model already answered `null`. Project the same applicability
+            # verdict onto the full payload WITHOUT dropping the component,
+            # surface, volume or area records a full read is supposed to carry.
+            # A real part with a measured zero keeps its 0: the projection is a
+            # no-op unless model_type == "assembly".
+            if payload.get("model_type") == "assembly":
+                payload = assembly_counts_projection(payload)
             whole["inspection"] = payload
-        if isinstance(whole.get("inspection_summary"), dict):
-            whole["inspection_summary"] = response["inspection"]
+        # BUG-014: always publish the normalized summary beside the full
+        # payload. Before this, a stored legacy summary was rewritten but an
+        # inline-only snapshot had no `inspection_summary` block at all, so the
+        # two `full` shapes (whole fast path vs paged sections) disagreed.
+        whole["inspection_summary"] = response["inspection"]
         if isinstance(payload, dict) and isinstance(payload.get("bodies"), list):
             payload = {**payload, "bodies": _body_records(payload["bodies"])}
             whole["inspection"] = payload
