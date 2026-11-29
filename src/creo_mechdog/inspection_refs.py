@@ -297,10 +297,30 @@ def full_inspection(holder: dict | None) -> dict | None:
 
 
 def summary_of(holder: dict | None) -> dict:
-    """Small summary for a holder dict, with or without a full payload."""
+    """Small summary for a holder dict, with or without a full payload.
+
+    BUG-196 (0.51.0 review P1-2): a legacy stored summary without the
+    per-surface verdict used to win over an inline full inspection that *can*
+    answer the question, making the model entry disagree with the job entry.
+    Keep the stored numeric fields but adopt the definitive verdict derived
+    from the inline records in that case. A stored summary that already carries
+    a definitive verdict, or one with no inline payload to consult, is left
+    exactly as it was.
+    """
     holder = holder or {}
     stored = holder.get("inspection_summary")
     if isinstance(stored, dict) and stored:
+        definitive = isinstance(stored.get("surface_areas_available"), bool) and stored.get(
+            "surface_areas_state"
+        ) in ("complete", "partial", "not_applicable")
+        inline = holder.get("inspection")
+        if not definitive and isinstance(inline, dict) and inline:
+            derived = inspection_summary(inline)
+            return {
+                **stored,
+                "surface_areas_available": derived.get("surface_areas_available"),
+                "surface_areas_state": derived.get("surface_areas_state"),
+            }
         return stored
     return inspection_summary(full_inspection(holder) or {})
 
