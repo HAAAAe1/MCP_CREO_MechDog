@@ -2182,7 +2182,7 @@ def callback_status() -> dict:
     }
     record_channel_health(
         True,
-        observed_at=observation.get("finished_at"),
+        observed_at=observation.get("started_at") or observation.get("finished_at"),
         callback_runtime={
             "binding": after if before == after else None,
             "next_action": native.get("next_action") or native.get("instruction"),
