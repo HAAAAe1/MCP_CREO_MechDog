@@ -97,7 +97,7 @@ class AmbiguousSessionMessageTests(unittest.TestCase):
         start = text.index('native.get("connection_state") == "ambiguous"')
         # Drop the seam between adjacent literals so a sentence that wraps in
         # source can still be asserted as the caller will read it.
-        raw = re.sub(r'"[ \t]*\r?\n[ \t]*"', "", text[start : start + 2600])
+        raw = re.sub(r'"[ \t]*\r?\n[ \t]*"', "", text[start : start + 5200])
         block = " ".join(raw.split())
         self.assertIn("toolkit_code=-36", block)
         # FEAT-072: the response now lists the observed processes, states why
@@ -110,6 +110,10 @@ class AmbiguousSessionMessageTests(unittest.TestCase):
         self.assertIn("restart the MCP service", block)
         self.assertIn("editing config.json alone does not change the running service", block)
         self.assertIn("no Creo is closed", block)
+        # G (FEAT-141/001): after force_new_session the same receipt names the
+        # freshly launched process and keeps the two recovery steps consistent.
+        self.assertIn("just launched a fresh Creo session", block)
+        self.assertIn("Prefer the freshly launched session", block)
 
     def test_startup_settings_are_read_from_disk_on_each_load(self):
         # The report's dead end was "edit config.json and retry" against a

@@ -370,5 +370,35 @@ def annotate_failed_operation(result: dict[str, Any], inputs: Any = None) -> dic
             "angle_tolerance_deg",
         ):
             block[field] = _number(native.get(field))
+    # G (report 2026-11-29 §3.2): a single connect-phase failure never ran a
+    # model operation. The honest recovery is a NEW job with the same inputs -
+    # never a replay of this job object, which would reuse the stale connection
+    # state that just failed.
+    call = (block.get("toolkit_call") or "").lower()
+    if block.get("stage") == "connect" or call.startswith("connect_creo"):
+        code = block.get("pro_error")
+        advice = (
+            "This failure happened while connecting to Creo, before any operation ran. "
+            "Check creo_session_status; if the channel is connected again, submit a NEW "
+            "job with the same operations (a new job_id). Do not replay or re-run this "
+            "job object: a replay reuses the stale connection state that just failed."
+        )
+        if code == -4:
+            advice += (
+                " toolkit_code=-4 is a transient not-found during connect and was "
+                "observed to succeed on immediate resubmission (report job "
+                "9aaf1397d76b483ca9896595f91ff00e); if it repeats, call "
+                "creo_startup_status(retry=true) before resubmitting."
+            )
+        block["connect_failure"] = {
+            "phase": "connect",
+            "toolkit_code": code,
+            "model_unchanged": (
+                result.get("model_unchanged") if result.get("model_unchanged") is not None else None
+            ),
+            "resubmit_as_new_job": True,
+            "replay_this_job": False,
+            "advice": advice,
+        }
     result["failed_operation"] = block
     return result
