@@ -147,10 +147,18 @@ class LockFreeCallbackAdmission(unittest.TestCase):
                     with self.subTest(op=op["op"], identity=identity):
                         with self.assertRaisesRegex(ValueError, "before-job preflight") as caught:
                             generic_bridge.submit([op])
-                        self.assertIn(readiness, str(caught.exception))
-                        self.assertEqual(
-                            "creo_new_loft_part" in str(caught.exception), op["op"] == "loft"
-                        )
+                        message = str(caught.exception)
+                        self.assertIn(readiness, message)
+                        if op["op"] == "loft":
+                            # Solid loft rejection offers the seeded new-part route.
+                            self.assertIn("callback_free_route=creo_new_loft_part", message)
+                        else:
+                            # Panel rejection names the gap: no callback-free route on
+                            # an existing part; creo_new_loft_part is cited only to be
+                            # excluded (scope=new_part_only, no open surfaces) and the
+                            # resident-panel retry path is spelled out (BUG-205 dispatch F).
+                            self.assertIn("callback_free_route: none for surface_loft", message)
+                            self.assertIn("creation_route='resident_panel'", message)
         self.assertFalse(bridge.JOBS.exists())
         self.assertFalse(generic_bridge.MODELS.exists())
 
