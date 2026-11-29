@@ -730,16 +730,24 @@ class CreoStartup:
                     self._state = dict(value)
             health = bridge.channel_health()
             verified_at = value.get("verified_at")
+            # Only an observation made after the verification may revoke it. A
+            # record written later but observed earlier (a job that failed before
+            # a subsequent retry succeeded) is stale (BUG-204).
+            observed_at = health.get("observation_started_at") or health.get("checked_at", "")
             if (
                 value.get("connected")
                 and health.get("connected") is False
-                and health.get("checked_at", "") >= (verified_at or "")
+                and observed_at >= (verified_at or "")
             ):
                 value.update(
                     state="timeout",
                     connected=False,
                     retry_allowed=not running,
-                    message="Toolkit verification was invalidated by a subsequent failure; inspect channel_health and request explicit retry",
+                    message=(
+                        "Toolkit verification was invalidated by a subsequent failure; inspect "
+                        "channel_health and request explicit retry "
+                        f"({bridge.channel_failure_source(health)})"
+                    ),
                     channel_health=health,
                 )
                 self._state = dict(value)

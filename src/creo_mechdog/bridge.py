@@ -20,7 +20,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import BinaryIO, TextIO
+from typing import Any, BinaryIO, TextIO
 
 from creo_mechdog.blend_callback import callback_setup_status, prepare_callback, unknown_readiness
 from creo_mechdog.build_fingerprints import (
@@ -1374,9 +1374,33 @@ def worker_build_identity(*, refresh: bool = False) -> dict:
     return dict(identity)
 
 
-def record_channel_health(connected: bool, **fields) -> dict:
+def channel_failure_source(health: dict) -> str:
+    """Name the observation that revoked readiness so a refusal can be attributed."""
+    parts = [f"connection_state={health.get('connection_state')}"]
+    observed_at = health.get("observation_started_at") or health.get("checked_at")
+    if observed_at:
+        parts.append(f"observed_at={observed_at}")
+    if health.get("job_id"):
+        parts.append(f"job_id={health['job_id']}")
+    if health.get("toolkit_code") is not None:
+        parts.append(f"toolkit_code={health.get('toolkit_code')}")
+    return f"failure source: {', '.join(parts)}"
+
+
+def record_channel_health(connected: bool, *, observed_at: str | None = None, **fields) -> dict:
+    """Write one channel observation.
+
+    ``checked_at`` is when this record was written. ``observation_started_at`` is
+    when the observation was made: the moment a probe launched its worker or the
+    job that reported the outcome finished. Startup readiness compares the latter
+    with its own ``verified_at``, so an observation that began before a successful
+    verification cannot invalidate it just because it was written afterwards
+    (BUG-204: an old failure arriving late).
+    """
     path = ROOT / "build/toolkit_health.json"
     value = {"connected": connected, "checked_at": now(), **fields}
+    if observed_at:
+        value["observation_started_at"] = observed_at
     try:
         previous = read_json(path)
     except (OSError, ValueError):
@@ -1587,6 +1611,10 @@ def note_native_outcome(manifest: dict) -> None:
     ):
         record_channel_health(
             False,
+            # The failure was observed when the job finished, not when this
+            # process noticed its manifest (BUG-204: a job that started before a
+            # later successful verification must not revoke it).
+            observed_at=manifest.get("finished_at") or now(),
             job_id=manifest["job_id"],
             model_id=manifest.get("model_id"),
             connection_state="recheck_required",
@@ -1669,7 +1697,28 @@ def toolkit_hint(value: dict) -> str:
     return message
 
 
-def _desktop_probe(command: list[str], env: dict[str, str], budget: float, identity: dict) -> dict:
+def _worker_launch_mode_for_readonly_probe() -> str:
+    """Launch mode for a read-only probe; an unreadable config must not fail it.
+
+    The startup path keeps raising (it needs the config anyway). A read-only
+    status probe falls back to ``auto``: direct worker, then one desktop retry
+    on -4, which is the safest sequence for a probe that changes nothing.
+    """
+    try:
+        return worker_launch_mode()
+    except (OSError, ValueError):
+        return "auto"
+
+
+def _desktop_probe(
+    command: list[str],
+    env: dict[str, str],
+    budget: float,
+    identity: dict | None,
+    *,
+    record_health: bool = True,
+    observed_at: str | None = None,
+) -> dict:
     """Probe once through Explorer; report a launch failure separately from Toolkit."""
     from creo_mechdog import desktop_worker
 
@@ -1685,12 +1734,15 @@ def _desktop_probe(command: list[str], env: dict[str, str], budget: float, ident
         return {"desktop_error": "Desktop worker output was not valid status JSON"}
     if not isinstance(payload, dict) or not isinstance(payload.get("connected"), bool):
         return {"desktop_error": "Desktop worker did not return a connection status"}
-    return _record_probe_result(result, worker_identity=identity)
+    return _record_probe_result(
+        result, worker_identity=identity, record_health=record_health, observed_at=observed_at
+    )
 
 
-def _probe_timeout_result(budget: float) -> dict:
+def _probe_timeout_result(budget: float, *, observed_at: str | None = None) -> dict:
     return record_channel_health(
         False,
+        observed_at=observed_at,
         connection_state="probe_timeout",
         toolkit_code=None,
         probe_budget_seconds=budget,
@@ -1737,6 +1789,7 @@ def session_status(
             if not budget:
                 return _probe_timeout_result(budget)
             try:
+                started = now()
                 result = subprocess.run(
                     command,
                     cwd=ROOT / "build",
@@ -1746,8 +1799,8 @@ def session_status(
                     creationflags=HIDDEN,
                 )
             except subprocess.TimeoutExpired:
-                return _probe_timeout_result(budget)
-            value = _record_probe_result(result, worker_identity=identity)
+                return _probe_timeout_result(budget, observed_at=started)
+            value = _record_probe_result(result, worker_identity=identity, observed_at=started)
             value["worker_launch"] = "direct"
         # A worker that cannot see the Toolkit channel in this process tree can
         # still connect when explorer.exe starts it outside the MCP host's job.
@@ -1755,8 +1808,9 @@ def session_status(
             mode == "auto" and value is not None and value.get("toolkit_code") == -4
         ):
             command, budget = probe_limits()
+            started = now()
             desktop = (
-                _desktop_probe(command, env, budget, identity)
+                _desktop_probe(command, env, budget, identity, observed_at=started)
                 if budget
                 else {"desktop_error": "No startup probe budget remains"}
             )
@@ -1764,9 +1818,10 @@ def session_status(
                 reason = desktop["desktop_error"]
                 if value is None:
                     if deadline is not None and time.monotonic() >= deadline:
-                        return _probe_timeout_result(budget)
+                        return _probe_timeout_result(budget, observed_at=started)
                     return record_channel_health(
                         False,
+                        observed_at=started,
                         connection_state="worker_unavailable",
                         desktop_retry_reason=reason,
                         message="Toolkit worker could not be started through the desktop; check "
@@ -1786,25 +1841,52 @@ def session_status(
         return value
 
 
-def _record_probe_result(
-    result: subprocess.CompletedProcess, *, worker_identity: dict | None = None
-) -> dict:
+def _parse_probe_result(result: subprocess.CompletedProcess) -> dict:
+    """Normalize one worker status object without touching channel health."""
     try:
         value = json.loads(result.stdout.decode("utf-8"))
         if not isinstance(value, dict) or not isinstance(value.get("connected"), bool):
             raise ValueError("Invalid status object")
     except (ValueError, UnicodeDecodeError):
-        return record_channel_health(
-            False,
-            connection_state="invalid_probe_result",
-            worker_exit_code=result.returncode,
-            message="Toolkit worker returned no valid status result; inspect the Creo session and runtime libraries, then request explicit startup retry",
-        )
+        return {
+            "connected": False,
+            "connection_state": "invalid_probe_result",
+            "worker_exit_code": result.returncode,
+            "message": "Toolkit worker returned no valid status result; inspect the Creo session and runtime libraries, then request explicit startup retry",
+        }
     value["worker_exit_code"] = result.returncode
     if result.returncode != 0 and value.get("connected"):
         value.update(connected=False, connection_state="probe_worker_failed")
     if value.get("disconnect_code") not in (None, 0):
         value.update(connected=False, connection_state="disconnect_failed")
+    return value
+
+
+def _record_probe_result(
+    result: subprocess.CompletedProcess,
+    *,
+    worker_identity: dict | None = None,
+    record_health: bool = True,
+    observed_at: str | None = None,
+) -> dict:
+    """Record one status probe.
+
+    ``record_health=False`` only parses: a read-only probe that must not turn its
+    own failure into a channel fact (BUG-204, creo_callback_status) still gets the
+    same normalization as the modeling-channel probe.
+    """
+    value = _parse_probe_result(result)
+    if value.get("connection_state") == "invalid_probe_result":
+        if not record_health:
+            return value
+        # Same return value as before: the written record, without identity.
+        return record_channel_health(
+            False,
+            observed_at=observed_at,
+            connection_state="invalid_probe_result",
+            worker_exit_code=result.returncode,
+            message=value["message"],
+        )
     if worker_identity is not None:
         identity = dict(worker_identity)
         features = identity.get("features")
@@ -1819,9 +1901,12 @@ def _record_probe_result(
             }
         value["worker_build_identity"] = identity
         record_probe_host_release(identity, value)
-    record_channel_health(
-        bool(value.get("connected")), **{k: v for k, v in value.items() if k != "connected"}
-    )
+    if record_health:
+        record_channel_health(
+            bool(value.get("connected")),
+            observed_at=observed_at,
+            **{k: v for k, v in value.items() if k != "connected"},
+        )
     return value
 
 
@@ -1930,8 +2015,27 @@ def callback_admission_status(artifacts: dict | None = None) -> dict:
     return unknown
 
 
+CALLBACK_PROBE_BUDGET_SECONDS = 9
+
+
 def callback_status() -> dict:
-    """Nine-second read-only native probe; no build, DLL loading or GUI launch."""
+    """Read-only native probe; no build, DLL loading or GUI launch.
+
+    BUG-204 (0.50.0-0.51.0 feedback): this probe used to write its own failure
+    into ``build/toolkit_health.json``, so a -4 from the worker revoked the
+    verified startup readiness and the next creo_new_part / creo_execute_plan was
+    refused until creo_startup_status(retry=true). It now records only what it
+    proved: a connected answer still refreshes the channel, a failed answer
+    reports ``modeling_admission_affected=false`` and leaves channel health alone.
+    Only the modeling channel itself (creo_session_status, a job's outcome) can
+    invalidate readiness.
+
+    Each worker launch has a nine-second budget. Like session_status(), a direct
+    worker answering toolkit_code=-4 is retried once through the desktop (BUG-127):
+    the MCP host's process tree may not see the Toolkit channel, which is not a
+    statement about the callback. The returned ``observation`` keeps the source,
+    the launches and their times so an ``unknown`` can be attributed.
+    """
     build = ROOT / "build"
     artifacts = callback_setup_status(build)
     if artifacts["artifact_status"] != "prepared":
@@ -1944,39 +2048,114 @@ def callback_status() -> dict:
     exe = build / "creo_worker.exe"
     if not exe.is_file():
         return unknown_readiness(artifacts, "worker_unavailable")
+    budget = CALLBACK_PROBE_BUDGET_SECONDS
+    command = [str(exe), "callback-status", "2"]
+    observation: dict[str, Any] = {
+        "source": "creo_worker callback-status",
+        "budget_seconds_per_launch": budget,
+        "launches": [],
+    }
     try:
         with toolkit_lock(operation="callback_status"):
             try:
                 before, _ = _callback_context(build, artifacts)
             except (OSError, ValueError, KeyError, TypeError):
                 before = None
-            result = subprocess.run(
-                [str(exe), "callback-status", "2"],
-                cwd=build,
-                env=native_environment(),
-                capture_output=True,
-                timeout=9,
-                creationflags=HIDDEN,
-            )
-            session = _record_probe_result(result)
+            env = native_environment()
+            mode = _worker_launch_mode_for_readonly_probe()
+            session = None
+            if mode != "desktop":
+                started = now()
+                result = subprocess.run(
+                    command,
+                    cwd=build,
+                    env=env,
+                    capture_output=True,
+                    timeout=budget,
+                    creationflags=HIDDEN,
+                )
+                session = _record_probe_result(result, record_health=False, observed_at=started)
+                session["worker_launch"] = "direct"
+                observation["started_at"] = started
+                observation["launches"].append(
+                    {
+                        "launch": "direct",
+                        "started_at": started,
+                        "finished_at": now(),
+                        "connected": session.get("connected"),
+                        "toolkit_code": session.get("toolkit_code"),
+                        "worker_exit_code": result.returncode,
+                    }
+                )
+            if mode == "desktop" or (
+                mode == "auto" and session is not None and session.get("toolkit_code") == -4
+            ):
+                started = now()
+                desktop = _desktop_probe(command, env, budget, None, record_health=False)
+                launch: dict[str, Any] = {"launch": "desktop", "started_at": started}
+                observation["launches"].append(launch)
+                observation.setdefault("started_at", started)
+                launch["finished_at"] = now()
+                if "desktop_error" in desktop:
+                    launch["error"] = desktop["desktop_error"]
+                    if session is None:
+                        return unknown_readiness(
+                            artifacts,
+                            "worker_unavailable",
+                            desktop_retry_reason=desktop["desktop_error"],
+                            probe_budget_seconds=budget,
+                            observation=observation,
+                            modeling_admission_affected=False,
+                        )
+                    session["desktop_retry"] = "unavailable"
+                    session["desktop_retry_reason"] = desktop["desktop_error"]
+                elif (
+                    mode == "desktop"
+                    or desktop.get("connected")
+                    or desktop.get("toolkit_code") != -4
+                ):
+                    desktop["worker_launch"] = "desktop"
+                    session = desktop
+                else:
+                    launch["connected"] = desktop.get("connected")
+                    launch["toolkit_code"] = desktop.get("toolkit_code")
+                    session["desktop_retry"] = {
+                        "connected": desktop.get("connected"),
+                        "toolkit_code": desktop.get("toolkit_code"),
+                    }
     except ToolkitBusy as exc:
         return unknown_readiness(
-            artifacts, "channel_busy", session=exc.payload, probe_budget_seconds=9
+            artifacts, "channel_busy", session=exc.payload, probe_budget_seconds=budget
         )
     except subprocess.TimeoutExpired:
-        record_channel_health(False, connection_state="callback_probe_timeout")
-        return unknown_readiness(artifacts, "probe_timeout", probe_budget_seconds=9)
+        # A read-only probe running out of time says nothing about the modeling
+        # channel; it must not be recorded as a channel failure.
+        return unknown_readiness(
+            artifacts,
+            "probe_timeout",
+            probe_budget_seconds=budget,
+            observation={**observation, "finished_at": now(), "timed_out": True},
+            modeling_admission_affected=False,
+        )
     except (OSError, RuntimeError) as exc:
         return unknown_readiness(
-            artifacts, "probe_failed", probe_error=str(exc), probe_budget_seconds=9
+            artifacts,
+            "probe_failed",
+            probe_error=str(exc),
+            probe_budget_seconds=budget,
+            observation={**observation, "finished_at": now()},
+            modeling_admission_affected=False,
         )
+    observation["finished_at"] = now()
     native = session.pop("direct_blend_callback", None)
     if not session.get("connected"):
         return unknown_readiness(
             artifacts,
             session.get("connection_state", "connection_failed"),
             session=session,
-            probe_budget_seconds=9,
+            probe_budget_seconds=budget,
+            observation=observation,
+            modeling_admission_affected=False,
         )
     if not isinstance(native, dict) or native.get("readiness") not in (
         "ready",
@@ -1997,10 +2176,13 @@ def callback_status() -> dict:
         "session": session,
         "checked_at": now(),
         "snapshot": True,
-        "probe_budget_seconds": 9,
+        "probe_budget_seconds": budget,
+        "observation": observation,
+        "worker_launch": session.get("worker_launch"),
     }
     record_channel_health(
         True,
+        observed_at=observation.get("finished_at"),
         callback_runtime={
             "binding": after if before == after else None,
             "next_action": native.get("next_action") or native.get("instruction"),
