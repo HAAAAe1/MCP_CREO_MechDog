@@ -7982,10 +7982,16 @@ static void execute_operation_body(const J &op) {
     // FEAT-051: round/chamfer/draft carry per-operation material evidence. The
     // quilt round is included so a surface-only result reports
     // material_measurement=not_applicable instead of omitting the field.
+    // BUG-153/183: a cut publishes the same before/after/delta triple as an
+    // additive feature (its material_removed_mm3 already came from those two
+    // volume probes) so a through_all cut is auditable from the receipt alone.
     const bool additive_op =
         (kind == "extrude" || kind == "revolve" || kind == "sweep" || kind == "loft") &&
         op.value("mode", "add") == "add";
-    const bool material_op = additive_op || kind == "round" || kind == "chamfer" ||
+    const bool cut_op =
+        (kind == "extrude" || kind == "revolve" || kind == "sweep" || kind == "loft") &&
+        op.value("mode", "add") == "cut";
+    const bool material_op = additive_op || cut_op || kind == "round" || kind == "chamfer" ||
                              kind == "draft" || kind == "surface_round";
     const bool had_solid = additive_op && model_has_solid();
     material_probe_active = material_op;
@@ -8404,8 +8410,10 @@ static void execute_operation_body(const J &op) {
         }
     }
     if (material_op) {
+        // A cut that removes the last solid still measured a real before volume;
+        // only a model that never had one stays not_applicable.
         J mat = material_observation_json(material_probe_before, true, probe_volume(),
-                                          !post_has_solid && !additive_op);
+                                          !post_has_solid && !additive_op && !cut_op);
         result.update(mat);
         if (additive_op)
             verify_add_volume(result, had_solid, post_has_solid);

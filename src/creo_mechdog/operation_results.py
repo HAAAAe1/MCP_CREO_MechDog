@@ -968,6 +968,12 @@ def annotate_cut_volume_check(
     ``profile.material_area_mm2`` or native ``solved_section_area_mm2`` fallback
     for B-spline sections). Also annotates closed B-spline sketches with an
     advisory ``b_spline_cut_risk`` receipt.
+
+    A ``through_all`` (or other non-prism) cut has no analytic depth, so the
+    expected volume and ratio stay null instead of the receipt vanishing: the
+    measured ``material_removed_mm3`` (and, when the native probe published it,
+    the ``material_delta_mm3`` cross-check) must stay visible in the compact
+    view — a cut whose fields all disappeared was exactly the BUG-153 blind spot.
     """
     operations = result.get("operations")
     if not isinstance(operations, list) or not isinstance(inputs, list):
@@ -1035,6 +1041,11 @@ def annotate_cut_volume_check(
             continue
         removed = _finite_number(record.get("material_removed_mm3"))
         if removed is None or removed <= 0:
+            # Fallback: a cut whose removal only reached the before/after probe.
+            delta = _finite_number(record.get("material_delta_mm3"))
+            if delta is not None and delta < 0:
+                removed = -delta
+        if removed is None or removed <= 0:
             continue
         depth_block = record.get("extrude_depth")
         depth_type = (
@@ -1054,8 +1065,6 @@ def annotate_cut_volume_check(
         )
         if depth_type == "blind" and depth is not None and depth2 is not None and depth2 > 0:
             depth = depth + depth2
-        if depth_type not in ("blind", "symmetric") or depth is None or depth <= 0:
-            continue
         sketch_ref = source.get("sketch")
         analytic_area = sketch_areas.get(sketch_ref) if isinstance(sketch_ref, str) else None
         rec_native_sec = record.get("native_section")
@@ -1072,11 +1081,6 @@ def annotate_cut_volume_check(
             area_source = "native_solved_section"
         else:
             continue
-        expected = area * depth
-        if expected <= 0 or not math.isfinite(expected):
-            continue
-        ratio = removed / expected
-        low = ratio < 0.05
         bsplines = 0
         if isinstance(rec_native_sec, dict) and isinstance(
             rec_native_sec.get("b_spline_entities"), int
@@ -1084,13 +1088,29 @@ def annotate_cut_volume_check(
             bsplines = rec_native_sec["b_spline_entities"]
         elif isinstance(sketch_ref, str):
             bsplines = sketch_bsplines.get(sketch_ref, 0)
-        note = (
-            "Cut removed less than 5% of the expected prism volume "
-            "(profile_area_mm2 * effective_depth_mm); verify cut direction and "
-            "whether the sketch profile overlaps the solid body"
-            if low
-            else "Cut removal ratio is within normal partial/full intersection range"
-        )
+        prism_expected = depth_type in ("blind", "symmetric") and depth is not None and depth > 0
+        if prism_expected:
+            expected = area * depth
+            if expected <= 0 or not math.isfinite(expected):
+                continue
+            ratio: float | None = removed / expected
+            low: bool | None = ratio < 0.05
+            note = (
+                "Cut removed less than 5% of the expected prism volume "
+                "(profile_area_mm2 * effective_depth_mm); verify cut direction and "
+                "whether the sketch profile overlaps the solid body"
+                if low
+                else "Cut removal ratio is within normal partial/full intersection range"
+            )
+        else:
+            expected = None
+            ratio = None
+            low = None
+            note = (
+                f"depth_type={depth_type} has no analytic prism depth; expected volume and "
+                "removal ratio are not evaluated. Compare material_removed_mm3 against "
+                "solved_section_area_mm2 times the real penetrated thickness"
+            )
         if bsplines > 0:
             note += (
                 "; section contains B-spline entities (Creo can silently under-cut closed "
@@ -1102,13 +1122,19 @@ def annotate_cut_volume_check(
             "area_source": area_source,
             "solved_section_area_mm2": solved_area,
             "effective_depth_mm": depth,
+            "depth_type": depth_type,
             "expected_prism_volume_mm3": expected,
             "actual_removed_mm3": removed,
             "removal_ratio": ratio,
             "low_removal_warning": low,
-            "warning_threshold_ratio": 0.05,
+            "warning_threshold_ratio": 0.05 if prism_expected else None,
             "note": note,
         }
+        delta = _finite_number(record.get("material_delta_mm3"))
+        if delta is not None:
+            check_block["material_delta_mm3"] = delta
+            consistent = math.isclose(-delta, removed, rel_tol=1e-6, abs_tol=1e-6)
+            check_block["delta_matches_removed"] = consistent
         if bsplines > 0:
             check_block["b_spline_entities"] = bsplines
             check_block["b_spline_cut_risk"] = True
