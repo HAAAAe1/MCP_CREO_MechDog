@@ -54,3 +54,14 @@
 ## 边界
 
 未登记会话仍无法枚举 ID，因此保留 `selection_required`；ID 来源是 Creo Session Info 或此前可用的值。自动择机（按最近保存/身份匹配自动消歧）未实现，按原卡交后续决策。
+
+## 2026-11-29 0.50 系列派工 G（force_new_session 具名 + connect -4 重提交指引）
+
+第五份第 4/5 项与第四份会话恢复收尾：`force_new_session` 重启后旧会话仍存活时出现歧义（-36），用户不知道哪个是新会话；连接阶段瞬时失败（-4）的作业回执无指引，客户端倾向原地重放旧作业。
+
+- **修复（分支 `codex/feat-072-session-recovery-guidance`，提交 `17daf53e`，基 `cdf9f43b`）**：
+  1. `creo_startup.py`：强制启动记录启动前进程清单；下次探测报歧义（-36）时回执**点名本次刚启动的进程（pid）**，并给出两条互不冲突的恢复步骤（Session Info 选中新会话 / 关闭保留的旧会话）；启动回执预先警示歧义而非事后突袭；
+  2. `failure_context.py`：连接阶段失败（`stage=connect`，如瞬时 -4）携带 `connect_failure{resubmit_as_new_job=true, replay_this_job=false}` 与报告指引——**提交新作业而非重放本作业**。
+- **单测**：`tests/unit/test_feedback0510_session_recovery_guidance.py` 6 例全过；`test_feedback_0193_contract.py` 源契约窗随块增长并钉住 fresh-session 提示。
+- **实机（Creo 10 release 42，A③ 断连试验）**：杀 xtop 后作业 fail `toolkit_code=-4`、`model_unchanged=true`（job `033657e2642f455fbf70e1d1f29ab91d`）；`creo_startup_status` 明确含 `"creo_startup_status(retry=true)"`；`retry=true,force_new_session=true` 恢复后建模无需 retry（job `9ec1d189948a456b817839273851a930`，V=300 mm³，`saved_file_reloaded_and_verified=true`）。
+- 未测范围：真实双会话下 -36 歧义的「点名新 pid」回执实机（本机自动化单会话，语义由单测钉住）、Creo 9/12.4、WorkBuddy 黑盒。
