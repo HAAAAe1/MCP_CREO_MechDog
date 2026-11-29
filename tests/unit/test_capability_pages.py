@@ -45,7 +45,16 @@ class CapabilityPageRules(unittest.TestCase):
                 "tool": "t0",
             },
         )
-        self.assertEqual(compact["runtime_callable_summary"]["status"], "ready")
+        # BUG-201: five enabled-but-unverified families are not a fully
+        # verified page. The legacy `runtime_callable` field stays True for
+        # client compatibility, but the top-level verdict and count must not
+        # treat them as confirmed callable.
+        summary = compact["runtime_callable_summary"]
+        self.assertEqual(summary["status"], "coverage_incomplete")
+        self.assertEqual(summary["callable_family_count"], 0)
+        self.assertEqual(summary["runtime_status_counts"], {"unverified": 5})
+        self.assertEqual(summary["verification_coverage"]["unverified"], 5)
+        self.assertFalse(summary["verification_coverage"]["fully_verified"])
         encoded = len(str(compact).encode("utf-8"))
         self.assertLess(encoded, pages.PAGE_BYTES)
 
