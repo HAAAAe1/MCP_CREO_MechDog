@@ -15,7 +15,9 @@
 
 ## 版本约定
 
-当前版本为 0.51.0（2026-11-28 MINOR，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md) 与 [BUG-201](../work-items/BUG-201.md)/[BUG-193](../work-items/BUG-193.md) 的回读与能力页收尾。[版本说明](../release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](../validation/RELEASE-0.51.0.md)
+当前版本为 0.51.1（2026-11-29 PATCH，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)/[BUG-196](../work-items/BUG-196.md)/[BUG-201](../work-items/BUG-201.md)/[DEV-115](../work-items/DEV-115.md) 审查 P1 收尾，以及 [BUG-204](../work-items/BUG-204.md)、[BUG-207](../work-items/BUG-207.md)、[BUG-187](../work-items/BUG-187.md)、[BUG-153](../work-items/BUG-153.md)、[BUG-208](../work-items/BUG-208.md)、[BUG-205](../work-items/BUG-205.md)、[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡。[版本说明](../release-notes/RELEASE_NOTES_0.51.1.md) · [发布记录](../validation/RELEASE-0.51.1.md)
+
+此前的 0.51.0（2026-11-28 MINOR，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md) 与 [BUG-201](../work-items/BUG-201.md)/[BUG-193](../work-items/BUG-193.md) 的回读与能力页收尾。[版本说明](../release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](../validation/RELEASE-0.51.0.md)
 
 此前的 0.50.1（2026-11-28 PATCH，公开工具 112）。交付 [DEV-114](../work-items/DEV-114.md) 的 Windows CI runner 工厂识别修复。[版本说明](../release-notes/RELEASE_NOTES_0.50.1.md) · [发布记录](../validation/RELEASE-0.50.1.md)
 

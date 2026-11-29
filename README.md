@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.51.0
+# MCP_CREO_MechDog 0.51.1
 
-![version](https://img.shields.io/badge/version-0.51.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.51.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.51.0**（MINOR，公开工具 112）。交付 [BUG-014](docs/work-items/BUG-014.md) 装配计数不适用口径、[BUG-196](docs/work-items/BUG-196.md) 逐面面积/快照时间回读、[BUG-204](docs/work-items/BUG-204.md) 回调断连恢复指引，以及 [BUG-201](docs/work-items/BUG-201.md)/[BUG-193](docs/work-items/BUG-193.md) 能力页可提交性与隐藏窗口提示。[版本说明](docs/release-notes/RELEASE_NOTES_0.51.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.0)
+当前正式版 **0.51.1**（PATCH，公开工具 112）。交付 0.51.0 审查 P1 收尾（[BUG-014](docs/work-items/BUG-014.md)/[BUG-196](docs/work-items/BUG-196.md)/[BUG-201](docs/work-items/BUG-201.md)/[DEV-115](docs/work-items/DEV-115.md)）与 0.50 系列反馈七卡修复（[BUG-204](docs/work-items/BUG-204.md)/[BUG-207](docs/work-items/BUG-207.md)/[BUG-187](docs/work-items/BUG-187.md)/[BUG-153](docs/work-items/BUG-153.md)/[BUG-208](docs/work-items/BUG-208.md)/[BUG-205](docs/work-items/BUG-205.md)/[FEAT-072](docs/work-items/FEAT-072.md) 等）。[版本说明](docs/release-notes/RELEASE_NOTES_0.51.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.1)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

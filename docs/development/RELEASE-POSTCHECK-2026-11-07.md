@@ -2,6 +2,17 @@
 
 本文件补记 [DEV-075](../work-items/DEV-075.md) 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.51.1（2026-11-29，打包时点）
+
+交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-201](../work-items/BUG-201.md)、[DEV-115](../work-items/DEV-115.md)（0.51.0 审查 P1 收尾）与 [BUG-204](../work-items/BUG-204.md)/[BUG-207](../work-items/BUG-207.md)/[BUG-187](../work-items/BUG-187.md)/[BUG-153](../work-items/BUG-153.md)/[BUG-208](../work-items/BUG-208.md)/[BUG-205](../work-items/BUG-205.md)/[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡（只读回调探针、autodim 回退、对称语义、贯穿切除体积证据、钣金空体清理、放样可用性、会话恢复指引）。[版本说明](../release-notes/RELEASE_NOTES_0.51.1.md) · [发布记录](../validation/RELEASE-0.51.1.md)
+
+- `MCP_CREO_MechDog-0.51.1-source.zip`
+- `MCP_CREO_MechDog-0.51.1-source.zip.sha256`
+- `MCP_CREO_MechDog-0.51.1-seed-library.zip`
+- `MCP_CREO_MechDog-0.51.1-seed-library.zip.sha256`
+
+种子包 SHA256 为 `2ad8990581aadada08267c4fc2d2ac2be1a0cbf485b89fcc83ac0e9064e27bda`。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.1)
+
 ## v0.51.0（2026-11-28，打包时点）
 
 交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md)、[BUG-201](../work-items/BUG-201.md) 与 [BUG-193](../work-items/BUG-193.md)（装配零件级计数不再输出假零、逐面面积与快照时间口径统一、回调探测不误伤普通建模、能力页可提交性字段与隐藏窗口提示）。[版本说明](../release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](../validation/RELEASE-0.51.0.md)

@@ -1,5 +1,7 @@
 # FEAT-001：会话检测、重连与统一上下文
 
+分类：**部分交付 0.15.0**（0.51.1 增补 connect -4 重提交指引与 force_new_session 具名子项，随 FEAT-072 交付；真实 ID A→A 等余项未排期）。
+
 类型：功能。优先级：P1。状态：部分交付 **0.15.0**（会话回执与 health 事实分层、启动重试身份/阶段/预算、Toolkit 忙立即返回；真实断连、`-4`、挂起现场未验证）。目标版本：0.15.0（部分）。
 
 来源：原主台账既有同ID条目；2026-11-03补建缺失工作卡，不新增台账身份，不改历史结论。
@@ -43,3 +45,7 @@
 ## 2026-11-06 R06 当前树复核（离线，未连接）
 
 按 0.13.0 修复计划 R06 对既有离线覆盖复核一次：`tests/test_creo_startup.py` 41 项、`tests.unit.test_startup_retry` 11 项、`tests.unit.test_t10_session_health` 24 项共 **76 项通过**（上面 R06 节记录的 9/26 项是 0.15.0 时点数，测试已增长）。覆盖 `retry_id` 轮询稳定、通道忙不排队/不开第二通道、事实来源与时间/stale、`session_status` 的 `mode="explicit_live"`/`live_probe`/`channel_policy`。`creo_session_status` 默认仍建立 live 探测，未改默认行为；“默认本地缓存+显式 live”仍属 D01 后续，需独立兼容设计。本轮未连接 Creo、未新建 Toolkit 通道、未启动或结束进程。计划 R06 三项保持未勾：正常部署/真实现场同一 retry 稳定、`-4/exit 20`/hung 现场均无本轮证据。
+
+## 2026-11-29：派工 G 交叉引用（0.51.1 登记）
+
+- 连接阶段瞬时失败（如 -4）的作业回执携带 `connect_failure{resubmit_as_new_job=true, replay_this_job=false}`，指引提交新作业而非原地重放；随 [FEAT-072](FEAT-072.md) G 节交付（提交 `17daf53e`）。会话生命周期其余余项不变。
