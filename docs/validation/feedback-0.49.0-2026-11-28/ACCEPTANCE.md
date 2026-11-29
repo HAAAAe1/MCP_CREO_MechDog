@@ -54,9 +54,9 @@
 
 **跨版本与外部原案**：`BUG-014`/`BUG-196` 在 Creo 9 原 29 实例装配与 P04 上重放回读、`BUG-203` 取得原始 `scripts/gear10.json` 后跑默认 weld / 显式非空 `weld_pairs` / 开启 snap 三路并核对 `snap_applied_pairs`、`welded_pairs`、体积与保存重载、Creo 12.4 另记结果，本轮均未执行；缺模型、文件或环境时按仓库规则写清依赖，保留已有 40 弧等价夹具证据，不把等价夹具当作外部原案通过。
 
-**更新提示与 WorkBuddy 黑盒**：复用 `DEV-102`/`BUG-201`，需用旧客户端取得真实 `update_available` 回执（运行版本、远端版本、缓存状态、检查时间），再核对目标版本客户端回执；WorkBuddy 仅通过已连接 MCP 工具验装配 `full`、指定 job 摘要与冷启动能力页并单独出报告。本轮因目标版本客户端尚未发布、且未安排独占 Creo 会话，未执行；不读源码、不跑本地单测/脚本的黑盒边界保持不变。
+**更新提示与 WorkBuddy 黑盒**：复用 `DEV-102`/`BUG-201`，已通过已连接 MCP 工具取得旧客户端真实更新回执（`creo_check_update` 缓存态与 `force=true` 新鲜态各一份：`status=up_to_date`、`current_version=latest_version=0.51.0`、`from_cache=true/false`、`checked_at=2026-11-29T01:54:17Z/02:46:58Z`、`stale=false`），并读到旧客户端 compact 能力页 `runtime_callable_summary={status:ready, family_count:41, callable_family_count:39}`（逐项 `callable=2`/`unverified=37`/`unknown=2`），以黑盒方式复现 P1-4 错误统计。装配 `full`（模型 `5e30cfef…` 已是 0.51.0 修复后形态且因超预算走分页）、指定 job `43745ecb…`（带存储摘要用例）与冷启动能力页均未能核对本轮修复：已连接服务仍是旧客户端 0.51.0，注册表缺历史内联装配快照与历史 job，冷启动因 2 个 Creo 进程归属不明按 DEV-115 规则以 BLOCKED 收尾、不重启会话。单独报告见 [WORKBUDDY_BLACKBOX_0510_P1.md](WORKBUDDY_BLACKBOX_0510_P1.md)；不读源码、不跑本地单测/脚本的黑盒边界保持不变，目标版本客户端回执待发布后补验。
 
-**依赖**：① 本机 Creo 10 独占测试会话与 Toolkit 单通道（所有实机任务串行；遇 `busy` 记录阻塞作业，已接受作业只轮询 `creo_get_job`）；② WorkBuddy 已连接 MCP 工具与目标版本客户端（需先发布）；③ Creo 9 原案模型/P04 历史 job、Creo 12.4 环境、`scripts/gear10.json`；④ GitHub Release 授权——本环境无 `gh` CLI 且未获远端推送授权，因此集成分支冻结，**未合入 `main`、未 bump `version.py`、未创建 `v0.51.1` 标签或附件**，避免伪造发布记录。以上条件具备后按仓库流程补做发布与远端/CI 核对。
+**依赖**：① 本机 Creo 10 独占测试会话与 Toolkit 单通道（所有实机任务串行；遇 `busy` 记录阻塞作业，已接受作业只轮询 `creo_get_job`）；② WorkBuddy 已连接 MCP 工具与目标版本客户端（需先发布）；③ Creo 9 原案模型/P04 历史 job、Creo 12.4 环境、`scripts/gear10.json`；④ GitHub Release 授权——本环境无 `gh` CLI 且未获远端写入授权，因此集成分支冻结，**未合入 `main`、未 bump `version.py`、未创建 `v0.51.1` 标签或附件**，避免伪造发布记录。已做只读远端核对：`git ls-remote origin refs/heads/main refs/tags/v0.51.0` 返回 `refs/heads/main=59394e980f1a008b7cb40281cd1d753465d2d36f`（与本轮基线一致，证实 `main` 未前进）、`refs/tags/v0.51.0=15efeff78a06d28aaa0a428979d81a2f19c300a3`（与 0.51.0 发布记录中的标签对象一致）；附件 SHA256 与托管 Windows CI 属发布后核对，待具备授权后补做。以上条件具备后按仓库流程统一合入 `main`、发布并核对远端提交/标签/附件/CI。
 
 ## 未验与保留
 
