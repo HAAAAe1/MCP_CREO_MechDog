@@ -163,6 +163,116 @@ class ReceiptNormalizationTests(unittest.TestCase):
         self.assertIsNone(entry["effective_depth_type"])
         self.assertIsNone(entry["effective_depth_mm"])
 
+    def test_symmetric_depth_reports_total_span_and_per_side(self):
+        # 0.50.1 feedback report II-1 (dispatch B): depth=74 is the TOTAL
+        # span, so the receipt must let the caller verify +/-37 on each side.
+        entry = normalize_extrude_depth(
+            {
+                "source": "feature_tree",
+                "query_code": 0,
+                "requested_depth_type": "blind",
+                "requested_depth_mm": 74.0,
+                "effective_depth_type": "symmetric",
+                "effective_depth_mm": 74.0,
+                "defaulted_fields": [],
+            }
+        )
+        self.assertEqual(entry["depth_semantics"], "total_span")
+        self.assertEqual(entry["per_side_mm"], 37.0)
+
+    def test_direction_symmetric_labels_the_request_side(self):
+        # The public API spells symmetric depth as direction="symmetric"
+        # (depth_type is only blind/through_all), so the request breakdown
+        # comes from the operation's direction — carried on the input list
+        # (the result record itself does not echo direction).
+        from creo_mechdog.operation_results import (
+            annotate_extrude_depth,
+        )
+
+        result = {
+            "operations": [
+                {
+                    "op": "extrude",
+                    "label": "hole",
+                    "extrude_depth": {
+                        "source": "feature_tree",
+                        "query_code": 0,
+                        "requested_depth_type": "blind",
+                        "requested_depth_mm": 74.0,
+                        "effective_depth_type": "symmetric",
+                        "effective_depth_mm": 74.0,
+                        "defaulted_fields": [],
+                    },
+                }
+            ]
+        }
+        inputs = [{"op": "extrude", "label": "hole", "direction": "symmetric", "depth": 74}]
+        annotate_extrude_depth(result, inputs)
+        entry = result["operations"][0]["extrude_depth"]
+        self.assertEqual(entry["depth_semantics"], "total_span")
+        self.assertEqual(entry["per_side_mm"], 37.0)
+        self.assertEqual(entry["requested_per_side_mm"], 37.0)
+
+    def test_direction_positive_adds_no_request_breakdown(self):
+        from creo_mechdog.operation_results import (
+            annotate_extrude_depth,
+        )
+
+        result = {
+            "operations": [
+                {
+                    "op": "extrude",
+                    "label": "solid",
+                    "extrude_depth": {
+                        "source": "feature_tree",
+                        "query_code": 0,
+                        "requested_depth_type": "blind",
+                        "requested_depth_mm": 10.0,
+                        "effective_depth_type": "blind",
+                        "effective_depth_mm": 10.0,
+                        "defaulted_fields": [],
+                    },
+                }
+            ]
+        }
+        inputs = [{"op": "extrude", "label": "solid", "direction": "positive", "depth": 10}]
+        annotate_extrude_depth(result, inputs)
+        entry = result["operations"][0]["extrude_depth"]
+        self.assertNotIn("requested_per_side_mm", entry)
+        self.assertNotIn("depth_semantics", entry)
+
+    def test_symmetric_breakdown_never_fabricates_missing_values(self):
+        entry = normalize_extrude_depth(
+            {
+                "source": "feature_tree",
+                "query_code": 0,
+                "requested_depth_type": "blind",
+                "requested_depth_mm": None,
+                "effective_depth_type": "symmetric",
+                "effective_depth_mm": None,
+                "defaulted_fields": ["depth"],
+            }
+        )
+        self.assertNotIn("per_side_mm", entry)
+        self.assertNotIn("requested_per_side_mm", entry)
+        self.assertNotIn("depth_semantics", entry)
+
+    def test_blind_depth_carries_no_symmetric_breakdown(self):
+        entry = normalize_extrude_depth(
+            {
+                "source": "feature_tree",
+                "query_code": 0,
+                "requested_depth_type": "blind",
+                "requested_depth_mm": 10.0,
+                "effective_depth_type": "blind",
+                "effective_depth_mm": 10.0,
+                "defaulted_fields": [],
+            }
+        )
+        self.assertNotIn("per_side_mm", entry)
+        self.assertNotIn("requested_per_side_mm", entry)
+        self.assertNotIn("depth_semantics", entry)
+
 
 class ExtrudeToolSchemaTests(unittest.IsolatedAsyncioTestCase):
     async def test_depth_arguments_default_to_null_not_to_a_value(self):
