@@ -212,5 +212,56 @@ class SnapshotTimeSemanticsTests(unittest.TestCase):
         self.assertEqual(before["part_sha256"], model["part_sha256"])
 
 
+class CompactShapeContractTests(unittest.TestCase):
+    """BUG-196 follow-up: the fix must not widen the default compact payload.
+
+    Always publishing a derived ``inspection_summary`` for an inline-only
+    result changed ``sections=[]`` ``omitted_sections`` from four blocks to
+    five and broke the exact pre-feature compact shape frozen by FEAT-023 /
+    test_compact_sections. The six P1 regression modules did not cover that
+    contract; a full ``dev_check.py`` run exposed it. The block is now
+    materialised only when the stored result already carries one (split /
+    legacy storage) or when the caller explicitly selects the section.
+    """
+
+    @staticmethod
+    def _inline_only_manifest() -> dict:
+        return job(
+            {
+                "inspection": full_part_inspection([100.0] * 6),
+                "preview": {"path": "p.jpg"},
+                "geometry_deviation": {"available": True},
+                "operations": [{"op": "extrude", "index": 0}],
+            }
+        )
+
+    def test_default_compact_does_not_inject_inspection_summary(self):
+        result = bridge.compact_job(self._inline_only_manifest())["result"]
+        self.assertNotIn("inspection_summary", result)
+        self.assertIn("inspection", result)
+
+    def test_empty_sections_keeps_the_exact_omitted_set(self):
+        projected = bridge.compact_job(self._inline_only_manifest(), sections=[])
+        self.assertEqual(projected["sections_applied"], [])
+        self.assertEqual(
+            projected["omitted_sections"],
+            sorted({"preview", "inspection", "geometry_deviation", "operations"}),
+        )
+
+    def test_explicit_request_still_gets_a_readable_block(self):
+        projected = bridge.compact_job(
+            self._inline_only_manifest(), sections=["inspection_summary"]
+        )
+        block = projected["result"]["inspection_summary"]
+        self.assertTrue(block["surface_areas_available"])
+        self.assertEqual(block["surface_areas_state"], "complete")
+        self.assertEqual(projected["sections_applied"], ["inspection_summary"])
+
+    def test_stored_summary_stays_in_the_default_compact(self):
+        # split/legacy storage keeps publishing the block without a selector
+        result = bridge.compact_job(job({"inspection_summary": legacy_summary()}))["result"]
+        self.assertIn("inspection_summary", result)
+
+
 if __name__ == "__main__":
     unittest.main()

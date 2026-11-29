@@ -2762,7 +2762,15 @@ def compact_job(manifest: dict, sections: list[str] | None = None) -> dict:
                 or assembly_counts_projection(inspection_summary({}))
             )
         native["inspection"] = authoritative
-        native["inspection_summary"] = dict(authoritative)
+        # BUG-196: publish the explicit `inspection_summary` block only when the
+        # stored result already carries one (the split/legacy shape, kept for
+        # compatibility) or when the caller explicitly selects that section.
+        # An inline-only result used to publish no such block; adding it to the
+        # default payload would change the exact pre-feature compact shape and
+        # `sections=[]` omitted_sections contract frozen by FEAT-023.
+        summary_requested = sections is not None and "inspection_summary" in sections
+        if "inspection_summary" in result or summary_requested:
+            native["inspection_summary"] = dict(authoritative)
         if "inspection_ref" in result:
             native["inspection_ref"] = result["inspection_ref"]
         if "aliases_ref" in result:
