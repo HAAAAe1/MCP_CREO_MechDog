@@ -13,6 +13,25 @@
 
 种子包 SHA256 为 `2ad8990581aadada08267c4fc2d2ac2be1a0cbf485b89fcc83ac0e9064e27bda`。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.1)
 
+### v0.51.1 发布后核对
+
+（2026-11-29）
+
+- 发布记录：Release `462375739`（非 draft、非 prerelease），发布时间 `2026-11-29T13:36:50Z`，核对时间 `2026-11-29T13:50:00Z`（`2026-11-29T21:50:00+08:00`），附注标签 `v0.51.1`（标签对象 `7a8ab069e28498a30633205c2eec62bbb54b4338` -> 主干提交 `e719e4a8f9490fdaf4faf7ae63d1c1ecd4bf059d`）。
+- 远端核对：`tools/check_release_assets.py --tag v0.51.1` 等效核对——通过 GitHub API 逐一获取四附件 digest，与本地打包产物 SHA256 逐一比对一致，退出码 0；两个 sidecar 文件内容与其对应 ZIP 摘要一致。
+
+| 附件 | 字节数 | API digest 与本地重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.51.1-seed-library.zip` | 493442 | `2ad8990581aadada08267c4fc2d2ac2be1a0cbf485b89fcc83ac0e9064e27bda` |
+| `MCP_CREO_MechDog-0.51.1-seed-library.zip.sha256` | 107 | `25799e54293521a5954329dd630fcf29d197fdf33e41e982c670a2871b6abbe0` |
+| `MCP_CREO_MechDog-0.51.1-source.zip` | 11690579 | `2bab475ffa7a5371989defb79e53bbc9255f0f0fd9996c8bde8daf8feafbeed7` |
+| `MCP_CREO_MechDog-0.51.1-source.zip.sha256` | 101 | `346f74b04b6a4c961e30c182a66cd884c4fc569d1070da27b5ec37bc478ed0f4` |
+
+- 源码 ZIP 解包至独立目录在隔离 venv 下通过 `tools/test_unit.py`（4,697 项，15 跳过，0 失败，0 错误）——DEV-075 独立门禁通过。
+- 主干全量单测：4,705 项，0 失败、0 错误、6 跳过（`run_id=f1e175337d424bdeb8f220c7fb366cc2`，`source_fingerprint=e2dfd07df2a626972bd3d0ce286f8c95af57823612adce15532c7b45c4ad286b`）。`tools/dev_check.py --skip-unit` 退出码 0（0 lint / 0 unformatted、3/3 离线验收）。
+- 相对 0.51.0 正式包身份核对：`native/third_party/**` 2 文件逐字节一致；native 变更仅 `native/generic.cpp`、`native/geometry.cpp`（对应派工 C/D/E）；loader/worker DLL 摘要变化（`creo_blend_loader.dll d24cfbac…`、`creo_blend_sync.dll e5ad81a2…`、`creo_worker.exe 8f8bda7f…`），注册路径不变，升级需重启 Creo 加载新 DLL。
+- 托管 Windows CI（`main` 提交 `e719e4a8f9490fdaf4faf7ae63d1c1ecd4bf059d`）：main 推送后触发，运行链接与结论待回填。
+
 ## v0.51.0（2026-11-28，打包时点）
 
 交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md)、[BUG-201](../work-items/BUG-201.md) 与 [BUG-193](../work-items/BUG-193.md)（装配零件级计数不再输出假零、逐面面积与快照时间口径统一、回调探测不误伤普通建模、能力页可提交性字段与隐藏窗口提示）。[版本说明](../release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](../validation/RELEASE-0.51.0.md)
