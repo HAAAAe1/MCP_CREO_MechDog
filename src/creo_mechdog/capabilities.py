@@ -1523,7 +1523,7 @@ def families() -> dict:
         "boolean_bodies": {
             "enabled": True,
             "native_test": "overlapping cubes: union 1500, difference 500 and intersection 500 mm3",
-            "limits": "multi-target/tool lists and keep_tools require further native validation; Creo initial body ID -5778 is supported when active (other negative IDs and empty/inactive bodies are refused); sheetmetal-to-solid fusion is unverified even with positive IDs",
+            "limits": "multi-target/tool lists and keep_tools require further native validation; Creo initial body ID -5778 is supported when active (other negative IDs and empty/inactive bodies are refused); sheetmetal-to-solid fusion is refused by the Creo kernel and is no longer merely unverified: a union with the sheetmetal body as target returns ProFeatureWithoptionsCreate=-1 on both Creo 10.0.0.0 (release 42, 2026-11-28, job 3298360c095d402dbfd62a7793e6ffd3, rollback verified) and Creo 12.4 (2026-11-07), and the 0.50.0 -5778 allowance covers ordinary solid bodies only",
         },
         "rib": {
             "enabled": True,
@@ -1815,8 +1815,15 @@ def families() -> dict:
                 "sheetmetal body as target both return ProFeatureWithoptionsCreate=-1, and "
                 "the reverse union builds but consumes the sheetmetal body (all wall contours "
                 "answer ProSmtedgeContourGet=-8 and unbend fails), so new_body=true stays a "
-                "separate solid body instead of a one-piece sheetmetal result; Creo 10 has "
-                "never been tried"
+                "separate solid body instead of a one-piece sheetmetal result; tested on "
+                "Creo 10.0.0.0 (release 42, 2026-11-28): the boolean union with the sheetmetal "
+                "body as target fails the same way (ProFeatureWithoptionsCreate=-1, job "
+                "3298360c095d402dbfd62a7793e6ffd3, rollback verified) and the 0.50.0 negative-id "
+                "allowance covers ordinary solid bodies only, so the kernel refusal is verified "
+                "on both Creo 10 and Creo 12.4; an extrude add on an empty sheetmetal template "
+                "used to fail while deleting the empty base body (ProSolidBodyDelete=-1, job "
+                "22f9177f52ba491f83f10c0dbc15d4ed) and now keeps that body with an "
+                "empty_body_cleanup receipt instead of rolling the feature back"
             ),
         },
         "assembly": {

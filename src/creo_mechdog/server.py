@@ -4011,7 +4011,10 @@ async def creo_boolean_bodies(
 
     Active primary/legacy body id=-5778 reported by creo_inspect_model is supported when active;
     empty bodies (-5778 with zero volume/surfaces) and all other negative body IDs are rejected.
-    Sheetmetal-to-solid fusion is unverified even with positive IDs; separate
+    Sheetmetal-to-solid fusion is refused by the Creo kernel (tested both sides):
+    a union with the sheetmetal body as target returns ProFeatureWithoptionsCreate=-1
+    on Creo 12.4 (2026-11-07) and Creo 10.0.0.0 (release 42, 2026-11-28, job
+    3298360c095d402dbfd62a7793e6ffd3, rollback verified); separate
     new_body solids are not a promise of a later union into the sheetmetal body.
     """
     return await invoke(

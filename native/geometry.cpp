@@ -28,6 +28,7 @@
 #include <ProValue.h>
 #include <ProReference.h>
 #include <ProArray.h>
+#include "third_party/json.hpp"
 #include <ProExtrude.h>
 #include <ProStdSection.h>
 #include <ProSection.h>
@@ -307,7 +308,9 @@ static ProError outline(Pro3dPnt bounds[2]) {
     auto body = active_body();
     return ProSolidBodyOutlineGet(&body, bounds);
 }
-static void remove_empty_body() {
+static nlohmann::json remove_empty_body() {
+    nlohmann::json skipped = nlohmann::json::array();
+    int deleted = 0;
     auto body = active_body();
     ProError def = ProSolidDefaultBodySet(&body);
     if (def != PRO_TK_NO_ERROR && def != PRO_TK_NO_CHANGE)
@@ -319,10 +322,23 @@ static void remove_empty_body() {
     for (int i = 0; i < n; i++) {
         ProSolidBodyState state;
         ProSolidBodyStateGet(&all[i], &state);
-        if ((state == PRO_BODY_STATE_NO_CONTR_FEAT || state == PRO_BODY_STATE_NO_GEOMETRY))
-            CK(ProSolidBodyDelete(&all[i]));
+        if ((state == PRO_BODY_STATE_NO_CONTR_FEAT || state == PRO_BODY_STATE_NO_GEOMETRY)) {
+            ProError code = ProSolidBodyDelete(&all[i]);
+            if (code == PRO_TK_NO_ERROR) {
+                deleted++;
+                continue;
+            }
+            // BUG-208 (2026-11-28, Creo 10): Creo refuses to delete the empty base
+            // body of a sheetmetal template (ProSolidBodyDelete=-1 during an
+            // otherwise successful extrude). The feature itself already built;
+            // keep the empty body and disclose the skip instead of rolling the
+            // caller's work back over a cleanup step.
+            log("EMPTY_BODY_DELETE_SKIPPED body=%d code=%d\n", all[i].id, (int)code);
+            skipped.push_back({{"body_id", all[i].id}, {"code", (int)code}});
+        }
     }
     ProArrayFree((ProArray *)&all);
+    return {{"deleted", deleted}, {"skipped", skipped}};
 }
 static void refresh_planes() {
     planes.clear();
