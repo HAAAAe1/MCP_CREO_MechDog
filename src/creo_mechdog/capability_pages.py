@@ -181,6 +181,28 @@ def _compact(snapshot: dict) -> dict:
     blocked = [
         name for name, entry in families_summary.items() if entry.get("runtime_callable") is False
     ]
+    # BUG-201 / 0.51.0 review P1-4: the compact receipt in
+    # build/evidence_0490/phase_c_continue.json had 2 `callable`, 37
+    # `unverified` and 2 `unknown` families, yet the top level claimed
+    # `callable_family_count=39` and `status=ready`. `runtime_callable` is a
+    # legacy client field that stays True for `unverified` (compatibility), so
+    # counting it conflated "registered/enabled" with "confirmed callable".
+    # The top-level numbers are now recomputed from `runtime_status` alone and
+    # the coverage gaps are disclosed explicitly.
+    status_counts: dict[str, int] = {}
+    for entry in families_summary.values():
+        label = entry.get("runtime_status", "unknown")
+        status_counts[label] = status_counts.get(label, 0) + 1
+    confirmed = status_counts.get("callable", 0)
+    unverified = status_counts.get("unverified", 0)
+    unknown = status_counts.get("unknown", 0)
+    descriptive_only = sum(1 for entry in families_summary.values() if "tool" not in entry)
+    if blocked:
+        verdict = "partial"
+    elif unverified or unknown or descriptive_only:
+        verdict = "coverage_incomplete"
+    else:
+        verdict = "ready"
     overview.update(
         {
             "detail": "compact",
@@ -190,21 +212,40 @@ def _compact(snapshot: dict) -> dict:
             # on the current release/session, so the compact page cannot be read
             # as "everything enabled is callable".
             "runtime_callable_summary": {
-                "status": "ready" if not blocked else "partial",
+                "status": verdict,
                 "family_count": len(families_summary),
-                "callable_family_count": sum(
-                    1
-                    for entry in families_summary.values()
-                    if entry.get("runtime_callable") is True
-                ),
+                # Only runtime_status == "callable" is a confirmed submission.
+                "callable_family_count": confirmed,
                 "blocked_families": blocked,
                 "enabled_but_not_callable": [
                     name for name in blocked if families_summary[name].get("enabled") is True
                 ],
+                "runtime_status_counts": dict(sorted(status_counts.items())),
+                "verification_coverage": {
+                    "confirmed_callable": confirmed,
+                    "unverified": unverified,
+                    "unknown": unknown,
+                    "blocked": len(blocked),
+                    "descriptive_only": descriptive_only,
+                    "fully_verified": not (blocked or unverified or unknown),
+                },
+                "definitions": {
+                    "callable": "runtime_ready=true; a job can be submitted on this session",
+                    "blocked": "runtime_callable=false on this release/session",
+                    "unverified": (
+                        "enabled but no runtime_ready evidence; NOT counted as confirmed "
+                        "callable"
+                    ),
+                    "unknown": "no usable runtime evidence; an explicit coverage gap",
+                    "descriptive_only": "family has no registered tool; documentation only",
+                },
                 "note": (
-                    "runtime_callable=false means registered but not executable on this "
-                    "release/session; use runtime_status and runtime_admission for the "
-                    "reason and recovery. enabled only means the tool is registered."
+                    "callable_family_count counts only runtime_status=callable. "
+                    "runtime_callable is kept for existing clients: false means registered "
+                    "but not executable on this release/session, while true on an "
+                    "unverified family means 'not proven blocked', NOT 'confirmed callable'. "
+                    "Use runtime_status, runtime_status_counts and runtime_admission for "
+                    "the reason and recovery. enabled only means the tool is registered."
                 ),
             },
             **({"known_limitations": limitation_hint} if limitation_hint else {}),
