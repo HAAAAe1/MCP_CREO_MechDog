@@ -31,6 +31,7 @@ import math
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
@@ -48,19 +49,45 @@ if __name__ == "__main__" and not __package__:
     )
 
 from creo_mechdog import creo_startup  # noqa: E402
+from tools import feedback0490_runner as runner  # noqa: E402
 from tools.dev_check import git_state, source_hash  # noqa: E402
 from version import VERSION  # noqa: E402
 
 OUT_DIR = ROOT / "build/evidence_0490"
 JOB_BUDGET_SECONDS = 420.0
 STARTUP_BUDGET_SECONDS = 420.0
+# DEV-115 / 0.51.0 review P1-3: evidence must fingerprint the modules the
+# acceptance actually exercises, not just the startup path. bridge.py carries
+# the compact job summaries, model_queries.py the read-back/snapshot verdict,
+# capability_pages.py the compact runtime statistics, and the runner owns the
+# exit/evidence/session contract being tested.
 SOURCE_FILES = (
     ROOT / "server.py",
     ROOT / "bridge.py",
+    ROOT / "src/creo_mechdog/bridge.py",
     ROOT / "src/creo_mechdog/model_queries.py",
+    ROOT / "src/creo_mechdog/capability_pages.py",
     ROOT / "src/creo_mechdog/creo_startup.py",
+    ROOT / "tools/feedback0490_runner.py",
+    ROOT / "version.py",
     Path(__file__),
 )
+
+# The active run context. Set once by main_async(); all evidence paths and all
+# session operations go through it so two runs can never overwrite each other.
+RUN: runner.RunContext | None = None
+
+
+def current_context() -> runner.RunContext:
+    if RUN is None:
+        raise RuntimeError("No live-acceptance run context; start through main_async()")
+    return RUN
+
+
+def evidence_path(phase: str, *, previous: bool = False) -> Path:
+    if RUN is None:
+        return OUT_DIR / f"{phase}.json"
+    return RUN.previous_path(phase) if previous else RUN.path(phase)
 
 
 def utc_now() -> str:
@@ -256,14 +283,20 @@ class Probe:
 
 
 class Checks:
-    def __init__(self) -> None:
+    def __init__(self, report: dict | None = None) -> None:
         self.items: list[dict] = []
+        self.report = report
 
     def add(self, name: str, ok: bool, detail=None) -> bool:
         item = {"check": name, "ok": bool(ok)}
         if detail is not None:
             item["detail"] = detail
         self.items.append(item)
+        # DEV-115: write checks through to the shared report as they are made,
+        # so an exception or BLOCKED ending still preserves the assertions that
+        # had already been collected (they used to live only in this object).
+        if self.report is not None:
+            self.report.setdefault("checks", []).append(item)
         return bool(ok)
 
     def passed(self) -> bool:
@@ -275,6 +308,8 @@ def phase_report(name: str, title: str, work_items: list[str]) -> dict:
         "phase": name,
         "title": title,
         "work_items": work_items,
+        "run_id": RUN.run_id if RUN else None,
+        "resume_from": RUN.resume_from if RUN else None,
         "version": VERSION,
         "started_at": utc_now(),
         "source": {
@@ -301,10 +336,21 @@ def write_report(name: str, report: dict, checks: Checks) -> dict:
     report["checks"] = checks.items
     report["status"] = "PASS" if checks.passed() else "FAIL"
     report["finished_at"] = utc_now()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"{name}.json"
+    path = evidence_path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"phase": name, "status": report["status"], "report": str(path)}), flush=True)
+    return report
+
+
+def write_blocked(name: str, report: dict, reason: str | None = None) -> dict:
+    """Terminal BLOCKED evidence; keeps calls, jobs, checks and the reason."""
+    report["status"] = "BLOCKED"
+    report["finished_at"] = utc_now()
+    if reason:
+        report["blocked_reason"] = reason
+    path = evidence_path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
 
@@ -319,11 +365,12 @@ def inspection_of(view: dict) -> dict:
 
 
 async def phase_a(probe: Probe) -> dict:
-    checks = Checks()
-    report = phase_report(
-        "phase_a", "assembly counts null / real zero / snapshot backfill", ["BUG-014", "BUG-196"]
-    )
-    probe.report = report
+    # DEV-115: reuse the report owned by the runner so calls/jobs/checks stay
+    # attached to one object even when this phase ends with an exception.
+    report = probe.report
+    report["title"] = "assembly counts null / real zero / snapshot backfill"
+    report["work_items"] = ["BUG-014", "BUG-196"]
+    checks = Checks(report)
     startup = await probe.wait_startup()
     report["startup"] = startup
     checks.add(
@@ -332,13 +379,7 @@ async def phase_a(probe: Probe) -> dict:
         startup.get("state"),
     )
     if startup.get("state") != "ready":
-        report["status"] = "BLOCKED"
-        report["finished_at"] = utc_now()
-        OUT_DIR.mkdir(parents=True, exist_ok=True)
-        (OUT_DIR / "phase_a.json").write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        return report
+        return write_blocked("phase_a", report, "startup did not reach ready")
     session = await probe.ok("creo_session_status", {})
     report["session"] = {
         key: session.get(key)
@@ -715,22 +756,14 @@ async def phase_a(probe: Probe) -> dict:
 
 
 def kill_creo() -> dict:
-    """Terminate the interactive Creo processes; authorized on this host."""
-    results = {}
-    for image in ("xtop.exe", "nmsd.exe"):
-        completed = subprocess.run(
-            ["taskkill", "/F", "/IM", image],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-        )
-        results[image] = {
-            "returncode": completed.returncode,
-            "output": (completed.stdout or completed.stderr or "").strip()[:300],
-        }
-    return results
+    """DEV-115: terminate only Creo processes attributable to THIS run.
+
+    The old implementation ran `taskkill /F /IM xtop.exe` / `nmsd.exe`, which
+    killed every Creo session on the machine. Now the run-scoped marker (or a
+    PID registered by this run) decides ownership; any unattributable session
+    raises SessionBlocked so the phase finishes BLOCKED without killing.
+    """
+    return current_context().session.guard_and_kill()
 
 
 def callback_fields(status: dict) -> dict:
@@ -748,19 +781,15 @@ def callback_fields(status: dict) -> dict:
 
 
 async def phase_b(probe: Probe) -> dict:
-    checks = Checks()
-    report = phase_report("phase_b", "callback not loaded vs real disconnect", ["BUG-204"])
-    probe.report = report
+    report = probe.report
+    report["title"] = "callback not loaded vs real disconnect"
+    report["work_items"] = ["BUG-204"]
+    checks = Checks(report)
     startup = await probe.wait_startup()
     report["startup"] = {"state": startup.get("state"), "connected": startup.get("connected")}
     checks.add("startup_ready", startup.get("state") == "ready", startup.get("state"))
     if startup.get("state") != "ready":
-        report["status"] = "BLOCKED"
-        report["finished_at"] = utc_now()
-        (OUT_DIR / "phase_b.json").write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        return report
+        return write_blocked("phase_b", report, "startup did not reach ready")
 
     status = await probe.ok("creo_callback_status", {})
     report["cold_callback"] = callback_fields(status)
@@ -892,32 +921,36 @@ async def phase_b(probe: Probe) -> dict:
 # Phase C - BUG-203/205/206, FEAT-094
 # ---------------------------------------------------------------------------
 
+# Real-mode session files. DEV-115 keeps these locations for Creo startup, but
+# all writes now go through SessionIsolation (snapshot + verified restore) and
+# use a run-scoped directory in stand-in mode.
 TEMP_CONFIG = ROOT / "build/creo_session/config.pro"
 TEMP_PROTK = ROOT / "build/creo_session/blend_callback_test_protk.dat"
 
 
 def write_callback_bootstrap() -> dict:
+    """DEV-115: snapshot the shared config.pro before touching it."""
+    ctx = current_context()
     source = ROOT / "build/blend_callback_protk.dat"
-    text = source.read_text(encoding="utf-8")
-    if "delay_start true" not in text:
-        raise RuntimeError("build/blend_callback_protk.dat no longer has delay_start true")
-    TEMP_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    TEMP_PROTK.write_text(text.replace("delay_start true", "delay_start false"), encoding="utf-8")
-    TEMP_CONFIG.write_text(f"protkdat {TEMP_PROTK}\n", encoding="utf-8")
-    return {
-        "config_pro": str(TEMP_CONFIG),
-        "protk_dat": str(TEMP_PROTK),
-        "config_sha256": sha256_file(TEMP_CONFIG),
-        "protk_sha256": sha256_file(TEMP_PROTK),
-    }
+    if source.is_file():
+        text = source.read_text(encoding="utf-8")
+        if "delay_start true" not in text:
+            raise RuntimeError("build/blend_callback_protk.dat no longer has delay_start true")
+        text = text.replace("delay_start true", "delay_start false")
+    elif ctx.stand_in:
+        text = (
+            f"! stand-in callback bootstrap for {ctx.run_id}\n"
+            "name stand_in_callback\n"
+            "delay_start false\n"
+        )
+    else:
+        raise RuntimeError("build/blend_callback_protk.dat is missing")
+    return ctx.session.write_bootstrap(text)
 
 
 def remove_callback_bootstrap() -> None:
-    for path in (TEMP_CONFIG, TEMP_PROTK):
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            pass
+    """DEV-115: restore the exact pre-run bytes, also on the exception path."""
+    current_context().session.restore()
 
 
 def gear10_like_entities(gap_mm: float = 8.215e-7) -> list[dict]:
@@ -987,22 +1020,14 @@ async def wait_callback(probe: Probe, budget: float = 120.0) -> dict:
 
 
 async def phase_c(probe: Probe) -> dict:
-    checks = Checks()
-    report = phase_report(
-        "phase_c",
-        "Creo 10 gating, callback load, loft/seed/weld",
-        ["BUG-203", "BUG-205", "BUG-206", "FEAT-094"],
-    )
-    probe.report = report
+    report = probe.report
+    report["title"] = "Creo 10 gating, callback load, loft/seed/weld"
+    report["work_items"] = ["BUG-203", "BUG-205", "BUG-206", "FEAT-094"]
+    checks = Checks(report)
     startup = await probe.wait_startup()
     report["startup"] = {"state": startup.get("state"), "connected": startup.get("connected")}
     if startup.get("state") != "ready":
-        report["status"] = "BLOCKED"
-        report["finished_at"] = utc_now()
-        (OUT_DIR / "phase_c.json").write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        return report
+        return write_blocked("phase_c", report, "startup did not reach ready")
 
     # Force a cold, callback-free session for step 8.
     remove_callback_bootstrap()
@@ -1865,29 +1890,24 @@ async def capabilities_block(probe: Probe, report: dict) -> None:
 
 async def phase_c2(probe: Probe) -> dict:
     """Continue phase C after the callback is loaded, on the same models."""
-    checks = Checks()
-    report = phase_report(
-        "phase_c_continue",
-        "append loft, seeds, weld fixture, capabilities",
-        ["BUG-203", "BUG-205", "BUG-206", "FEAT-094"],
-    )
-    probe.report = report
+    report = probe.report
+    report["title"] = "append loft, seeds, weld fixture, capabilities"
+    report["work_items"] = ["BUG-203", "BUG-205", "BUG-206", "FEAT-094"]
+    checks = Checks(report)
     startup = await probe.wait_startup()
     checks.add("ready", startup.get("state") == "ready", startup.get("state"))
     if startup.get("state") != "ready":
-        report["status"] = "BLOCKED"
-        OUT_DIR.mkdir(parents=True, exist_ok=True)
-        (OUT_DIR / "phase_c_continue.json").write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        return report
+        return write_blocked("phase_c_continue", report, "startup did not reach ready")
     callback = await probe.ok("creo_callback_status", {})
     report["callback"] = callback_fields(callback)
     checks.add("callback_ready", callback.get("readiness") == "ready", report["callback"])
     if callback.get("readiness") != "ready":
         return write_report("phase_c_continue", report, checks)
 
-    old = json.loads((OUT_DIR / "phase_c.json").read_text(encoding="utf-8"))
+    # DEV-115: a continuation must read the phase C evidence of the run it
+    # explicitly resumes, not whatever the last invocation happened to leave
+    # at a shared top-level path.
+    old = json.loads(evidence_path("phase_c", previous=True).read_text(encoding="utf-8"))
     jobs = {entry.get("case"): entry for entry in old.get("jobs") or [] if isinstance(entry, dict)}
     loft_ckpt = jobs.get("c10_loft_checkpoint") or {}
     first_job = jobs.get("c10_loft_minimal") or {}
@@ -2000,54 +2020,226 @@ async def phase_c2(probe: Probe) -> dict:
     return write_report("phase_c_continue", report, checks)
 
 
+STAND_IN_SCENARIOS = ("pass", "fail", "error", "blocked", "mixed", "foreign")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=["a", "b", "c", "c2", "all"], default="a")
+    parser.add_argument(
+        "--stand-in",
+        choices=list(STAND_IN_SCENARIOS),
+        default=None,
+        help="DEV-115 fault injection: drive the runner with doubles, no Creo session",
+    )
+    parser.add_argument(
+        "--evidence-dir",
+        default=None,
+        help="run-scoped evidence root (defaults to a fresh temporary directory in stand-in mode)",
+    )
+    parser.add_argument(
+        "--resume-from",
+        default=None,
+        help="run_id of the earlier run this continuation must reference",
+    )
     return parser.parse_args()
 
 
+async def _stand_in_phase(probe: Probe, name: str, scenario: str) -> dict:
+    """Reproduce one runner outcome after recording a call and a job ID.
+
+    Every scenario (including the exception and BLOCKED ones) first writes one
+    public call and one accepted job ID into the evidence, so the post-mortem
+    can prove what had already happened when the run stopped.
+    """
+    report = probe.report
+    checks = Checks(report)
+    report["stand_in_scenario"] = scenario
+    await probe.call("creo_session_status", {})
+    job_id = "s" * 32
+    report.setdefault("jobs", []).append(
+        {
+            "case": f"stand_in_{scenario}",
+            "tool": "creo_execute_plan",
+            "input": {"stand_in": True},
+            "job_id": job_id,
+            "status": "succeeded",
+            "terminal": {"status": "succeeded", "job_id": job_id},
+        }
+    )
+    probe.save()
+    checks.add("stand_in_call_recorded", True, 1)
+    checks.add("stand_in_job_id_recorded", True, job_id)
+    report["callback_bootstrap"] = write_callback_bootstrap()
+    try:
+        if scenario == "blocked":
+            return write_blocked(name, report, "stand-in forced BLOCKED")
+        if scenario == "foreign":
+            # A Creo session exists on the machine whose command line does not
+            # carry this run's marker: ownership cannot be confirmed.
+            current_context().session.process_ops.entries.append(
+                {
+                    "pid": 9101,
+                    "image": "xtop.exe",
+                    "command_line": "C:\\Creo10\\xtop.exe -someone_elses_session",
+                }
+            )
+        if scenario in ("pass", "fail", "error", "foreign"):
+            report["kill"] = kill_creo()
+        if scenario == "error":
+            raise RuntimeError("stand-in injected exception after one call and one job")
+        checks.add("stand_in_assertion", scenario != "fail", scenario)
+        return write_report(name, report, checks)
+    finally:
+        remove_callback_bootstrap()
+
+
+def stand_in_phases(scenario: str) -> list[tuple[str, object]]:
+    def make(name: str, outcome: str):
+        async def run(probe: Probe) -> dict:
+            return await _stand_in_phase(probe, name, outcome)
+
+        return run
+
+    if scenario == "mixed":
+        # A later PASS must not erase the earlier FAIL exit status.
+        return [
+            ("stand_in_first", make("stand_in_first", "fail")),
+            ("stand_in_second", make("stand_in_second", "pass")),
+        ]
+    name = f"stand_in_{scenario}"
+    return [(name, make(name, scenario))]
+
+
+def real_phases(phase: str) -> list[tuple[str, object]]:
+    phases: list[tuple[str, object]] = []
+    if phase in ("a", "all"):
+        phases.append(("phase_a", phase_a))
+    if phase in ("b", "all"):
+        phases.append(("phase_b", phase_b))
+    if phase in ("c", "all"):
+        phases.append(("phase_c", phase_c))
+    if phase in ("c2", "all"):
+        phases.append(("phase_c_continue", phase_c2))
+    return phases
+
+
+async def run_phases(client, phases: list[tuple[str, object]], ctx: runner.RunContext) -> list[str]:
+    """Run each requested phase and return its terminal status.
+
+    DEV-115: exceptions are converted into ERROR evidence rather than a
+    printed `FAIL` followed by `return 0`. The statuses are aggregated by the
+    caller, so `--phase all` can never finish green after an early failure.
+    """
+    statuses: list[str] = []
+    for name, phase_runner in phases:
+        report = phase_report(name, "", [])
+        probe = Probe(client, report, ctx.path(name))
+        try:
+            await phase_runner(probe)
+            report = probe.report
+            status = report.get("status") or "BLOCKED"
+        except runner.SessionBlocked as exc:
+            report = probe.report
+            status = "BLOCKED"
+            report["failure"] = repr(exc)
+            report["blocked_reason"] = str(exc)
+        except BaseException as exc:  # keep partial evidence on ANY failure
+            report = probe.report
+            status = "ERROR"
+            report["failure"] = repr(exc)
+            report["failure_type"] = type(exc).__name__
+        report["status"] = status
+        report["finished_at"] = utc_now()
+        # calls/jobs/checks were appended live by Probe / Checks(report).
+        report.setdefault("calls", [])
+        report.setdefault("jobs", [])
+        report.setdefault("checks", [])
+        report["source_fingerprints_present"] = bool(
+            (report.get("source") or {}).get("fingerprints")
+        )
+        probe.report = report
+        probe.output.parent.mkdir(parents=True, exist_ok=True)
+        probe.save()
+        ctx.statuses[name] = status
+        statuses.append(status)
+        print(
+            json.dumps(
+                {"phase": name, "status": status, "report": str(ctx.path(name))},
+                ensure_ascii=False,
+            ),
+            flush=True,
+        )
+    return statuses
+
+
 async def main_async(args: argparse.Namespace) -> int:
-    from mcp import Client
-    from mcp.client.stdio import StdioServerParameters
+    global RUN
+    stand_in = args.stand_in is not None
+    if args.evidence_dir:
+        out_dir = Path(args.evidence_dir).resolve()
+    elif stand_in:
+        out_dir = Path(tempfile.mkdtemp(prefix="feedback0490_standin_")).resolve()
+    else:
+        out_dir = OUT_DIR
+    config_dir = (
+        out_dir / "creo_session" if args.evidence_dir or stand_in else ROOT / "build/creo_session"
+    )
+    process_ops = runner.FakeProcessOps() if stand_in else None
+    RUN = runner.RunContext(
+        out_dir,
+        resume_from=args.resume_from,
+        config_dir=config_dir,
+        process_ops=process_ops,
+        stand_in=stand_in,
+    )
+    ctx = RUN
 
-    params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "server.py")], cwd=ROOT)
-    async with Client(params, read_timeout_seconds=180) as client:
+    if stand_in:
+        # One Creo process attributable to this run (marker in command line).
+        ctx.session.process_ops.entries.append(
+            {
+                "pid": 9001,
+                "image": "xtop.exe",
+                "command_line": f"C:\\Creo10\\xtop.exe {ctx.session.marker}",
+            }
+        )
+        client = runner.StandInClient()
+        phases = stand_in_phases(args.stand_in)
+        statuses = await run_phases(client, phases, ctx)
+    else:
+        from mcp import Client
+        from mcp.client.stdio import StdioServerParameters
 
-        async def guarded(name: str, runner) -> None:
-            report = phase_report(name, "", [])
-            probe = Probe(client, report, OUT_DIR / f"{name}.json")
-            try:
-                await runner(probe)
-            except BaseException as exc:  # keep partial evidence on any failure
-                report["failure"] = repr(exc)
-                report["status"] = "FAIL"
-                report["finished_at"] = utc_now()
-                OUT_DIR.mkdir(parents=True, exist_ok=True)
-                path = OUT_DIR / f"{name}.json"
-                path.write_text(
-                    json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-                )
-                print(
-                    json.dumps(
-                        {
-                            "phase": name,
-                            "status": "FAIL",
-                            "failure": report["failure"],
-                            "report": str(path),
-                        }
-                    ),
-                    flush=True,
-                )
+        params = StdioServerParameters(
+            command=sys.executable, args=[str(ROOT / "server.py")], cwd=ROOT
+        )
+        async with Client(params, read_timeout_seconds=180) as client:
+            statuses = await run_phases(client, real_phases(args.phase), ctx)
 
-        if args.phase in ("a", "all"):
-            await guarded("phase_a", phase_a)
-        if args.phase in ("b", "all"):
-            await guarded("phase_b", phase_b)
-        if args.phase in ("c", "all"):
-            await guarded("phase_c", phase_c)
-        if args.phase == "c2" or args.phase == "all":
-            await guarded("phase_c_continue", phase_c2)
-    return 0
+    # Restore shared session files even when a phase ended with an exception.
+    # An unverifiable restore turns the whole run non-green.
+    try:
+        ctx.restore_result = ctx.session.restore()
+    except runner.SessionBlocked as exc:
+        ctx.restore_result = {"config_sha256_unchanged": False, "failure": repr(exc)}
+        statuses.append("BLOCKED")
+    code = runner.exit_code_for(statuses)
+    ctx.write_summary(code)
+    print(
+        json.dumps(
+            {
+                "run_id": ctx.run_id,
+                "exit_code": code,
+                "statuses": list(ctx.statuses.values()),
+                "run": str(ctx.dir / "run.json"),
+                "restore": ctx.restore_result,
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+    return code
 
 
 if __name__ == "__main__":
