@@ -191,17 +191,20 @@ static KeepPointProjection keep_point_project(ProQuilt quilt, ProSolid solid, Pr
 }
 
 // The signed distance of a point to the trimming tool, in native units. A
-// datum plane answers (p - o) . n with its unit normal; a single-face quilt
-// tool answers (p - R) . N with R the closest point on the tool face and N its
-// normal there (the normal is oriented by the face itself, so the sign is only
-// meaningful together with the anchored sign-to-flag mapping). A tool that
-// cannot answer reports why.
+// datum plane answers (p - o) . n with its unit normal; a quilt tool answers
+// (p - R) . N with R the closest point on the tool quilt (over every face;
+// Creo splits a 360 deg revolved face at its seam, live 2026-11-30: two
+// faces with consistent outward normals) and N the face normal at R. The
+// sign is only meaningful together with the anchored sign-to-flag mapping. A
+// tool that cannot answer reports why.
 struct KeepPointToolDistance {
     bool available = false;
     const char *reason = nullptr;
     ProError query_code = PRO_TK_NO_ERROR;
     double value = 0.0;          // native units
     const char *basis = nullptr; // "datum_plane_normal" | "tool_quilt_face_normal"
+    int face_count = 0;          // faces visited on the tool quilt
+    int face_id = -1;            // the face that answered
     ProVector normal{0.0, 0.0, 0.0};
     ProVector closest{0.0, 0.0, 0.0};
 };
@@ -221,13 +224,13 @@ static KeepPointToolDistance keep_point_tool_distance(const SurfaceTrimTool &too
             out.closest[i] = point[i] - value * tool.normal[i];
         return out;
     }
-    if (tool.kind == "quilt" && tool.quilt && tool.geometry.available &&
-        tool.geometry.face_count == 1) {
-        // Step 3a: one curved face. The projection onto the tool face gives R
+    if (tool.kind == "quilt" && tool.quilt && tool.geometry.available) {
+        // Step 3a: one curved surface. The projection onto the tool quilt gives R
         // and the face normal at R gives N; (Q - R) . N is signed by the face
         // orientation, which the live acceptance anchors once per tool kind.
         ProVector query = {point[0], point[1], point[2]};
         const KeepPointProjection r = keep_point_project(tool.quilt, solid, query);
+        out.face_count = tool.geometry.face_count;
         if (r.available) {
             double value = 0.0;
             for (int i = 0; i < 3; i++)
@@ -235,6 +238,7 @@ static KeepPointToolDistance keep_point_tool_distance(const SurfaceTrimTool &too
             out.available = true;
             out.value = value;
             out.basis = "tool_quilt_face_normal";
+            out.face_id = r.face_id;
             copy_vector(out.normal, r.normal);
             copy_vector(out.closest, r.point);
             return out;
@@ -243,11 +247,11 @@ static KeepPointToolDistance keep_point_tool_distance(const SurfaceTrimTool &too
         out.query_code = r.query_code;
         return out;
     }
-    out.reason =
-        tool.kind == "curve" ? "tool_curve_has_no_normal"
-        : (tool.kind == "quilt" && !tool.geometry.available)
-            ? "tool_quilt_geometry_unavailable"
-            : (tool.kind == "quilt" ? "tool_quilt_not_single_face" : "tool_normal_unavailable");
+    out.reason = tool.kind == "curve"                    ? "tool_curve_has_no_normal"
+                 : (tool.kind == "quilt" && !tool.quilt) ? "tool_quilt_unresolved"
+                 : (tool.kind == "quilt" && !tool.geometry.available)
+                     ? "tool_quilt_geometry_unavailable"
+                     : "tool_normal_unavailable";
     return out;
 }
 
@@ -307,7 +311,7 @@ static void generic_surface_trim(const J &op) {
         if (tool.kind == "curve" || op.contains("offset_mm"))
             throw std::runtime_error(
                 "surface_trim keep_near_point applies to the use-quilt trimming variant with a "
-                "datum plane or a single-face quilt tool; a curve tool or an offset has no "
+                "datum plane or a quilt tool; a curve tool or an offset has no "
                 "normal to decide a side from");
         if (!target_quilt)
             throw std::runtime_error(
@@ -599,6 +603,9 @@ static void generic_surface_trim(const J &op) {
              keep_projection.face_id >= 0 ? J(keep_projection.face_id) : J(nullptr)},
             {"projection_on_face", keep_projection.on_face},
             {"side_basis", keep_distance.basis ? J(keep_distance.basis) : J(nullptr)},
+            {"tool_face_count",
+             keep_distance.face_count > 0 ? J(keep_distance.face_count) : J(nullptr)},
+            {"tool_face_id", keep_distance.face_id >= 0 ? J(keep_distance.face_id) : J(nullptr)},
             {"point_signed_offset_mm", J(keep_distance.value * scale.scale)},
             {"projection_signed_offset_mm",
              keep_projection.available ? J(keep_distance.value * scale.scale) : J(nullptr)},

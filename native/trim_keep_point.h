@@ -1,6 +1,6 @@
 // trim_keep_point.h — FEAT-102 steps 1+2: the keep-near-point side decision and
-// its post-trim check, shared by surface_trim (plane and single-face quilt
-// tools) and by the intersect variant of quilt_merge (step 3b).
+// its post-trim check, shared by surface_trim (plane and quilt tools) and by
+// the intersect variant of quilt_merge (step 3b).
 //
 // The caller names the region to keep with a reference point P instead of a
 // one/two flag. The flag's physical direction is only readable afterwards from
@@ -10,9 +10,10 @@
 //
 //   1. P is projected onto the target quilt (closest point Q on its faces).
 //   2. The signed distance of Q to the trimming tool decides the side. For a
-//      datum plane it is (Q - o) . n with the unit normal n; for a single-face
-//      quilt tool it is (Q - R) . N with R the closest point on the tool face
-//      and N its normal at R. A magnitude at or below the side tolerance means
+//      datum plane it is (Q - o) . n with the unit normal n; for a quilt tool
+//      it is (Q - R) . N with R the closest point over every face of the tool
+//      quilt (a 360 deg revolved surface is split at its seam) and N the face
+//      normal at R. A magnitude at or below the side tolerance means
 //      Q lies on the cut line: the side is undecided and the feature is refused
 //      before anything is built (no model change).
 //   3. After the trim the projection Q must still lie on the retained quilt

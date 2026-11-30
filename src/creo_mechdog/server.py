@@ -3769,8 +3769,10 @@ async def creo_surface_trim(
     of that projection to the tool decides the flag, and the receipt reports
     keep_near_point.projection_kept plus retained_area_mm2. A projection on or
     within 0.001 mm of the cut line is refused with "无法判断保留侧" before any
-    feature is built. keep_near_point needs a datum plane or a single-face quilt
-    tool (no curve, no offset). With keep_side, the physical side is read back
+    feature is built. keep_near_point needs a datum plane or a quilt tool (no
+    curve, no offset); for a quilt tool the side is read at the tool face
+    closest to the projection (keep_near_point.side_basis='tool_quilt_face_normal',
+    tool_face_count/tool_face_id). With keep_side, the physical side is read back
     through kept_side_basis instead of being named after a GUI view. For a curve
     tool the two sides follow the curve direction, so kept_side_basis reports
     side_reference='curve_direction' and no tool_normal.
