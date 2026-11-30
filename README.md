@@ -9,9 +9,7 @@
 MCP_CREO_MechDog 是运行在你自己 Windows 电脑上的本地 MCP 服务（stdio）。它把 Creo 官方 C/C++ Toolkit 封装成公开工具（数量以 `creo_capabilities` 的 `tool_count` 为准；`creo_surface_boundary_fill` 已定义但门禁隐藏），供 WorkBuddy、Claude Desktop、Cursor 等支持 MCP 的 AI 客户端调用：从一句需求出发，生成带草图、尺寸、约束与特征树的 `.prt` / `.asm`，并保存到磁盘。
 
 **适合**：重复性参数化建模、批量零件、AI 驱动的草图→拉伸→孔→装配流程、接管已有模型继续修改。
-**不适合**：任意复杂自由曲面、专业模块的完整封装、没有真实 Creo 与许可的「云端建模」。
-
-0.51.0 修复：装配的 `counts.surfaces/edges/bodies` 不再以 `0` 冒充实测值，改为 `null` + `counts_applicability="not_applicable_for_assembly"`；`surface_areas_available`/`surface_areas_state` 在 compact job 与 inspect 入口统一，`snapshot.measured_at` 明确最近实测时间；真实断连预检拒绝直接给出 `creo_startup_status(retry=true)` 恢复步骤；能力页新增 `runtime_callable`/`runtime_callable_summary`，`enabled=true` 不再被误读为“当前可提交”。
+**不适合**：任意复杂自由曲面、专业模块的完整封装、没有真实 Creo 与许可的「云端建模」。 
 
 ## 特性
 
