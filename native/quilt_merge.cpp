@@ -1,4 +1,5 @@
-// quilt_merge.cpp — FEAT-039/S03: join two quilts into one surface merge.
+// quilt_merge.cpp — FEAT-039/S03 join of two quilts, plus the FEAT-102 step 3b
+// intersect mode that names each quilt's kept part with a reference point.
 //
 // Tree source: ProMerge.h §(1) "Feature element tree" of the current (array)
 // surface merge, which is fully documented by the local SDK:
@@ -16,7 +17,18 @@
 // INTERSECT as the default, so JOIN is written explicitly. No tolerance and no
 // gap measurement are offered: an unproved tolerance would be silently
 // ignored, and closure is reported only from the real volume probe.
+//
+// FEAT-102 step 3b (live 2026-11-30): the intersect mode keeps its schema and
+// receipt shape, but this Creo cannot give it a result that can be measured and
+// verified, so it refuses before creating anything. The documented INTERSECT
+// tree accepts the feature and then owns four trimmed surfaces in no quilt that
+// answer neither ProContourAreaEval nor tessellation; trimming each quilt in
+// turn cannot replace it either, because the second cut's knife is the first
+// quilt already trimmed at the cut line and the kernel refuses that knife with
+// -1. The refusal carries both input areas and each point's projection instead
+// of a claim about a region nobody could measure.
 #include <ProMerge.h>
+#include <vector>
 
 // ProMerge.h documents two trees. The flat legacy tree
 // (PRO_E_SRF_MRG_PRNT_QLT / PRO_E_SRF_MRG_ADTL_QLT) is rejected by
@@ -41,7 +53,9 @@ static ProElement quilt_merge_member(ProSelection quilt) {
     return member;
 }
 
-static void generic_quilt_merge(const J &op) {
+// The documented two-quilt JOIN (FEAT-039/S03). Returns the receipt instead of
+// staging it, so the intersect mode can amend it and stage one final receipt.
+static J quilt_merge_join_details(const J &op) {
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
 
@@ -172,6 +186,7 @@ static void generic_quilt_merge(const J &op) {
     }
     MeasurementOutcome area;
     MeasurementOutcome closed;
+    RegionGeometry geometry;
     if (result_id < 0) {
         area.reason = result_visit != PRO_TK_NO_ERROR
                           ? "result_quilt_visit_failed"
@@ -185,6 +200,7 @@ static void generic_quilt_merge(const J &op) {
         } else {
             area = quilt_area_native(result);
             closed = quilt_closed_native(result);
+            geometry = quilt_region_geometry(result);
         }
     }
 
@@ -196,6 +212,9 @@ static void generic_quilt_merge(const J &op) {
     details["result_quilt_id"] = result_id < 0 ? J(nullptr) : J(result_id);
     details["result_quilt_source"] = result_source ? J(result_source) : J(nullptr);
     details["result_quilt_visit_code"] = (int)result_visit;
+    details["result_region"] = "quilt";
+    details["bbox_mm"] = region_bbox_json(geometry, scale);
+    details["bbox_status"] = region_status_json(geometry, units, scale);
     // Branch-by-branch: a bool/nullptr ternary folds into nullptr on MSVC and
     // reports null for an open quilt (live 2026-11-04 on the quilts section).
     J closed_json = nullptr;
@@ -222,6 +241,9 @@ static void generic_quilt_merge(const J &op) {
         consumed.push_back(first_id);
     details["consumed_quilt_ids"] = consumed;
     details["merged_surface_ids"] = surface_ids;
+    remember(op, feature, {{"quilt_id", result_id}});
+    // Staged before the throws so a refused merge still ships its diagnosis
+    // (the same contract as the other surface operations).
     stage_operation_result(details);
 
     if (status != PRO_FEAT_ACTIVE)
@@ -237,5 +259,102 @@ static void generic_quilt_merge(const J &op) {
     if (!area.available)
         throw std::runtime_error(std::string("Surface merge result is not measurable") +
                                  (area.reason ? ": " : "") + (area.reason ? area.reason : ""));
-    remember(op, feature, {{"quilt_id", result_id}});
+    return details;
+}
+
+// FEAT-102 step 3b: intersect mode refuses with the facts that blocked it.
+// ProMerge.h documents the intersect merge type, and the tree would be built
+// exactly as documented, but on Creo 10.0.0.0 (live 2026-11-30) an accepted
+// INTERSECT merge owns four trimmed PRO_SURFACE items and no PRO_QUILT item even
+// after a full regenerate, and those feature-owned surfaces answer neither
+// ProContourAreaEval nor ProSurfaceAreaEval nor tessellation, so the retained
+// region cannot be measured or verified - the receipt would be a claim, not an
+// observation. Trimming each quilt in turn cannot replace it either: the
+// second cut's knife is the first quilt already trimmed at the cut line, and
+// the kernel refuses that knife with -1 (measured with
+// tools/test_feat102_trim_keep_point.py, 2026-11-30). Both limits are reported
+// with the measured input areas and the two point projections, and no feature
+// is created, so the model is untouched and the job rolls back.
+static void generic_quilt_merge_intersect(const J &op) {
+    auto units = inspect_length_units(board);
+    auto scale = length_scale_to_mm(board, units);
+    ProSelection first = resolve_quilt_reference(op.at("target"), (ProSolid)board, units, scale);
+    ProSelection second = resolve_quilt_reference(op.at("tool"), (ProSolid)board, units, scale);
+    const int target_quilt_id = quilt_selection_id(first);
+    const int tool_quilt_id = quilt_selection_id(second);
+    ProSelectionFree(&first);
+    ProSelectionFree(&second);
+
+    MeasurementOutcome input_area;
+    ProQuilt target_quilt = nullptr;
+    ProQuilt tool_quilt = nullptr;
+    MeasurementOutcome target_area;
+    MeasurementOutcome tool_area;
+    if (ProQuiltInit((ProSolid)board, target_quilt_id, &target_quilt))
+        target_area.reason = "target_quilt_init_failed";
+    else
+        target_area = quilt_area_native(target_quilt);
+    if (ProQuiltInit((ProSolid)board, tool_quilt_id, &tool_quilt))
+        tool_area.reason = "tool_quilt_init_failed";
+    else
+        tool_area = quilt_area_native(tool_quilt);
+    if (target_area.available && tool_area.available) {
+        input_area.available = true;
+        input_area.value = target_area.value + tool_area.value;
+    } else {
+        input_area.reason = !target_area.available ? target_area.reason : tool_area.reason;
+        input_area.query_code =
+            !target_area.available ? target_area.query_code : tool_area.query_code;
+    }
+
+    J members = J::array();
+    const J *points[2] = {&op.at("target_keep_near_point"), &op.at("tool_keep_near_point")};
+    const ProQuilt quilts[2] = {target_quilt, tool_quilt};
+    const int quilt_ids[2] = {target_quilt_id, tool_quilt_id};
+    const char *roles[2] = {"target", "tool"};
+    for (int index = 0; index < 2; index++) {
+        ProVector point = {(*points[index])[0].get<double>() / scale.scale,
+                           (*points[index])[1].get<double>() / scale.scale,
+                           (*points[index])[2].get<double>() / scale.scale};
+        ProVector query = {point[0], point[1], point[2]};
+        const KeepPointProjection projection =
+            quilts[index] ? keep_point_project(quilts[index], (ProSolid)board, query)
+                          : KeepPointProjection{};
+        members.push_back(
+            J{{"role", roles[index]},
+              {"quilt_id", quilt_ids[index]},
+              {"keep_near_point_mm", xyz_json(point, scale)},
+              {"projection_mm",
+               projection.available ? xyz_json(projection.point, scale) : J(nullptr)},
+              {"projection_on_face", projection.on_face},
+              {"area_mm2", index == 0
+                               ? area_fields_json(target_area, units, scale, "value", "status")
+                               : area_fields_json(tool_area, units, scale, "value", "status")}});
+    }
+
+    J details = area_fields_json(input_area, units, scale, "input_area_mm2", "input_area_status");
+    details["merge_type"] = "intersect";
+    details["intersect_blocked"] = true;
+    details["intersect_block_reason"] = "kernel_intersect_result_unverifiable";
+    details["members"] = members;
+    details["inputs"] = {{"target_quilt_id", target_quilt_id}, {"tool_quilt_id", tool_quilt_id}};
+    stage_operation_result(details);
+
+    throw std::runtime_error(
+        "quilt_merge mode='intersect' is not available on this Creo build: the documented "
+        "INTERSECT tree builds a feature that owns trimmed surfaces but no quilt, and those "
+        "surfaces answer neither ProContourAreaEval nor tessellation, so the retained region "
+        "cannot be measured or verified; trimming each quilt in turn cannot replace it either, "
+        "because the second cut's knife is the first quilt already trimmed at the cut line "
+        "(kernel code -1). The input areas and both point projections are in the operation "
+        "receipt. Use two surface_trim operations (each with its own keep_near_point), or trim "
+        "the two quilts so they share a boundary and then JOIN them");
+}
+
+static void generic_quilt_merge(const J &op) {
+    if (op.value("mode", "join") == "intersect") {
+        generic_quilt_merge_intersect(op);
+        return;
+    }
+    quilt_merge_join_details(op);
 }

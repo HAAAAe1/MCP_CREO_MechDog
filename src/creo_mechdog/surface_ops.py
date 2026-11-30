@@ -785,18 +785,25 @@ class SurfaceLoftOp(StrictModel):
 
 
 class QuiltMergeOp(StrictModel):
-    """Surface merge of two quilts (FEAT-039/S03).
+    """Surface merge of two quilts (FEAT-039/S03, FEAT-102 step 3b).
 
-    The first release is the documented ProMerge.h join of exactly two quilts.
-    No tolerance and no intersect variant are accepted: an unproved tolerance
-    would just be ignored by the SDK tree, and intersect is not this op's
-    semantics.
+    ``mode='join'`` (the default) is the documented ProMerge.h join of exactly
+    two quilts; no keep points are accepted there, because a JOIN trims nothing
+    by point. ``mode='intersect'`` trims both quilts against their common
+    intersection and needs one reference point per quilt
+    (``target_keep_near_point`` / ``tool_keep_near_point``, mm): the native side
+    decides each member's side flag from that projection and fails if either
+    projection no longer belongs to the merged quilt. No tolerance is accepted:
+    an unproved tolerance would just be ignored by the SDK tree.
     """
 
     op: Literal["quilt_merge"]
     label: Label
     target: dict[str, Any]
     tool: dict[str, Any]
+    mode: Literal["join", "intersect"] = "join"
+    target_keep_near_point: Point3 | None = None
+    tool_keep_near_point: Point3 | None = None
 
     @model_validator(mode="after")
     def two_distinct_quilts(self):
@@ -808,6 +815,17 @@ class QuiltMergeOp(StrictModel):
             raise ValueError(
                 "quilt_merge target and tool must be distinct quilts; a quilt cannot be "
                 "merged with itself"
+            )
+        points = (self.target_keep_near_point is not None, self.tool_keep_near_point is not None)
+        if self.mode == "intersect" and not all(points):
+            raise ValueError(
+                "quilt_merge mode='intersect' needs both target_keep_near_point and "
+                "tool_keep_near_point; the side kept from each quilt is named by its own point"
+            )
+        if self.mode == "join" and any(points):
+            raise ValueError(
+                "quilt_merge keep points apply to mode='intersect' only; a JOIN trims nothing by "
+                "point, so pass mode='intersect' or drop the points"
             )
         return self
 

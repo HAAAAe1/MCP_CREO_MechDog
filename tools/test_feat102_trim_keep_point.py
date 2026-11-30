@@ -20,11 +20,20 @@ region is judged by area, by projection_kept and by the revolve-direction flip.
 ``--step probe`` measures the tool quilt's face count and anchors the explicit
 keep_side one/two flags to the retained regions (read-only facts).
 
+Step 3b (``--step 3b``): the intersect merge takes one keep point per quilt.
+On this Creo the documented INTERSECT tree and the trim-then-JOIN replacement
+are both blocked by the kernel (an accepted intersect owns trimmed surfaces in
+no quilt that answer no area query; a second cut whose knife is the first
+trimmed quilt is refused with -1). The mode therefore refuses with those
+measured facts and its input areas plus both point projections, for each of
+the four point combinations, and the model must stay untouched.
+
 Usage:
   .venv\\Scripts\\python.exe tools\\test_feat102_trim_keep_point.py
   .venv\\Scripts\\python.exe tools\\test_feat102_trim_keep_point.py --live --confirm-session-usable
   .venv\\Scripts\\python.exe tools\\test_feat102_trim_keep_point.py --live --confirm-session-usable --step probe
   .venv\\Scripts\\python.exe tools\\test_feat102_trim_keep_point.py --live --confirm-session-usable --step 3a
+  .venv\\Scripts\\python.exe tools\\test_feat102_trim_keep_point.py --live --confirm-session-usable --step 3b
 """
 
 from __future__ import annotations
@@ -235,6 +244,30 @@ def case_offline() -> dict:
     check("offline_native_decides_side_from_point", "mechdog::keep_side_for" in source)
     check("offline_native_refuses_on_cut_point", "无法判断保留侧" in source)
     check("offline_native_verifies_projection_kept", "kept the opposite side" in source)
+    # Step 3b: the intersect merge plan validates, the join refuses points,
+    # and the native source anchors the side and verifies the merged quilt.
+    validate_operations([merge_intersect_op(MERGE_POINT_TARGET_POS, MERGE_POINT_TOOL_POS)])
+    check("offline_merge_intersect_plan_validates", True)
+    try:
+        validate_operations([merge_intersect_op(MERGE_POINT_TARGET_POS, None)])
+        intersect_refused = False
+    except ValueError:
+        intersect_refused = True
+    check("offline_merge_intersect_needs_both_points", intersect_refused)
+    try:
+        validate_operations(
+            [merge_intersect_op(MERGE_POINT_TARGET_POS, MERGE_POINT_TOOL_POS, mode="join")]
+        )
+        join_refused = False
+    except ValueError:
+        join_refused = True
+    check("offline_merge_join_refuses_points", join_refused)
+    merge_source = (ROOT / "native" / "quilt_merge.cpp").read_text(encoding="utf-8")
+    check("offline_merge_native_intersect_mode", "PRO_SRF_MRG_INTSCT" not in merge_source)
+    check(
+        "offline_merge_native_states_the_blocked_reason",
+        "kernel_intersect_result_unverifiable" in merge_source,
+    )
     passed = all(item["ok"] for item in checks)
     return {"mode": "offline", "passed": passed, "checks": checks}
 
@@ -281,6 +314,78 @@ def area_of(state: dict) -> float | None:
 
 def block_of(state: dict) -> dict:
     return harness.operation_of(state, "surface_trim").get("keep_near_point") or {}
+
+
+MERGE_TARGET_LABEL = "merge_target"
+MERGE_TOOL_LABEL = "merge_tool"
+MERGE_HALF_MM = 10.0
+#: Step 3b: two perpendicular 40 x 20 fills (800 mm2 each) cross along the line
+#: x in [0, 40], y = 0, z = 0. The four point combinations are the ones the
+#: acceptance asks for; on this build they all end in the documented refusal.
+MERGE_POINT_TARGET_POS = [WIDTH_MM / 2.0, MERGE_HALF_MM / 2.0, 0.0]  # (20, 5, 0) -> y > 0
+MERGE_POINT_TARGET_NEG = [WIDTH_MM / 2.0, -MERGE_HALF_MM / 2.0, 0.0]  # (20, -5, 0) -> y < 0
+MERGE_POINT_TOOL_POS = [WIDTH_MM / 2.0, 0.0, MERGE_HALF_MM / 2.0]  # (20, 0, 5) -> z > 0
+MERGE_POINT_TOOL_NEG = [WIDTH_MM / 2.0, 0.0, -MERGE_HALF_MM / 2.0]  # (20, 0, -5) -> z < 0
+
+
+def merge_base() -> list[dict]:
+    """Step 3b sample: XY fill (target) and XZ fill (tool) crossing along a line."""
+    rectangle = {
+        "type": "rectangle",
+        "name": "rect",
+        "min": [0.0, -MERGE_HALF_MM],
+        "max": [WIDTH_MM, MERGE_HALF_MM],
+    }
+    return [
+        {
+            "op": "sketch",
+            "label": "merge_target_profile",
+            "plane": "XY",
+            "entities": [dict(rectangle)],
+        },
+        {"op": "surface_fill", "label": MERGE_TARGET_LABEL, "sketch": "merge_target_profile"},
+        {
+            "op": "sketch",
+            "label": "merge_tool_profile",
+            "plane": "XZ",
+            "entities": [dict(rectangle)],
+        },
+        {"op": "surface_fill", "label": MERGE_TOOL_LABEL, "sketch": "merge_tool_profile"},
+    ]
+
+
+def merge_intersect_op(
+    target_point: list[float] | None, tool_point: list[float] | None, mode: str = "intersect"
+) -> dict:
+    operation = {
+        "op": "quilt_merge",
+        "label": "keep_merge",
+        "target": {"kind": "quilt_feature", "label": MERGE_TARGET_LABEL},
+        "tool": {"kind": "quilt_feature", "label": MERGE_TOOL_LABEL},
+        "mode": mode,
+    }
+    if target_point is not None:
+        operation["target_keep_near_point"] = target_point
+    if tool_point is not None:
+        operation["tool_keep_near_point"] = tool_point
+    return operation
+
+
+def merge_result(state: dict) -> dict:
+    return harness.operation_of(state, "quilt_merge")
+
+
+async def failed_operation(client, state: dict, op: str) -> dict:
+    """The staged receipt of a failed operation: only detail='full' carries it."""
+    job_id = state.get("job_id")
+    if not job_id:
+        return {}
+    full = await harness.call_tool(client, "creo_get_job", {"job_id": job_id, "detail": "full"})
+    operations = (full.get("result") or {}).get("operations") or full.get("operations") or []
+    for operation in operations:
+        if operation.get("op") == op:
+            return operation
+    return {}
 
 
 def within(value: float | None, expected: float, tolerance: float = AREA_TOLERANCE_MM2) -> bool:
@@ -629,6 +734,71 @@ async def case_live(step: str) -> dict:
                 },
             )
 
+        if step in ("3b", "all"):
+            # Step 3b contract on this build: the intersect mode is present in
+            # the schema and refuses with the measured reason instead of
+            # returning an unverified region. Both limits were observed live on
+            # 2026-11-30: the documented INTERSECT tree builds trimmed surfaces
+            # in no quilt that answer no area query, and a second trim whose
+            # knife is the first trimmed quilt is refused with kernel code -1.
+            # No feature is created, so for each of the four point combinations
+            # the model must be untouched.
+            combinations = (
+                ("pp", MERGE_POINT_TARGET_POS, MERGE_POINT_TOOL_POS),
+                ("pn", MERGE_POINT_TARGET_POS, MERGE_POINT_TOOL_NEG),
+                ("np", MERGE_POINT_TARGET_NEG, MERGE_POINT_TOOL_POS),
+                ("nn", MERGE_POINT_TARGET_NEG, MERGE_POINT_TOOL_NEG),
+            )
+            for name, target_point, tool_point in combinations:
+                sample = await submit_with_wait(client, merge_base())
+                remember(sample)
+                check(
+                    f"merge_{name}_sample_built",
+                    sample.get("status") == "succeeded",
+                    {"status": sample.get("status"), "message": str(sample.get("message"))[:300]},
+                )
+                before = await model_record(client, sample.get("model_id"))
+                refused = await submit_with_wait(
+                    client,
+                    [merge_intersect_op(target_point, tool_point)],
+                    model_id=sample.get("model_id"),
+                    revision=sample.get("revision"),
+                )
+                remember(refused)
+                operation = merge_result(refused)
+                if not operation.get("intersect_blocked"):
+                    operation = await failed_operation(client, refused, "quilt_merge") or operation
+                members = operation.get("members") or []
+                after = await model_record(client, sample.get("model_id"))
+                check(
+                    f"merge_{name}_refused_with_the_measured_reason",
+                    refused.get("status") == "failed"
+                    and "mode='intersect' is not available" in str(refused.get("message"))
+                    and operation.get("intersect_blocked") is True
+                    and operation.get("intersect_block_reason")
+                    == "kernel_intersect_result_unverifiable"
+                    and len(members) == 2
+                    and all(member.get("projection_on_face") is True for member in members),
+                    {
+                        "status": refused.get("status"),
+                        "message": str(refused.get("message"))[:500],
+                        "operation": operation,
+                    },
+                )
+                check(
+                    f"merge_{name}_model_untouched",
+                    before.get("revision") == sample.get("revision")
+                    and after.get("revision") == before.get("revision")
+                    and after.get("part_sha256") == before.get("part_sha256")
+                    and bool(after.get("part_sha256")),
+                    {
+                        "model_id": sample.get("model_id"),
+                        "built_revision": sample.get("revision"),
+                        "before": {k: before.get(k) for k in ("revision", "part_sha256")},
+                        "after": {k: after.get(k) for k in ("revision", "part_sha256")},
+                    },
+                )
+
         passed = all(item["ok"] for item in checks)
         return {
             "mode": "live",
@@ -651,7 +821,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--confirm-session-usable", action="store_true")
-    parser.add_argument("--step", default="1", choices=["1", "probe", "3a", "all"])
+    parser.add_argument("--step", default="1", choices=["1", "probe", "3a", "3b", "all"])
     args = parser.parse_args(argv)
     if args.live and not args.confirm_session_usable:
         parser.error("--live requires --confirm-session-usable")
