@@ -14,6 +14,7 @@
 // inspection and quilt helpers are visible; it defines no entry point of its
 // own beyond generic_surface_trim.
 #include <ProTrim.h>
+#include "trim_keep_point.h"
 
 struct SurfaceTrimTool {
     ProSelection selection = nullptr;
@@ -105,13 +106,183 @@ static int surface_trim_kept_quilt(ProFeature feature, int target_id, const char
     return target_id;
 }
 
+// FEAT-102: the projection of one point onto a quilt, measured face by face.
+// ProSurfaceParamEval answers the closest UV on the underlying geometry, so
+// the point must also be checked against the trimmed face (ProSurfaceUvpntVerify
+// tells inside the contour from outside). The closest face wins; the result
+// carries the status the receipt reports, and nothing is fabricated when the
+// kernel cannot answer.
+static void copy_vector(ProVector &to, const ProVector &from) {
+    for (int i = 0; i < 3; i++)
+        to[i] = from[i];
+}
+
+struct KeepPointProjection {
+    bool available = false;       // a closest face was found and evaluated
+    const char *reason = nullptr; // why not
+    ProError query_code = PRO_TK_NO_ERROR;
+    ProVector point{0.0, 0.0, 0.0};  // Q, native units
+    ProVector normal{0.0, 0.0, 0.0}; // face normal at Q, as the kernel orients it
+    int face_id = -1;
+    double distance = 0.0; // |P - Q|, native units
+    bool on_face = false;  // Q's UV lies inside the face contour
+};
+
+struct KeepPointFaceAccumulator {
+    ProSolid solid = nullptr;
+    ProVector *point = nullptr;
+    KeepPointProjection *best = nullptr;
+};
+
+static ProError keep_point_face_cb(ProSurface surface, ProError status, ProAppData data) {
+    auto *acc = (KeepPointFaceAccumulator *)data;
+    if (status)
+        return PRO_TK_NO_ERROR; // one unreadable face does not stop the others
+    ProUvParam uv = {0.0, 0.0};
+    ProError code = ProSurfaceParamEval(acc->solid, surface, *acc->point, uv);
+    if (code)
+        return PRO_TK_NO_ERROR;
+    ProVector evaluated = {0.0, 0.0, 0.0};
+    ProVector deriv1[2] = {};
+    ProVector deriv2[3] = {};
+    ProVector normal = {0.0, 0.0, 0.0};
+    code = ProSurfaceXyzdataEval(surface, uv, evaluated, deriv1, deriv2, normal);
+    if (code)
+        return PRO_TK_NO_ERROR;
+    double distance = 0.0;
+    for (int i = 0; i < 3; i++) {
+        const double d = (*acc->point)[i] - evaluated[i];
+        distance += d * d;
+    }
+    distance = std::sqrt(distance);
+    if (acc->best->available && distance >= acc->best->distance)
+        return PRO_TK_NO_ERROR;
+    ProUvStatus uv_status = PRO_UV_OUTSIDE;
+    code = ProSurfaceUvpntVerify(acc->solid, surface, uv, &uv_status);
+    if (code)
+        return PRO_TK_NO_ERROR;
+    acc->best->available = true;
+    acc->best->reason = nullptr;
+    copy_vector(acc->best->point, evaluated);
+    copy_vector(acc->best->normal, normal);
+    acc->best->distance = distance;
+    acc->best->on_face = uv_status == PRO_UV_INSIDE;
+    ProSurfaceIdGet(surface, &acc->best->face_id);
+    return PRO_TK_NO_ERROR;
+}
+
+// Project P onto every face of the quilt and keep the closest evaluation.
+static KeepPointProjection keep_point_project(ProQuilt quilt, ProSolid solid, ProVector &point) {
+    KeepPointProjection best;
+    best.reason = "projection_no_face_answered";
+    KeepPointFaceAccumulator acc;
+    acc.solid = solid;
+    acc.point = &point;
+    acc.best = &best;
+    ProError code = ProQuiltSurfaceVisit(quilt, keep_point_face_cb, nullptr, &acc);
+    if (code) {
+        best.available = false;
+        best.reason = "projection_surface_visit_failed";
+        best.query_code = code;
+    } else if (!best.available && best.face_id < 0) {
+        best.query_code = PRO_TK_GENERAL_ERROR;
+    }
+    return best;
+}
+
+// The signed distance of a point to the trimming tool, in native units. A
+// datum plane answers (p - o) . n with its unit normal; a quilt tool answers
+// (p - R) . N with R the closest point on the tool quilt (over every face;
+// Creo splits a 360 deg revolved face at its seam, live 2026-11-30: two
+// faces with consistent outward normals) and N the face normal at R. The
+// sign is only meaningful together with the anchored sign-to-flag mapping. A
+// tool that cannot answer reports why.
+struct KeepPointToolDistance {
+    bool available = false;
+    const char *reason = nullptr;
+    ProError query_code = PRO_TK_NO_ERROR;
+    double value = 0.0;          // native units
+    const char *basis = nullptr; // "datum_plane_normal" | "tool_quilt_face_normal"
+    int face_count = 0;          // faces visited on the tool quilt
+    int face_id = -1;            // the face that answered
+    ProVector normal{0.0, 0.0, 0.0};
+    ProVector closest{0.0, 0.0, 0.0};
+};
+
+static KeepPointToolDistance keep_point_tool_distance(const SurfaceTrimTool &tool, ProSolid solid,
+                                                      const ProVector &point) {
+    KeepPointToolDistance out;
+    if (tool.kind == "datum_plane" && tool.normal_known) {
+        double value = 0.0;
+        for (int i = 0; i < 3; i++)
+            value += (point[i] - planes[0].o[i]) * tool.normal[i];
+        out.available = true;
+        out.value = value;
+        out.basis = "datum_plane_normal";
+        copy_vector(out.normal, tool.normal);
+        for (int i = 0; i < 3; i++)
+            out.closest[i] = point[i] - value * tool.normal[i];
+        return out;
+    }
+    if (tool.kind == "quilt" && tool.quilt && tool.geometry.available) {
+        // Step 3a: one curved surface. The projection onto the tool quilt gives R
+        // and the face normal at R gives N; (Q - R) . N is signed by the face
+        // orientation, which the live acceptance anchors once per tool kind.
+        ProVector query = {point[0], point[1], point[2]};
+        const KeepPointProjection r = keep_point_project(tool.quilt, solid, query);
+        out.face_count = tool.geometry.face_count;
+        if (r.available) {
+            double value = 0.0;
+            for (int i = 0; i < 3; i++)
+                value += (point[i] - r.point[i]) * r.normal[i];
+            out.available = true;
+            out.value = value;
+            out.basis = "tool_quilt_face_normal";
+            out.face_id = r.face_id;
+            copy_vector(out.normal, r.normal);
+            copy_vector(out.closest, r.point);
+            return out;
+        }
+        out.reason = r.reason;
+        out.query_code = r.query_code;
+        return out;
+    }
+    out.reason = tool.kind == "curve"                    ? "tool_curve_has_no_normal"
+                 : (tool.kind == "quilt" && !tool.quilt) ? "tool_quilt_unresolved"
+                 : (tool.kind == "quilt" && !tool.geometry.available)
+                     ? "tool_quilt_geometry_unavailable"
+                     : "tool_normal_unavailable";
+    return out;
+}
+
 static void generic_surface_trim(const J &op) {
-    std::string keep_side = op.at("keep_side");
-    if (keep_side != "one" && keep_side != "two")
-        throw std::runtime_error("surface_trim keep_side must be one or two");
+    // FEAT-102: keep_side and keep_near_point are alternatives. With a point,
+    // the flag is decided from the point's projection onto the target quilt and
+    // is only known after the tool has been resolved; the request must not
+    // carry both.
+    const bool has_keep_point = op.contains("keep_near_point") && op["keep_near_point"].is_array();
+    std::string keep_side;
+    if (!has_keep_point) {
+        keep_side = op.at("keep_side").get<std::string>();
+        if (keep_side != "one" && keep_side != "two")
+            throw std::runtime_error("surface_trim keep_side must be one or two");
+    }
+    ProVector keep_point{0.0, 0.0, 0.0};
+    if (has_keep_point) {
+        const J &point = op["keep_near_point"];
+        if (point.size() != 3 || !point[0].is_number() || !point[1].is_number() ||
+            !point[2].is_number())
+            throw std::runtime_error("surface_trim keep_near_point must be [x, y, z] in mm");
+        for (int i = 0; i < 3; i++)
+            keep_point[i] = point[i].get<double>();
+    }
 
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
+    if (has_keep_point && !scale.known)
+        throw std::runtime_error(
+            "surface_trim keep_near_point needs a known length unit scale; the model's unit "
+            "system could not be read");
 
     // §3.3: one quilt target, one quilt/datum-plane tool.
     ProSelection target_selection =
@@ -129,6 +300,55 @@ static void generic_surface_trim(const J &op) {
     }
 
     SurfaceTrimTool tool = surface_trim_tool(op.at("tool"));
+
+    // FEAT-102 step 1: the point names the region to keep. P is projected onto
+    // the target quilt (Q); the signed distance of Q to the tool decides the
+    // flag. A projection that is not on any face, or a distance within the side
+    // tolerance of the cut line, is refused before a feature is built.
+    KeepPointProjection keep_projection;
+    KeepPointToolDistance keep_distance;
+    if (has_keep_point) {
+        if (tool.kind == "curve" || op.contains("offset_mm"))
+            throw std::runtime_error(
+                "surface_trim keep_near_point applies to the use-quilt trimming variant with a "
+                "datum plane or a quilt tool; a curve tool or an offset has no "
+                "normal to decide a side from");
+        if (!target_quilt)
+            throw std::runtime_error(
+                "surface_trim keep_near_point could not resolve the target quilt to project "
+                "the point onto");
+        ProVector point_native{keep_point[0] / scale.scale, keep_point[1] / scale.scale,
+                               keep_point[2] / scale.scale};
+        keep_projection = keep_point_project(target_quilt, (ProSolid)board, point_native);
+        if (!keep_projection.available)
+            throw std::runtime_error(
+                std::string("surface_trim keep_near_point could not be projected onto the "
+                            "target quilt (") +
+                (keep_projection.reason ? keep_projection.reason : "projection_failed") + ")");
+        if (!keep_projection.on_face)
+            throw std::runtime_error(
+                "surface_trim keep_near_point does not lie over the target quilt: its projection "
+                "fell outside every face contour, so there is no side to keep");
+        keep_distance = keep_point_tool_distance(tool, (ProSolid)board, keep_projection.point);
+        if (!keep_distance.available)
+            throw std::runtime_error(
+                std::string("surface_trim keep_near_point cannot decide the retained side "
+                            "(无法判断保留侧): the trimming tool has no usable normal (") +
+                (keep_distance.reason ? keep_distance.reason : "tool_normal_unavailable") + ")");
+        const double tolerance_native = mechdog::kTrimSideToleranceMm / scale.scale;
+        const mechdog::KeepPointDecision decision =
+            mechdog::decide_keep_point(keep_distance.value, tolerance_native);
+        if (!decision.decided())
+            throw std::runtime_error(
+                "surface_trim keep_near_point cannot decide the retained side (无法判断保留侧): "
+                "the point's projection lies on or within " +
+                std::to_string(mechdog::kTrimSideToleranceMm) +
+                " mm of the trimming tool (signed distance " +
+                std::to_string(keep_distance.value * scale.scale) +
+                " mm); move the point away "
+                "from the cut line or pass keep_side explicitly");
+        keep_side = mechdog::keep_side_for(decision.side);
+    }
 
     // §4.5: keep_side selects the retained region. The 2026-11-04 live probe
     // (build/_live_trim_probe.py) measured that PRO_E_PRIMARY_QLTSIDE alone does
@@ -206,11 +426,11 @@ static void generic_surface_trim(const J &op) {
     bool kept_handle_available = false;
     MeasurementOutcome area_after;
     RegionGeometry kept_geometry;
+    ProQuilt kept_quilt = nullptr;
     if (kept_id < 0) {
         area_after.reason = "kept_quilt_unresolved";
         kept_geometry.reason = "kept_quilt_unresolved";
     } else {
-        ProQuilt kept_quilt = nullptr;
         if (ProQuiltInit((ProSolid)board, kept_id, &kept_quilt)) {
             area_after.reason = "kept_quilt_init_failed";
             kept_geometry.reason = "kept_quilt_init_failed";
@@ -344,6 +564,63 @@ static void generic_surface_trim(const J &op) {
         {"signed_offset_status", measurement_status_json(signed_offset, units, scale)},
         {"centroid_status", centroid_status},
     };
+    // FEAT-102 step 2: with a reference point, the receipt repeats the point,
+    // its projection Q before the trim, the signed distance that decided the
+    // flag, and the post-trim check of Q against the retained quilt. The
+    // retained area is the area_after value already reported above.
+    if (has_keep_point) {
+        const double tolerance_native = mechdog::kTrimSideToleranceMm / scale.scale;
+        KeepPointProjection after =
+            kept_handle_available
+                ? keep_point_project(kept_quilt, (ProSolid)board, keep_projection.point)
+                : KeepPointProjection{};
+        if (!kept_handle_available) {
+            after.available = false;
+            after.reason = kept_geometry.reason ? kept_geometry.reason : "kept_quilt_unresolved";
+        }
+        mechdog::KeepPointCheck check;
+        check.distance_to_result_mm = after.available ? after.distance * scale.scale : 0.0;
+        check.projection_on_face = after.available && after.on_face;
+        check.tolerance_mm = mechdog::kTrimSideToleranceMm;
+        const bool projection_kept = after.available && mechdog::projection_is_kept(check);
+        J retained_area =
+            area_fields_json(area_after, units, scale, "retained_area_mm2", "retained_area_status");
+        for (auto it = retained_area.begin(); it != retained_area.end(); ++it)
+            details[it.key()] = it.value();
+        details["keep_near_point"] = {
+            {"point_mm", xyz_json(keep_point, scale)},
+            {"projection_mm", keep_projection.available && scale.known
+                                  ? xyz_json(keep_projection.point, scale)
+                                  : J(nullptr)},
+            {"projection_status",
+             {{"available", keep_projection.available},
+              {"reason", keep_projection.reason ? J(keep_projection.reason) : J(nullptr)},
+              {"query_code", (int)keep_projection.query_code}}},
+            {"projection_distance_mm", keep_projection.available && scale.known
+                                           ? J(keep_projection.distance * scale.scale)
+                                           : J(nullptr)},
+            {"projection_face_id",
+             keep_projection.face_id >= 0 ? J(keep_projection.face_id) : J(nullptr)},
+            {"projection_on_face", keep_projection.on_face},
+            {"side_basis", keep_distance.basis ? J(keep_distance.basis) : J(nullptr)},
+            {"tool_face_count",
+             keep_distance.face_count > 0 ? J(keep_distance.face_count) : J(nullptr)},
+            {"tool_face_id", keep_distance.face_id >= 0 ? J(keep_distance.face_id) : J(nullptr)},
+            {"point_signed_offset_mm", J(keep_distance.value * scale.scale)},
+            {"projection_signed_offset_mm",
+             keep_projection.available ? J(keep_distance.value * scale.scale) : J(nullptr)},
+            {"side_tolerance_mm", J(mechdog::kTrimSideToleranceMm)},
+            {"decided_keep_side", keep_side},
+            {"projection_kept", projection_kept},
+            {"projection_to_result_mm",
+             after.available ? J(after.distance * scale.scale) : J(nullptr)},
+            {"projection_to_result_status",
+             {{"available", after.available},
+              {"reason", after.reason ? J(after.reason) : J(nullptr)},
+              {"query_code", (int)after.query_code}}},
+            {"projection_to_result_on_face", after.available ? J(after.on_face) : J(nullptr)},
+        };
+    }
     // A trim that does not regenerate is a hard failure, but the caller needs
     // the raw reason instead of a guess: the status code, the resolved ids and
     // whether the tool was a datum plane or a quilt. The block is staged with
@@ -405,6 +682,31 @@ static void generic_surface_trim(const J &op) {
                 std::to_string(kept_geometry.centroid[1]) + ", " +
                 std::to_string(kept_geometry.centroid[2]) + "))");
         }
+    }
+    // FEAT-102 step 2: the projection of the reference point must still belong
+    // to the retained quilt. If it does not, the side flag was written
+    // backwards for this tool; fail so the job-level checkpoint rollback
+    // restores the model instead of reporting a side the geometry contradicts.
+    if (has_keep_point && !details["keep_near_point"]["projection_kept"].get<bool>()) {
+        stage_operation_result(details);
+        const J &block = details["keep_near_point"];
+        std::string reason = block["projection_to_result_status"]["reason"].is_string()
+                                 ? block["projection_to_result_status"]["reason"].get<std::string>()
+                                 : "projection_left_the_retained_quilt";
+        throw std::runtime_error(
+            "surface_trim keep_near_point kept the opposite side: the "
+            "projection of the reference point is no longer on the retained quilt (reason " +
+            reason + ", distance_to_result_mm=" +
+            (block["projection_to_result_mm"].is_number()
+                 ? std::to_string(block["projection_to_result_mm"].get<double>())
+                 : std::string("unknown")) +
+            ", on_face=" +
+            (block["projection_to_result_on_face"].is_boolean()
+                 ? std::string(block["projection_to_result_on_face"].get<bool>() ? "true" : "false")
+                 : std::string("unknown")) +
+            "); decided_keep_side=" + keep_side +
+            ", side_basis=" + (keep_distance.basis ? keep_distance.basis : "unknown") +
+            "; this is a side-flag mapping error for this tool kind");
     }
     remember(op, feature,
              {{"quilt_id", kept_id < 0 ? J(nullptr) : J(kept_id)},

@@ -66,13 +66,21 @@ class SurfaceTrimOp(StrictModel):
     ``keep_side``
     is ``one``/``two`` only — its physical direction is read back through
     ``kept_side_basis`` instead of being named after a GUI view.
+    FEAT-102: ``keep_near_point=[x, y, z]`` (mm) is the alternative; the
+    native side decides the flag from the point's projection and reports
+    ``keep_near_point.projection_kept`` plus ``retained_area_mm2``.
     """
 
     op: Literal["surface_trim"]
     label: Label
     target: dict[str, Any]
     tool: dict[str, Any]
-    keep_side: Literal["one", "two"]
+    keep_side: Literal["one", "two"] | None = None
+    # FEAT-102: name the region to keep with a reference point instead of a
+    # one/two flag. The native side decides the flag from the point's
+    # projection onto the target quilt and verifies after the trim that the
+    # projection still belongs to the retained region.
+    keep_near_point: Point3 | None = None
     # FEAT-039/S07: the documented thin-trim route offsets the trimming
     # surface by a distance before it cuts (ProTrim.h §4.1). The distance and
     # its direction are given explicitly, never derived from a GUI view.
@@ -81,6 +89,22 @@ class SurfaceTrimOp(StrictModel):
 
     @model_validator(mode="after")
     def valid_references(self):
+        if (self.keep_side is None) == (self.keep_near_point is None):
+            raise ValueError(
+                "surface_trim needs exactly one of keep_side or keep_near_point; pass the "
+                "one/two flag or the [x, y, z] point to keep near, not both and not neither"
+            )
+        if self.keep_near_point is not None:
+            if self.tool.get("kind") not in ("datum_plane", "quilt", "quilt_feature"):
+                raise ValueError(
+                    "surface_trim keep_near_point needs a datum plane or a quilt tool; a curve "
+                    "tool has no normal to decide a side from"
+                )
+            if self.offset_mm is not None:
+                raise ValueError(
+                    "surface_trim keep_near_point is not combined with offset_mm; thin trim "
+                    "writes no keep_side at all"
+                )
         problem = quilt_reference_problem(self.target, allow_datum_plane=False)
         if problem:
             raise ValueError(f"surface_trim target {problem}")
@@ -761,18 +785,25 @@ class SurfaceLoftOp(StrictModel):
 
 
 class QuiltMergeOp(StrictModel):
-    """Surface merge of two quilts (FEAT-039/S03).
+    """Surface merge of two quilts (FEAT-039/S03, FEAT-102 step 3b).
 
-    The first release is the documented ProMerge.h join of exactly two quilts.
-    No tolerance and no intersect variant are accepted: an unproved tolerance
-    would just be ignored by the SDK tree, and intersect is not this op's
-    semantics.
+    ``mode='join'`` (the default) is the documented ProMerge.h join of exactly
+    two quilts; no keep points are accepted there, because a JOIN trims nothing
+    by point. ``mode='intersect'`` trims both quilts against their common
+    intersection and needs one reference point per quilt
+    (``target_keep_near_point`` / ``tool_keep_near_point``, mm): the native side
+    decides each member's side flag from that projection and fails if either
+    projection no longer belongs to the merged quilt. No tolerance is accepted:
+    an unproved tolerance would just be ignored by the SDK tree.
     """
 
     op: Literal["quilt_merge"]
     label: Label
     target: dict[str, Any]
     tool: dict[str, Any]
+    mode: Literal["join", "intersect"] = "join"
+    target_keep_near_point: Point3 | None = None
+    tool_keep_near_point: Point3 | None = None
 
     @model_validator(mode="after")
     def two_distinct_quilts(self):
@@ -784,6 +815,17 @@ class QuiltMergeOp(StrictModel):
             raise ValueError(
                 "quilt_merge target and tool must be distinct quilts; a quilt cannot be "
                 "merged with itself"
+            )
+        points = (self.target_keep_near_point is not None, self.tool_keep_near_point is not None)
+        if self.mode == "intersect" and not all(points):
+            raise ValueError(
+                "quilt_merge mode='intersect' needs both target_keep_near_point and "
+                "tool_keep_near_point; the side kept from each quilt is named by its own point"
+            )
+        if self.mode == "join" and any(points):
+            raise ValueError(
+                "quilt_merge keep points apply to mode='intersect' only; a JOIN trims nothing by "
+                "point, so pass mode='intersect' or drop the points"
             )
         return self
 

@@ -29,17 +29,23 @@ struct MeasurementOutcome {
     ProError query_code = PRO_TK_NO_ERROR;
     const char *reason = nullptr;
     double value = 0.0; // native units; meaningless unless available
+    // FEAT-102: set only when a value came from a fallback query instead of
+    // the primary one, so the receipt can say which kernel call answered.
+    const char *basis = nullptr;
 };
 
 // §4.4.1: every measurement ships its unit context so the Python side can
 // tell "measured zero" apart from "could not measure".
 static J measurement_status_json(const MeasurementOutcome &outcome,
                                  const InspectionLengthUnits &units, const MillimeterScale &scale) {
-    return {{"available", outcome.available},
-            {"reason", outcome.reason ? J(outcome.reason) : J(nullptr)},
-            {"query_code", (int)outcome.query_code},
-            {"scale_to_mm_known", scale.known},
-            {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)}};
+    J status = {{"available", outcome.available},
+                {"reason", outcome.reason ? J(outcome.reason) : J(nullptr)},
+                {"query_code", (int)outcome.query_code},
+                {"scale_to_mm_known", scale.known},
+                {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)}};
+    if (outcome.basis)
+        status["basis"] = outcome.basis;
+    return status;
 }
 
 // Trimmed-surface area: external contour area minus internal ones
@@ -66,7 +72,11 @@ static ProError contour_area_cb(ProContour contour, ProError status, ProAppData 
 }
 
 // One member face of a quilt. A negative net (a hole without an enclosing
-// external loop) is reported as a failure instead of a signed area.
+// external loop) is reported as a failure instead of a signed area. When the
+// per-contour visit fails (FEAT-102: the fill minus a closed circular cut,
+// live 2026-11-30, made ProContourAreaEval fail while the face still had a
+// measurable area), the whole trimmed face is evaluated by ProSurfaceAreaEval
+// and the outcome names that basis.
 static MeasurementOutcome surface_area_native(ProSurface surface) {
     SurfaceContourAccumulator acc;
     acc.surface = surface;
@@ -74,6 +84,15 @@ static MeasurementOutcome surface_area_native(ProSurface surface) {
     MeasurementOutcome out;
     out.query_code = code ? code : (acc.ok ? PRO_TK_NO_ERROR : acc.code);
     if (out.query_code) {
+        double whole = 0.0;
+        if (ProSurfaceAreaEval(surface, &whole) == PRO_TK_NO_ERROR && std::isfinite(whole) &&
+            whole >= 0.0) {
+            out.query_code = PRO_TK_NO_ERROR;
+            out.available = true;
+            out.value = whole;
+            out.basis = "surface_area_eval_after_contour_failure";
+            return out;
+        }
         out.reason = "contour_area_eval_failed";
         return out;
     }

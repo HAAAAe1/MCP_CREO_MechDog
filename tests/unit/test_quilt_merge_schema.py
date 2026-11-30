@@ -95,6 +95,90 @@ class QuiltMergeSchemaTests(unittest.TestCase):
         self.assertIn("async def creo_quilt_merge(", server)
 
 
+class QuiltMergeIntersectSchemaTests(unittest.TestCase):
+    """FEAT-102 step 3b: intersect mode names each quilt's kept part by point."""
+
+    def test_join_is_the_default_and_takes_no_points(self):
+        validated = validate_operations([merge_operation()])
+        self.assertEqual(validated[0].get("mode", "join"), "join")
+        self.assertNotIn("target_keep_near_point", validated[0])
+        self.assertNotIn("tool_keep_near_point", validated[0])
+
+    def test_join_refuses_keep_points(self):
+        with self.assertRaisesRegex(ValueError, "intersect"):
+            validate_operations([merge_operation(target_keep_near_point=[10, 5, 0])])
+
+    def test_intersect_needs_both_points(self):
+        with self.assertRaisesRegex(ValueError, "both"):
+            validate_operations([merge_operation(mode="intersect")])
+        with self.assertRaisesRegex(ValueError, "both"):
+            validate_operations(
+                [merge_operation(mode="intersect", target_keep_near_point=[20, 5, 0])]
+            )
+
+    def test_intersect_accepts_both_points(self):
+        validated = validate_operations(
+            [
+                merge_operation(
+                    mode="intersect",
+                    target_keep_near_point=[20, 5, 0],
+                    tool_keep_near_point=[20, 0, -5],
+                )
+            ]
+        )
+        self.assertEqual(validated[0]["mode"], "intersect")
+        self.assertEqual(validated[0]["target_keep_near_point"], [20, 5, 0])
+        self.assertEqual(validated[0]["tool_keep_near_point"], [20, 0, -5])
+
+    def test_intersect_rejects_unknown_mode(self):
+        with self.assertRaises(ValueError):
+            validate_operations(
+                [
+                    merge_operation(
+                        mode="trim",
+                        target_keep_near_point=[20, 5, 0],
+                        tool_keep_near_point=[20, 0, -5],
+                    )
+                ]
+            )
+
+    def test_intersect_refuses_datum_plane_and_body(self):
+        with self.assertRaisesRegex(ValueError, "tool"):
+            validate_operations(
+                [
+                    merge_operation(
+                        mode="intersect",
+                        tool={"kind": "datum_plane", "label": "FRONT"},
+                        target_keep_near_point=[20, 5, 0],
+                        tool_keep_near_point=[20, 0, -5],
+                    )
+                ]
+            )
+
+    def test_native_refuses_intersect_with_the_measured_reason(self):
+        source = QUILT_MERGE.read_text(encoding="utf-8")
+        for token in (
+            "intersect_blocked",
+            "kernel_intersect_result_unverifiable",
+            "mode='intersect' is not available",
+            "stage_operation_result(details)",
+        ):
+            self.assertIn(token, source)
+        # The join tree must never be built with the INTERSECT type: the mode is
+        # refused before any feature is created.
+        self.assertNotIn("PRO_SRF_MRG_INTSCT", source)
+
+    def test_retrimmed_fallback_still_guards_the_join(self):
+        source = QUILT_MERGE.read_text(encoding="utf-8")
+        self.assertIn("retrimmed_target_quilt", source)
+
+    def test_server_exposes_the_mode_and_both_points(self):
+        server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        self.assertIn('mode: Literal["join", "intersect"] = "join"', server)
+        self.assertIn("target_keep_near_point: list[float] | None = None", server)
+        self.assertIn("tool_keep_near_point: list[float] | None = None", server)
+
+
 class QuiltMergeNativeSourceTests(unittest.TestCase):
     def test_native_entry_point_is_wired_once(self):
         source = QUILT_MERGE.read_text(encoding="utf-8")
@@ -114,7 +198,10 @@ class QuiltMergeNativeSourceTests(unittest.TestCase):
             "ProElementArraySet",
         ):
             self.assertIn(element, source)
-        # ProMerge.h documents INTERSECT as the default, so JOIN must be set.
+        # ProMerge.h documents INTERSECT as the default, so JOIN is always
+        # written explicitly. FEAT-102 step 3b keeps the intersect mode in the
+        # schema but refuses it natively (see the test below): the kernel result
+        # could not be measured or verified on Creo 10.
         self.assertIn("PRO_SRF_MRG_JOIN", source)
         self.assertNotIn("PRO_SRF_MRG_INTSCT", source)
 
@@ -129,9 +216,9 @@ class QuiltMergeNativeSourceTests(unittest.TestCase):
         source = QUILT_MERGE.read_text(encoding="utf-8")
         for field in ("result_quilt_id", "area_mm2", "area_status", "closed", "closed_status"):
             self.assertIn(field, source)
-        # No tolerance parameter and no gap field in the first release; the
-        # source comment may talk about them, the tree must not build them.
-        self.assertNotIn("tolerance_mm", source)
+        # No merge tolerance parameter and no gap field in this release; the
+        # source comment may talk about them, the tree must not build them. The
+        # FEAT-102 side tolerance belongs to surface_trim, not to this file.
         self.assertNotIn("PRO_E_STD_MERGE_TOLERANCE", source)
         self.assertNotIn("gap_mm", source)
 

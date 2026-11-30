@@ -3756,24 +3756,33 @@ async def creo_surface_trim(
     label: str,
     target: dict[str, Any],
     tool: dict[str, Any],
-    keep_side: Literal["one", "two"],
+    keep_side: Literal["one", "two"] | None = None,
+    keep_near_point: list[float] | None = None,
 ) -> dict[str, Any]:
     """Trim one quilt with another quilt, a datum plane or a curve.
 
     target is one quilt ({kind:'quilt',id:...} or {kind:'quilt_feature',label:...});
     tool is one quilt, one datum plane or one curve ({kind:'curve',id:...}, which is
-    how a projected curve trims the quilt it was projected onto). keep_side is 'one'
-    or 'two'; the physical side is read back through kept_side_basis instead of being
-    named after a GUI view. For a curve tool the two sides follow the curve direction,
-    so kept_side_basis reports side_reference='curve_direction' and no tool_normal.
+    how a projected curve trims the quilt it was projected onto). Exactly one of
+    keep_side ('one'/'two') or keep_near_point ([x,y,z] in mm, FEAT-102) names the
+    side to keep: the point is projected onto the target quilt, the signed distance
+    of that projection to the tool decides the flag, and the receipt reports
+    keep_near_point.projection_kept plus retained_area_mm2. A projection on or
+    within 0.001 mm of the cut line is refused with "无法判断保留侧" before any
+    feature is built. keep_near_point needs a datum plane or a quilt tool (no
+    curve, no offset); for a quilt tool the side is read at the tool face
+    closest to the projection (keep_near_point.side_basis='tool_quilt_face_normal',
+    tool_face_count/tool_face_id). With keep_side, the physical side is read back
+    through kept_side_basis instead of being named after a GUI view. For a curve
+    tool the two sides follow the curve direction, so kept_side_basis reports
+    side_reference='curve_direction' and no tool_normal.
     """
-    return await invoke(
-        general.submit,
-        [dict(op="surface_trim", label=label, target=target, tool=tool, keep_side=keep_side)],
-        model_id,
-        None,
-        expected_revision,
-    )
+    operation = dict(op="surface_trim", label=label, target=target, tool=tool)
+    if keep_near_point is not None:
+        operation["keep_near_point"] = keep_near_point
+    else:
+        operation["keep_side"] = keep_side
+    return await invoke(general.submit, [operation], model_id, None, expected_revision)
 
 
 @mcp.tool(annotations=CREATE)
@@ -4000,27 +4009,46 @@ async def creo_quilt_merge(
     label: str,
     target: dict[str, Any],
     tool: dict[str, Any],
+    mode: Literal["join", "intersect"] = "join",
+    target_keep_near_point: list[float] | None = None,
+    tool_keep_near_point: list[float] | None = None,
 ) -> dict[str, Any]:
-    """Join two quilts into one surface merge (a real JOIN feature).
+    """Join two quilts, or intersect them keeping one region of each (FEAT-102 3b).
 
     Both sides must be explicit quilt references ({kind:'quilt',id:...} or
-    {kind:'quilt_feature',label:...}) and must be distinct. The native route
-    creates a two-quilt JOIN; a call with more than two quilts is refused. The
-    tool quilt is always consumed and the target is consumed unless the kernel
-    grew it in place, so the receipt reports consumed_quilt_ids and
-    merged_surface_ids next to result_quilt_id and result_quilt_source
-    ('retrimmed_target_quilt' when the target quilt was retrimmed in place).
+    {kind:'quilt_feature',label:...}) and must be distinct. mode='join' (the
+    default) creates a two-quilt JOIN; a call with more than two quilts is
+    refused. mode='intersect' trims both quilts against their common
+    intersection and requires target_keep_near_point and tool_keep_near_point
+    ([x, y, z] in mm): each point is projected onto its own quilt, the signed
+    offset of that projection to the other quilt decides that member's side,
+    and the receipt reports merge_type='intersect' plus members[] with each
+    point, signed_offset_mm, decided_keep_side and projection_kept. A point on
+    the intersection line is refused with "无法判断保留侧" before any feature is
+    built; a side written backwards makes a projection miss the merged quilt and
+    the job fails and rolls back.
 
-    input_area_mm2 is the sum of both input quilt areas before the join; it is
+    The tool quilt is always consumed and the target is consumed unless the
+    kernel grew it in place, so the receipt reports consumed_quilt_ids and
+    merged_surface_ids next to result_quilt_id and result_quilt_source
+    ('retrimmed_target_quilt' when the target quilt was retrimmed in place; that
+    fallback applies to a JOIN only).
+
+    input_area_mm2 is the sum of both input quilt areas before the merge; it is
     not the merged area, so compare it with area_mm2 rather than using it as the
     result. area_mm2, input_area_mm2 and closed each carry their own status. A
     feature that does not regenerate, a result with no owning quilt and an
     unmeasurable result area fail and roll back instead of returning a partial
     merge.
     """
+    operation = dict(op="quilt_merge", label=label, target=target, tool=tool, mode=mode)
+    if target_keep_near_point is not None:
+        operation["target_keep_near_point"] = target_keep_near_point
+    if tool_keep_near_point is not None:
+        operation["tool_keep_near_point"] = tool_keep_near_point
     return await invoke(
         general.submit,
-        [dict(op="quilt_merge", label=label, target=target, tool=tool)],
+        [operation],
         model_id,
         None,
         expected_revision,

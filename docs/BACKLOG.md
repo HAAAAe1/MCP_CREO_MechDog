@@ -8,7 +8,7 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **300**（BUG **156**、FEAT **98**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **301**（BUG **156**、FEAT **99**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -17,9 +17,9 @@
 | 已有修复但待验收 | 110 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 1 |
+| 开发中 | 0 |
 | 部分交付，剩余待验收 | 62 |
-| 部分交付，剩余待规划 | 18 |
+| 部分交付，剩余待规划 | 20 |
 | 待规划 | 53 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
@@ -221,7 +221,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [FEAT-101](work-items/FEAT-101.md) | P1 | 开发中 | 未排期 | 放样防扭与光顺，分四步独立交付：3A 两条路线共用的建面前网格预检已交付（导线×截面漏交/多交/顺序 mixed 阻断，指出具体导线与截面；Creo 10 实机 35/35，`7ef06349`）；3B 方向原型已得决定性证据——同一直线导线正向/反向存储，面板路线放样的面在 400 点 UV 栅格、8 朝向下最大偏差 0.0 mm，内核按截面顺序自行对齐，`reversed` 降为只报告不阻断（`blocking=false`，不开放 `auto_reverse`），样条存储方向随几何而非点序（实机 51/51，`c9cfaf2c`）；3C 原型未通过——本机无法录制/点击面板 Constraints 页，`guide_tangent` 保持关闭，面板带 `boundary_conditions`/`template` 在准入阶段拒绝（实机 `refused=true`、`new_jobs=0`），路线能力已在 `surface_loft.routes.resident_panel.capabilities`/`unsupported` 声明；3D 原生树扩展与 G2 独立排期（待 Creo 12.4 宿主）。分支 `codex/feat-101-loft-smoothness`，合入只合并不发版。 |
 
 ## 部分交付，剩余待验收
 
@@ -294,6 +293,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-101](work-items/FEAT-101.md) | P1 | 部分交付，剩余待规划（3A/3B 已交付；3C 原型未通过、能力保持关闭；3D 独立排期） | 3A/3B 随 `main` 合并提交 `4bc0b098` 交付，0.53.0 发布另行；剩余未排期 | 放样防扭与光顺：3A 建面前网格预检（导线×截面漏交/多交/顺序 mixed 阻断）与 3B `reversed` 只报告不阻断（内核按截面顺序自动对齐，400 点 UV 栅格偏差 0.0 mm）已合入 `main`，Creo 10 实机 31/31 与 51/51；3C 本机无法录制 Constraints 页，`guide_tangent` 保持关闭并在 `surface_loft.routes.resident_panel` 声明；剩：3D 原生树扩展与 G2（待 Creo 12.4 宿主）、WorkBuddy 黑盒。 |
+| [FEAT-102](work-items/FEAT-102.md) | P1 | 部分交付，剩余待规划（步骤 1、2、3a 已交付并实机验收；步骤 3b API 已交付、交切结果被内核阻断） | 未排期（合入 `main` 只合并，发布另行） | 修剪/合并按点保留区域：`creo_surface_trim` 的 `keep_near_point=[x,y,z]`（与 `keep_side` 二选一）已交付——按参考点投影相对刀具法向的带符号距离定侧，切线 ±0.001 mm 内拒绝“无法判断保留侧”且模型不变，修剪后校验投影仍属结果面并返回保留面积；曲面刀具按刀具 quilt 最近面定侧（360° 旋转面 seam 拆成多张 face 时可回执 `tool_face_count/tool_face_id`）。`creo_quilt_merge` 的 `mode="intersect"` 与两侧保留点已进入 schema/服务端，但 Creo 10 实测交切特征只含 4 张无归属面组且面积/三角化均失败、顺序两刀第二刀被内核 -1 拒绝，故原生按实测原因拒绝并回填两片面积与投影；剩：内核升级后复测交切树，或引入面-面交线曲线刀具并锚定方向→side。 |
 | [FEAT-094](work-items/FEAT-094.md) | P2 | 部分交付，剩余待规划 | 0.50.0（范围边界与前置拦截）；剩余未排期 | 已界定 `creo_new_loft_part`（`new_part_only`）与已有零件 `creo_loft`（需已加载常驻回调）的契约边界；2026-11-28 已完成同 `model_id` 追加 loft 实机（revision 3→4、双特征保留、saved/reload）；剩：免回调追加与 7 截面/导线能力后续规划。 |
 | [DEV-080](work-items/DEV-080.md) | P1 | 首批离线收口已随 0.19.3 交付；原生/实机余项待接手 | 0.19.3 | 接手0.19.0三份报告复核后仍未闭环的H01—H09及未编号缺口；首批交付手写TU头门控契约测试、COMPATIBILITY缺头降级说明、计数自检进CI；原生解耦/等价元素树、开放弧trim、残留quilt、原生截面面积、大作业compact、连续顶边选边、entities_file、native_bundle、负origin resize待Creo10 SDK或实机；解压单测发布前阻断与verify_stages优先留后续。 |
 | [DEV-082](work-items/DEV-082.md) | P1 | 部分交付，剩余待规划 | 0.23.0（门禁已交付）；H01 未排期 | 0.19.3反馈P1-1/P1-2 的跨TU符号门控已交付；0.21.0反馈P1 把 `surface_loft`/`surface_boundary_fill` 从 `__has_include(<Probbl.h>)` 改为 `MECHDOG_HAS_BNBLN_TREE`（`ProElemId.h` 五个 `PRO_E_BNBLN_*`），worker/能力文案同步，随 0.23.0 发布，Creo 12.4 实机放样回归全 PASS。H01抽 `element_tree_json.h`、单一真值源、真实Creo10 SDK整包编译与运行期元素树再生仍开放。 |
@@ -376,6 +377,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 ## 近期动态
 
+2026-11-30（登记，分支 `codex/feat-102-trim-keep-point`）：新增登记 [FEAT-102](work-items/FEAT-102.md)（修剪/合并按点保留区域）。`creo_surface_trim` 只能用 `keep_side=one|two` 选侧，物理方向只能从回执反读，选侧标志写反时现有回执无法直接暴露。按用户要求拆为三个可分别交付的步骤：步骤 1+2 平面单刀切——新增 `keep_near_point=[x,y,z]`（与 `keep_side` 二选一），按参考点投影相对刀具面的带符号距离决定保留侧，切线附近拒绝“无法判断保留侧”，修剪后校验投影仍属结果面并返回保留面积，用一刀切成大小不同两片的样件两侧给点；步骤 3a 曲面刀具（单张曲面、单条交线）；步骤 3b `creo_quilt_merge` 新增 `mode="intersect"`，两张面各指定保留点，交叉平片验四种保留组合。首版验收：同板同刀只换点得另一片；翻转刀具法向后同点仍留同一片。同日 [FEAT-101](work-items/FEAT-101.md) 3A/3B 以合并提交 `4bc0b098` 合入 `main`（3C 能力保持关闭，3D 独立排期），其行由“开发中”移至“部分交付，剩余待规划”。合入只合并，发布另行。
 2026-11-30（登记，分支 `codex/feat-101-loft-smoothness`）：新增登记 [FEAT-101](work-items/FEAT-101.md)（放样防扭与光顺）。`creo_surface_loft` 双向放样在导线漏交、多交、方向倒放时扭转或失败且 AI 拿不到“该改哪条线”的信息；Creo 10 可用的 `resident_panel` 路线对 `boundary_conditions` 不做任何处理（请求 G1 实际得到自由边界曲面，现有样件接缝实测 22.4332°）。按用户确认拆为四个可分别交付的步骤：3A 建面前网格预检（两条路线共用，本机交付）、3B 面板方向控制与 3C 面板导线边 G1（原型门控，证实可行再开放）、3D 原生树扩展与 G2（独立排期，待 Creo 12.4 宿主）。对外只保留一个工具并按路线声明 `precheck`/`auto_reverse`/`guide_tangent` 能力；合入只合并，发布另行。
 
 2026-11-30（FEAT-101 3B 定稿，分支 `codex/feat-101-loft-smoothness`）：3B 面板方向原型给出决定性证据——同一 40×40 mm 矩形、同两条直线导线，导线 2 分别按正向与反向存储，面板路线放样的两张面在 400 个 UV 采样点、8 种 UV 朝向下最大偏差 **0.0 mm**，内部 Z=10/30 截线一致（`kernel_aligns_reversed_guide`），即内核按截面顺序自行对齐反向导线；样条导线点序反转后存储方向与面均不变（与基准偏差 1.78e-14 mm），说明样条存储方向由几何决定。按计划“原型若证实内核自动对齐则降为报告”执行：`reversed` finding 永远 `blocking=false`，不开放 `auto_reverse`，移除 `block_reversed`/`reversed_policy`；两条路线共用该策略，元素树路线因 [BUG-135](work-items/BUG-135.md) 本机未验证。报告 `build/feat101_3b/20261130T195858.json`（51/51）。期间发现并登记修复 [BUG-210](work-items/BUG-210.md)（长会话面板退出括号重复注册 + 标记失败文案含 GBK 字节 → `callback_result.json` 被截成 0 字节 → 600 s `unknown_outcome`；修复后同会话 11 轮面板运行全过）。

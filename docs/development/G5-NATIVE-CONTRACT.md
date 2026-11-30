@@ -1160,6 +1160,22 @@ double* min, ProVector dirs[2])`（给定 UV 点返回最大/最小主曲率与�
 | `kept_side` | `"one" \| "two" \| null` | 实际保留的一侧 |
 | `kept_side_basis` | `object` | 保留侧的判定依据，见 §4.5 |
 | `kept_quilt_id` | `int \| null` | 保留区域 quilt 几何 ID，供 `thicken` 消费 |
+| `retained_area_mm2` / `retained_area_status` | `float \| null` / `object` | FEAT-102：保留区域面积的别名（与 `area_after_mm2` 同源，便于按点保留的调用方直接读取） |
+| `keep_near_point` | `object` | FEAT-102：按点定侧的完整证据，见下表 |
+
+`keep_near_point`（FEAT-102，仅当请求带 `keep_near_point` 时出现）：
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `point_mm` / `projection_mm` | `[float,float,float]` | 请求点与它在目标 quilt 上的最近点投影（mm） |
+| `projection_status` / `projection_face_id` / `projection_on_face` | `object` / `int` / `bool` | 投影是否可用、落在哪张成员面、UV 是否在面内 |
+| `side_basis` | `string` | `datum_plane_normal` 或 `tool_quilt_face_normal`（曲面刀具在**最近面**定侧） |
+| `tool_face_count` / `tool_face_id` | `int \| null` | 曲面刀具的成员面数与定侧所用面（360° 旋转面在 seam 处被内核拆成多张面） |
+| `point_signed_offset_mm` / `projection_signed_offset_mm` | `float` | 点与投影相对刀具的带符号距离（mm） |
+| `side_tolerance_mm` | `float` | `0.001`；绝对值不超过它即视为“落在切线上”并拒绝 |
+| `decided_keep_side` | `"one" \| "two" \| null` | 由符号得到的保留侧标志（正→`one`，实机锚定） |
+| `projection_kept` | `bool` | 修剪后投影是否仍属于保留面组；为 `false` 时作业失败并回滚 |
+| `projection_to_result_mm` / `projection_to_result_status` / `projection_to_result_on_face` | `float \| null` / `object` / `bool` | 修剪后投影到保留面组的最近距离与 UV 判定 |
 
 **surface_round**
 
@@ -1191,6 +1207,7 @@ double* min, ProVector dirs[2])`（给定 UV 点返回最大/最小主曲率与�
 | `closed` | `bool \| null` | 只来自 `ProQuiltVolumeEval` 探测：闭合为 `true`，明确开放为 `false`，探测失败为 `null` |
 | `closed_status` | `object` | §4.4.1 结构 |
 | `merge_type` | `"join"` | 首版唯一取值 |
+| `intersect_blocked` / `intersect_block_reason` | `true` / `kernel_intersect_result_unverifiable` | FEAT-102：`mode="intersect"` 被准入但在 Creo 10 上按实测原因拒绝；回执带两片 `input_area_mm2`、`members[]`（各自 `quilt_id`、`keep_near_point_mm`、`projection_mm`、`projection_on_face`、`area_mm2`），不创建特征（见 §3.4 与 FEAT-102 卡） |
 | `inputs` | `object` | `{"target_quilt_id": int, "tool_quilt_id": int}` |
 
 **所有测量字段在 compact/full 两种投影里都必须存在**（null 也保留字段与 status），compact 不得丢字段。
