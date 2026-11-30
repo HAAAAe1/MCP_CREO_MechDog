@@ -63,14 +63,24 @@ inline Vec3 v3(double x, double y, double z) {
     out.z = z;
     return out;
 }
-inline Vec3 operator+(const Vec3 &a, const Vec3 &b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
-inline Vec3 operator-(const Vec3 &a, const Vec3 &b) { return v3(a.x - b.x, a.y - b.y, a.z - b.z); }
-inline Vec3 operator*(const Vec3 &a, double s) { return v3(a.x * s, a.y * s, a.z * s); }
-inline double dot(const Vec3 &a, const Vec3 &b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline Vec3 operator+(const Vec3 &a, const Vec3 &b) {
+    return v3(a.x + b.x, a.y + b.y, a.z + b.z);
+}
+inline Vec3 operator-(const Vec3 &a, const Vec3 &b) {
+    return v3(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+inline Vec3 operator*(const Vec3 &a, double s) {
+    return v3(a.x * s, a.y * s, a.z * s);
+}
+inline double dot(const Vec3 &a, const Vec3 &b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
 inline Vec3 cross(const Vec3 &a, const Vec3 &b) {
     return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 }
-inline double norm(const Vec3 &a) { return std::sqrt(dot(a, a)); }
+inline double norm(const Vec3 &a) {
+    return std::sqrt(dot(a, a));
+}
 inline bool finite3(const Vec3 &a) {
     return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z);
 }
@@ -178,7 +188,8 @@ inline EdgeFrame frame_at(const FaceEval &face, const Vec3 &point, const Vec3 &e
         frame.reason = "inside_test_unavailable";
         return frame;
     }
-    const double base = (edge_length > 0.0 && std::isfinite(edge_length)) ? edge_length * 1e-3 : 1e-3;
+    const double base =
+        (edge_length > 0.0 && std::isfinite(edge_length)) ? edge_length * 1e-3 : 1e-3;
     const char *last = "inward_probe_both_outside";
     for (int attempt = 0; attempt < 4; attempt++) {
         const double step = base * std::pow(4.0, attempt);
@@ -330,9 +341,9 @@ inline ClosestPoint closest_on_edge(const EdgeEval &edge, const EdgePolyline &po
 // Two-edge seam inspection.
 
 struct PairOptions {
-    int samples = 33;               // per edge, both directions
-    double tolerance = 0.01;        // join tolerance
-    double gap_search = 1.0;        // largest distance still treated as a seam
+    int samples = 33;        // per edge, both directions
+    double tolerance = 0.01; // join tolerance
+    double gap_search = 1.0; // largest distance still treated as a seam
     double angle_tolerance_deg = 0.5;
     double perpendicular_cos = 0.05; // |cos| between connector and other tangent
 };
@@ -371,8 +382,8 @@ struct PairResult {
     int samples_per_edge = 0;
     int samples_total = 0;
     int evaluated_samples = 0;
-    int paired_samples = 0;     // valid gap samples
-    int angle_samples = 0;      // valid angle samples
+    int paired_samples = 0; // valid gap samples
+    int angle_samples = 0;  // valid angle samples
     int angle_failures = 0;
     const char *angle_failure_reason = nullptr;
     bool gap_available = false;
@@ -382,7 +393,7 @@ struct PairResult {
     double max_angle_deg = 0.0;
     int worst_angle_index = -1;
     PairSide sides[2];
-    const char *state = nullptr;  // joined | gap | crease | gap_and_crease | no_overlap
+    const char *state = nullptr; // joined | gap | crease | gap_and_crease | no_overlap
     const char *state_reason = nullptr;
     std::vector<PairSample> samples;
 };
@@ -431,7 +442,8 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
                 result.samples.push_back(sample);
                 continue;
             }
-            const ClosestPoint closest = closest_on_edge(other, polylines[1 - side], sample.point_self);
+            const ClosestPoint closest =
+                closest_on_edge(other, polylines[1 - side], sample.point_self);
             if (!closest.ok) {
                 sample.reason = "closest_point_failed";
                 result.samples.push_back(sample);
@@ -447,7 +459,8 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
             if (!perpendicular) {
                 Vec3 connector = sample.point_self - closest.point;
                 if (normalize(connector))
-                    perpendicular = std::fabs(dot(connector, closest.tangent)) <= options.perpendicular_cos;
+                    perpendicular =
+                        std::fabs(dot(connector, closest.tangent)) <= options.perpendicular_cos;
             }
             sample.paired = perpendicular && closest.distance <= options.gap_search;
             if (!sample.paired) {
@@ -553,8 +566,8 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
     }
     if (!result.gap_available) {
         result.state = "no_overlap";
-        result.state_reason = result.evaluated_samples == 0 ? "edge_sampling_failed"
-                                                            : "no_paired_samples";
+        result.state_reason =
+            result.evaluated_samples == 0 ? "edge_sampling_failed" : "no_paired_samples";
         return result;
     }
     const bool gap_exceeded = result.max_gap > options.tolerance;
@@ -564,8 +577,8 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
         return result;
     }
     const bool crease = result.max_angle_deg > options.angle_tolerance_deg;
-    result.state = gap_exceeded ? (crease ? "gap_and_crease" : "gap")
-                                : (crease ? "crease" : "joined");
+    result.state =
+        gap_exceeded ? (crease ? "gap_and_crease" : "gap") : (crease ? "crease" : "joined");
     return result;
 }
 

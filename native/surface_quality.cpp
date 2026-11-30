@@ -27,7 +27,9 @@ static constexpr int SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129;
 static constexpr int SURFACE_QUALITY_MIN_DENSITY = 5;
 static constexpr int SURFACE_QUALITY_MAX_DENSITY = 50;
 
-static J sq_vec3_json(const sq::Vec3 &v) { return J::array({v.x, v.y, v.z}); }
+static J sq_vec3_json(const sq::Vec3 &v) {
+    return J::array({v.x, v.y, v.z});
+}
 
 static int parse_nonneg_int_id(const J &ref, const char *expected_kind, const char *label) {
     if (!ref.is_object() || !ref.contains("kind") || ref.at("kind") != expected_kind)
@@ -43,8 +45,7 @@ static int parse_nonneg_int_id(const J &ref, const char *expected_kind, const ch
 
 static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge_ids,
                                     int edge_samples, double tolerance_mm, double gap_search_mm,
-                                    double angle_tolerance_deg,
-                                    const InspectionLengthUnits &units,
+                                    double angle_tolerance_deg, const InspectionLengthUnits &units,
                                     const MillimeterScale &scale) {
     ProEdge edge_handles[2] = {nullptr, nullptr};
     ProSurface face_handles[2] = {nullptr, nullptr};
@@ -65,18 +66,16 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
                                      std::to_string(edge_ids[i]) + " (code " +
                                      std::to_string((int)code) + ")");
         if (s1 && s2 && s1 != s2)
-            throw std::runtime_error("surface_quality_inspect edge " +
-                                     std::to_string(edge_ids[i]) +
+            throw std::runtime_error("surface_quality_inspect edge " + std::to_string(edge_ids[i]) +
                                      " has two adjacent faces; pass an open boundary edge");
         face_handles[i] = s1 ? s1 : s2;
         if (!face_handles[i])
-            throw std::runtime_error("surface_quality_inspect edge " +
-                                     std::to_string(edge_ids[i]) + " has no adjacent face");
+            throw std::runtime_error("surface_quality_inspect edge " + std::to_string(edge_ids[i]) +
+                                     " has no adjacent face");
         if (ProSurfaceIdGet(face_handles[i], &surface_ids[i]) != PRO_TK_NO_ERROR)
             surface_ids[i] = -1;
         double len_native = 0.0;
-        if (scale.known &&
-            ProEdgeLengthEval(edge_handles[i], &len_native) == PRO_TK_NO_ERROR &&
+        if (scale.known && ProEdgeLengthEval(edge_handles[i], &len_native) == PRO_TK_NO_ERROR &&
             len_native > 0.0 && std::isfinite(len_native))
             edge_lengths_mm[i] = len_native * scale.scale;
     }
@@ -87,9 +86,8 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
         out.reason = "unit_scale_unknown";
         J status = measurement_status_json(out, units, scale);
         return {{"edge_ids", J::array({edge_ids[0], edge_ids[1]})},
-                {"surface_ids",
-                 J::array({surface_ids[0] >= 0 ? J(surface_ids[0]) : J(nullptr),
-                           surface_ids[1] >= 0 ? J(surface_ids[1]) : J(nullptr)})},
+                {"surface_ids", J::array({surface_ids[0] >= 0 ? J(surface_ids[0]) : J(nullptr),
+                                          surface_ids[1] >= 0 ? J(surface_ids[1]) : J(nullptr)})},
                 {"status", status},
                 {"state", nullptr},
                 {"state_reason", "unit_scale_unknown"},
@@ -116,8 +114,10 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
     opts.gap_search = gap_search_mm;
     opts.angle_tolerance_deg = angle_tolerance_deg;
 
-    const sq::EdgeEval e_a = sq_tk::make_edge_eval(edge_handles[0], edge_lengths_mm[0], scale.scale);
-    const sq::EdgeEval e_b = sq_tk::make_edge_eval(edge_handles[1], edge_lengths_mm[1], scale.scale);
+    const sq::EdgeEval e_a =
+        sq_tk::make_edge_eval(edge_handles[0], edge_lengths_mm[0], scale.scale);
+    const sq::EdgeEval e_b =
+        sq_tk::make_edge_eval(edge_handles[1], edge_lengths_mm[1], scale.scale);
     const sq::FaceEval f_a = sq_tk::make_face_eval(solid, face_handles[0], scale.scale);
     const sq::FaceEval f_b = sq_tk::make_face_eval(solid, face_handles[1], scale.scale);
 
@@ -183,21 +183,21 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
 
     J samples = J::array();
     for (const auto &s : res.samples) {
-        samples.push_back({{"edge_id", edge_ids[s.side]},
-                           {"t_self", s.t_self},
-                           {"t_other", s.evaluated ? J(s.t_other) : J(nullptr)},
-                           {"point_self_mm", s.evaluated ? sq_vec3_json(s.point_self) : J(nullptr)},
-                           {"point_other_mm", s.evaluated ? sq_vec3_json(s.point_other) : J(nullptr)},
-                           {"paired", s.paired},
-                           {"gap_mm", s.paired ? J(s.gap) : J(nullptr)},
-                           {"angle_deg", s.angle_ok ? J(s.angle_deg) : J(nullptr)},
-                           {"reason", s.reason ? J(s.reason) : J(nullptr)}});
+        samples.push_back(
+            {{"edge_id", edge_ids[s.side]},
+             {"t_self", s.t_self},
+             {"t_other", s.evaluated ? J(s.t_other) : J(nullptr)},
+             {"point_self_mm", s.evaluated ? sq_vec3_json(s.point_self) : J(nullptr)},
+             {"point_other_mm", s.evaluated ? sq_vec3_json(s.point_other) : J(nullptr)},
+             {"paired", s.paired},
+             {"gap_mm", s.paired ? J(s.gap) : J(nullptr)},
+             {"angle_deg", s.angle_ok ? J(s.angle_deg) : J(nullptr)},
+             {"reason", s.reason ? J(s.reason) : J(nullptr)}});
     }
 
     return {{"edge_ids", J::array({edge_ids[0], edge_ids[1]})},
-            {"surface_ids",
-             J::array({surface_ids[0] >= 0 ? J(surface_ids[0]) : J(nullptr),
-                       surface_ids[1] >= 0 ? J(surface_ids[1]) : J(nullptr)})},
+            {"surface_ids", J::array({surface_ids[0] >= 0 ? J(surface_ids[0]) : J(nullptr),
+                                      surface_ids[1] >= 0 ? J(surface_ids[1]) : J(nullptr)})},
             {"status", status},
             {"state", res.state ? J(res.state) : J(nullptr)},
             {"state_reason", res.state_reason ? J(res.state_reason) : J(nullptr)},
@@ -314,15 +314,15 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
             const sq::CurvatureSample &sa = res.samples[h.a];
             const sq::CurvatureSample &sb = res.samples[h.b];
             const sq::Vec3 mid = (sa.point + sb.point) * 0.5;
-            hotspots.push_back({{"point_mm", sq_vec3_json(mid)},
-                                {"uv", J::array({0.5 * (sa.uv[0] + sb.uv[0]),
-                                                 0.5 * (sa.uv[1] + sb.uv[1])})},
-                                {"jump_per_mm", h.jump},
-                                {"distance_mm", h.distance},
-                                {"kmax_a_per_mm", sa.kmax},
-                                {"kmax_b_per_mm", sb.kmax},
-                                {"kmin_a_per_mm", sa.kmin},
-                                {"kmin_b_per_mm", sb.kmin}});
+            hotspots.push_back(
+                {{"point_mm", sq_vec3_json(mid)},
+                 {"uv", J::array({0.5 * (sa.uv[0] + sb.uv[0]), 0.5 * (sa.uv[1] + sb.uv[1])})},
+                 {"jump_per_mm", h.jump},
+                 {"distance_mm", h.distance},
+                 {"kmax_a_per_mm", sa.kmax},
+                 {"kmax_b_per_mm", sb.kmax},
+                 {"kmin_a_per_mm", sa.kmin},
+                 {"kmin_b_per_mm", sb.kmin}});
         }
 
         J samples = J::array();
@@ -337,26 +337,24 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
                                {"kmin_per_mm", s.kmin}});
         }
 
-        faces.push_back({{"surface_id", sid},
-                         {"status", measurement_status_json(f_out, units, scale)},
-                         {"smooth", res.available ? J(res.smooth) : J(nullptr)},
-                         {"measured_samples", res.measured},
-                         {"outside_contour_count", res.outside},
-                         {"failure_count", res.failures},
-                         {"neighbour_pairs", res.neighbour_pairs},
-                         {"max_abs_curvature_per_mm",
-                          res.available ? J(res.max_abs_curvature) : J(nullptr)},
-                         {"max_jump_per_mm",
-                          res.available && res.neighbour_pairs > 0 ? J(res.max_jump) : J(nullptr)},
-                         {"median_jump_per_mm", res.available && res.neighbour_pairs > 0
-                                                    ? J(res.median_jump)
-                                                    : J(nullptr)},
-                         {"threshold_used_per_mm",
-                          res.available ? J(res.threshold_used) : J(nullptr)},
-                         {"flagged_pairs", res.available ? J(res.flagged_pairs) : J(nullptr)},
-                         {"flagged_samples", res.available ? J(res.flagged_samples) : J(nullptr)},
-                         {"hotspots", hotspots},
-                         {"samples", samples}});
+        faces.push_back(
+            {{"surface_id", sid},
+             {"status", measurement_status_json(f_out, units, scale)},
+             {"smooth", res.available ? J(res.smooth) : J(nullptr)},
+             {"measured_samples", res.measured},
+             {"outside_contour_count", res.outside},
+             {"failure_count", res.failures},
+             {"neighbour_pairs", res.neighbour_pairs},
+             {"max_abs_curvature_per_mm", res.available ? J(res.max_abs_curvature) : J(nullptr)},
+             {"max_jump_per_mm",
+              res.available && res.neighbour_pairs > 0 ? J(res.max_jump) : J(nullptr)},
+             {"median_jump_per_mm",
+              res.available && res.neighbour_pairs > 0 ? J(res.median_jump) : J(nullptr)},
+             {"threshold_used_per_mm", res.available ? J(res.threshold_used) : J(nullptr)},
+             {"flagged_pairs", res.available ? J(res.flagged_pairs) : J(nullptr)},
+             {"flagged_samples", res.available ? J(res.flagged_samples) : J(nullptr)},
+             {"hotspots", hotspots},
+             {"samples", samples}});
     }
 
     MeasurementOutcome g_out;
@@ -440,13 +438,13 @@ static void generic_surface_quality_inspect(const J &op) {
                  {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)}};
 
     if (has_edges)
-        details["seam"] = surface_quality_seam_block((ProSolid)board, edge_ids, edge_samples,
-                                                     tolerance_mm, gap_search_mm,
-                                                     angle_tolerance_deg, units, scale);
+        details["seam"] =
+            surface_quality_seam_block((ProSolid)board, edge_ids, edge_samples, tolerance_mm,
+                                       gap_search_mm, angle_tolerance_deg, units, scale);
     if (has_faces)
-        details["smoothness"] = surface_quality_smoothness_block(
-            (ProSolid)board, surface_ids, smoothness_density, jump_threshold, relative_factor,
-            units, scale);
+        details["smoothness"] =
+            surface_quality_smoothness_block((ProSolid)board, surface_ids, smoothness_density,
+                                             jump_threshold, relative_factor, units, scale);
 
     stage_operation_result(details);
 }

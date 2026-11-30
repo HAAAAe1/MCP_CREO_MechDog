@@ -2398,9 +2398,7 @@ def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
         status = s.get("status")
         mm_known = isinstance(status, dict) and status.get("scale_to_mm_known") is True
         gap_ok = _status_is_available(status) and status.get("gap_available") is True and mm_known
-        ang_ok = (
-            _status_is_available(status) and status.get("angle_available") is True and mm_known
-        )
+        ang_ok = _status_is_available(status) and status.get("angle_available") is True and mm_known
         gap_val = _finite_scalar(s.get("max_gap_mm"))
         s["max_gap_mm"] = gap_val if gap_ok and gap_val is not None else None
         if not gap_ok:

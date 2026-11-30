@@ -1184,9 +1184,9 @@ static J surface_group_receipt(const std::vector<int> &quilt_ids, double toleran
                 const ProSurface surface = acc.faces[edge.face_index].surface;
                 if (!surface)
                     continue;
-                const double len_scaled =
-                    (edge.length > 0.0 && std::isfinite(edge.length)) ? edge.length * frame_scale
-                                                                      : 0.0;
+                const double len_scaled = (edge.length > 0.0 && std::isfinite(edge.length))
+                                              ? edge.length * frame_scale
+                                              : 0.0;
                 const sq::EdgeFrame frame = sq::edge_frame(
                     sq_tk::make_edge_eval(edge.edge_handle, len_scaled, frame_scale),
                     sq_tk::make_face_eval((ProSolid)board, surface, frame_scale), 0.5);

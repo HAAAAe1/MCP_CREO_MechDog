@@ -1249,9 +1249,7 @@ class SurfaceQualityInspectOp(StrictModel):
         if not (self.angle_tolerance_deg >= 0.0):
             raise ValueError("surface_quality_inspect angle_tolerance_deg must be >= 0")
         if not (self.curvature_jump_threshold_per_mm > 0.0):
-            raise ValueError(
-                "surface_quality_inspect curvature_jump_threshold_per_mm must be > 0"
-            )
+            raise ValueError("surface_quality_inspect curvature_jump_threshold_per_mm must be > 0")
         if not (self.curvature_relative_factor >= 1.0):
             raise ValueError("surface_quality_inspect curvature_relative_factor must be >= 1.0")
         return self
@@ -1298,5 +1296,7 @@ class CurveFromSurfaceUvOp(StrictModel):
             raise ValueError("curve_from_surface_uv surface accepts only kind and id")
         sid = self.surface.get("id")
         if type(sid) is not int or not 0 <= sid <= 2147483647:
-            raise ValueError("curve_from_surface_uv surface.id must be a nonnegative 32-bit integer")
+            raise ValueError(
+                "curve_from_surface_uv surface.id must be a nonnegative 32-bit integer"
+            )
         return self

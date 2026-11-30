@@ -31,8 +31,8 @@ inline sq::EdgeEval make_edge_eval(ProEdge edge, double length_mm, double scale_
         if (sq::norm(dir) > 1e-12 && sq::finite3(dir)) {
             tangent = dir;
         } else {
-            tangent = sq::v3(deriv1[0] * scale_to_mm, deriv1[1] * scale_to_mm,
-                             deriv1[2] * scale_to_mm);
+            tangent =
+                sq::v3(deriv1[0] * scale_to_mm, deriv1[1] * scale_to_mm, deriv1[2] * scale_to_mm);
         }
         return sq::finite3(point) && sq::finite3(tangent);
     };
@@ -77,9 +77,9 @@ inline sq::FaceEval make_face_eval(ProSolid solid, ProSurface surface, double sc
     return out;
 }
 
-inline sq::CurvatureFace make_curvature_face(ProSolid solid, ProSurface surface,
-                                             double u_min, double u_max, double v_min,
-                                             double v_max, double scale_to_mm) {
+inline sq::CurvatureFace make_curvature_face(ProSolid solid, ProSurface surface, double u_min,
+                                             double u_max, double v_min, double v_max,
+                                             double scale_to_mm) {
     sq::CurvatureFace out;
     out.u_min = u_min;
     out.u_max = u_max;

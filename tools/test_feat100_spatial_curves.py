@@ -196,7 +196,9 @@ async def run_part2_two_projections(runner: LiveRunner) -> dict:
         ],
         "sw_before",
     )
-    q1 = await runner.call("creo_inspect_model", {"model_id": model_id, "detail": "full", "section": "quilts"})
+    q1 = await runner.call(
+        "creo_inspect_model", {"model_id": model_id, "detail": "full", "section": "quilts"}
+    )
     area_before = float((q1.get("data") or {})["quilts"][0]["area_mm2"])
 
     # Find the 20.0 dimension on sk_side and update it to 40.0 via set_sketch_dimensions
@@ -224,7 +226,9 @@ async def run_part2_two_projections(runner: LiveRunner) -> dict:
         ],
         "set_sk_side_dim",
     )
-    q2 = await runner.call("creo_inspect_model", {"model_id": model_id, "detail": "full", "section": "quilts"})
+    q2 = await runner.call(
+        "creo_inspect_model", {"model_id": model_id, "detail": "full", "section": "quilts"}
+    )
     area_after = float((q2.get("data") or {})["quilts"][0]["area_mm2"])
     if not (area_after > area_before + 50.0):
         raise AssertionError(
@@ -304,7 +308,11 @@ async def run_part3_surface_curves(runner: LiveRunner) -> dict:
     )
     cut_curve_id = None
     for item in (fg_page.get("data") or {}).get("feature_geometry") or []:
-        if isinstance(item, dict) and item.get("feature_id") == cut_feat_id and item.get("type") == 62:
+        if (
+            isinstance(item, dict)
+            and item.get("feature_id") == cut_feat_id
+            and item.get("type") == 62
+        ):
             cut_curve_id = int(item["id"])
             break
     if cut_curve_id is None:

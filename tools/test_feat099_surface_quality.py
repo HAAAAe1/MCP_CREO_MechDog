@@ -62,7 +62,9 @@ def _pick_edge_near(records: list[dict], target: list[float], tol_mm: float = 2.
             best_d = d
             best = rec
     if best is None or best_d > tol_mm:
-        raise AssertionError(f"No open edge midpoint within {tol_mm} mm of {target} (best={best_d})")
+        raise AssertionError(
+            f"No open edge midpoint within {tol_mm} mm of {target} (best={best_d})"
+        )
     return best
 
 
@@ -179,7 +181,9 @@ async def run_open_edge_plates(runner: LiveRunner) -> dict:
     hole_recs = grp_hole["group"]["open_edge_records"]
     centre = [50.0, 30.0, 0.0]
     hole_edges = [
-        r for r in hole_recs if r.get("midpoint_mm") and abs(_dist3(r["midpoint_mm"], centre) - 10.0) < 0.5
+        r
+        for r in hole_recs
+        if r.get("midpoint_mm") and abs(_dist3(r["midpoint_mm"], centre) - 10.0) < 0.5
     ]
     if not hole_edges:
         raise AssertionError(f"No hole edges found on holed plate: {hole_recs}")
@@ -201,7 +205,11 @@ async def run_open_edge_plates(runner: LiveRunner) -> dict:
         "holed_model_id": holed_id,
         "hole_edge_count": len(hole_edges),
         "hole_edges_verified": [
-            {"edge_id": e["edge_id"], "midpoint_mm": e["midpoint_mm"], "inward": e["inward_direction"]}
+            {
+                "edge_id": e["edge_id"],
+                "midpoint_mm": e["midpoint_mm"],
+                "inward": e["inward_direction"],
+            }
             for e in hole_edges
         ],
         "rect_saved_reloaded": saved_reload(rect_job),
@@ -210,7 +218,12 @@ async def run_open_edge_plates(runner: LiveRunner) -> dict:
 
 
 async def _measure_pair(
-    runner: LiveRunner, model_id: str, quilt_a: str, quilt_b: str, mid_a: list[float], mid_b: list[float]
+    runner: LiveRunner,
+    model_id: str,
+    quilt_a: str,
+    quilt_b: str,
+    mid_a: list[float],
+    mid_b: list[float],
 ) -> dict:
     ga = await runner.call(
         "creo_measure_surface_group",
@@ -249,21 +262,31 @@ async def run_seam_specimens(runner: LiveRunner) -> dict:
                 "op": "sketch",
                 "label": "sk_a",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}],
+                "entities": [
+                    {"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_a", "sketch": "sk_a"},
             {
                 "op": "sketch",
                 "label": "sk_b",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "b", "min": [0.0, 0.0], "max": [50.0, 20.0]}],
+                "entities": [
+                    {"type": "rectangle", "name": "b", "min": [0.0, 0.0], "max": [50.0, 20.0]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_b", "sketch": "sk_b"},
         ],
         "fitted_strips",
     )
-    seam_fit = await _measure_pair(runner, fit_id, "strip_a", "strip_b", [25.0, 0.0, 0.0], [25.0, 0.0, 0.0])
-    if seam_fit["state"] != "joined" or seam_fit["max_gap_mm"] > 0.01 or seam_fit["max_normal_angle_deg"] > 0.5:
+    seam_fit = await _measure_pair(
+        runner, fit_id, "strip_a", "strip_b", [25.0, 0.0, 0.0], [25.0, 0.0, 0.0]
+    )
+    if (
+        seam_fit["state"] != "joined"
+        or seam_fit["max_gap_mm"] > 0.01
+        or seam_fit["max_normal_angle_deg"] > 0.5
+    ):
         raise AssertionError(f"Fitted seam unexpected: {seam_fit}")
 
     # 2B: Known 0.5 mm gap
@@ -276,20 +299,26 @@ async def run_seam_specimens(runner: LiveRunner) -> dict:
                 "op": "sketch",
                 "label": "sk_a",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}],
+                "entities": [
+                    {"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_a", "sketch": "sk_a"},
             {
                 "op": "sketch",
                 "label": "sk_b",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "b", "min": [0.0, 0.5], "max": [50.0, 20.5]}],
+                "entities": [
+                    {"type": "rectangle", "name": "b", "min": [0.0, 0.5], "max": [50.0, 20.5]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_b", "sketch": "sk_b"},
         ],
         "gap_strips",
     )
-    seam_gap = await _measure_pair(runner, gap_id, "strip_a", "strip_b", [25.0, 0.0, 0.0], [25.0, 0.5, 0.0])
+    seam_gap = await _measure_pair(
+        runner, gap_id, "strip_a", "strip_b", [25.0, 0.0, 0.0], [25.0, 0.5, 0.0]
+    )
     if seam_gap["state"] != "gap" or abs(seam_gap["max_gap_mm"] - 0.5) > 0.02:
         raise AssertionError(f"Gap seam unexpected: {seam_gap}")
 
@@ -304,7 +333,9 @@ async def run_seam_specimens(runner: LiveRunner) -> dict:
                 "op": "sketch",
                 "label": "sk_a",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}],
+                "entities": [
+                    {"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_a", "sketch": "sk_a"},
             {
@@ -351,14 +382,18 @@ async def run_seam_specimens(runner: LiveRunner) -> dict:
                 "op": "sketch",
                 "label": "sk_a",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}],
+                "entities": [
+                    {"type": "rectangle", "name": "a", "min": [0.0, -20.0], "max": [50.0, 0.0]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_a", "sketch": "sk_a"},
             {
                 "op": "sketch",
                 "label": "sk_b",
                 "plane": "XY",
-                "entities": [{"type": "rectangle", "name": "b", "min": [30.0, 0.0], "max": [80.0, 20.0]}],
+                "entities": [
+                    {"type": "rectangle", "name": "b", "min": [30.0, 0.0], "max": [80.0, 20.0]}
+                ],
             },
             {"op": "surface_fill", "label": "strip_b", "sketch": "sk_b"},
         ],
@@ -398,7 +433,9 @@ async def run_seam_specimens(runner: LiveRunner) -> dict:
     }
 
 
-async def run_smoothness_specimens(runner: LiveRunner, rect_model_id: str, rect_surface_id: int) -> dict:
+async def run_smoothness_specimens(
+    runner: LiveRunner, rect_model_id: str, rect_surface_id: int
+) -> dict:
     # 3A: Plane
     plane_res = await runner.call(
         "creo_inspect_surface_quality",

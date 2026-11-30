@@ -209,13 +209,13 @@ static void generic_curve_from_points(const J &op) {
                  {"temp_ibl_removed", true},
                  {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)},
                  {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)},
-                 {"curve_length_mm",
-                  chosen->length.available && scale.known ? J(chosen->length.value * scale.scale)
-                                                          : J(nullptr)},
-                 {"endpoints_mm",
-                  chosen->endpoints_known ? J(J::array({xyz_json(chosen->start_pt, scale),
-                                                        xyz_json(chosen->end_pt, scale)}))
-                                          : J(nullptr)},
+                 {"curve_length_mm", chosen->length.available && scale.known
+                                         ? J(chosen->length.value * scale.scale)
+                                         : J(nullptr)},
+                 {"endpoints_mm", chosen->endpoints_known
+                                      ? J(J::array({xyz_json(chosen->start_pt, scale),
+                                                    xyz_json(chosen->end_pt, scale)}))
+                                      : J(nullptr)},
                  {"max_point_error_mm", errors_ok ? J(max_err_mm) : J(nullptr)},
                  {"point_errors_mm", errors_mm},
                  {"parametric_point_edit_supported", false}};
@@ -249,8 +249,8 @@ static void generic_curve_two_projections(const J &op) {
     CK(ProFeatureStatusGet(&feat, &status));
     if (status != PRO_FEAT_ACTIVE)
         throw std::runtime_error("curve_two_projections regeneration failed (feature_status=" +
-                                 std::to_string((int)status) + ", feature_id=" +
-                                 std::to_string((int)feat.id) + ")");
+                                 std::to_string((int)status) +
+                                 ", feature_id=" + std::to_string((int)feat.id) + ")");
 
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
@@ -269,10 +269,9 @@ static void generic_curve_two_projections(const J &op) {
                 {{"curve_id", c.id},
                  {"length_mm",
                   c.length.available && scale.known ? J(c.length.value * scale.scale) : J(nullptr)},
-                 {"endpoints_mm", c.endpoints_known
-                                      ? J(J::array({xyz_json(c.start_pt, scale),
-                                                    xyz_json(c.end_pt, scale)}))
-                                      : J(nullptr)}});
+                 {"endpoints_mm", c.endpoints_known ? J(J::array({xyz_json(c.start_pt, scale),
+                                                                  xyz_json(c.end_pt, scale)}))
+                                                    : J(nullptr)}});
         }
     }
 
@@ -282,28 +281,27 @@ static void generic_curve_two_projections(const J &op) {
     const SpatialCurveCandidate *primary =
         simple_branches.empty() ? &candidates[0] : simple_branches[0];
 
-    J details = {
-        {"op", "curve_two_projections"},
-        {"label", label},
-        {"first_sketch", first_sketch},
-        {"second_sketch", second_sketch},
-        {"feature_id", (int)feat.id},
-        {"curve_id", primary->id},
-        {"curve_ids", all_ids},
-        {"branch_count", branch_count},
-        {"multiple_branches", multiple_branches},
-        {"branch_notice",
-         multiple_branches
-             ? J("Two-projection intersection produced multiple curve branches; inspect "
-                 "branches[] and curve_ids to pick the intended branch")
-             : J(nullptr)},
-        {"branches", branch_records},
-        {"curve_length_mm", primary->length.available && scale.known
-                                ? J(primary->length.value * scale.scale)
-                                : J(nullptr)},
-        {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)},
-        {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)},
-        {"associative_to_sketches", true}};
+    J details = {{"op", "curve_two_projections"},
+                 {"label", label},
+                 {"first_sketch", first_sketch},
+                 {"second_sketch", second_sketch},
+                 {"feature_id", (int)feat.id},
+                 {"curve_id", primary->id},
+                 {"curve_ids", all_ids},
+                 {"branch_count", branch_count},
+                 {"multiple_branches", multiple_branches},
+                 {"branch_notice",
+                  multiple_branches
+                      ? J("Two-projection intersection produced multiple curve branches; inspect "
+                          "branches[] and curve_ids to pick the intended branch")
+                      : J(nullptr)},
+                 {"branches", branch_records},
+                 {"curve_length_mm", primary->length.available && scale.known
+                                         ? J(primary->length.value * scale.scale)
+                                         : J(nullptr)},
+                 {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)},
+                 {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)},
+                 {"associative_to_sketches", true}};
     stage_operation_result(details);
 }
 
@@ -327,8 +325,7 @@ static void generic_curve_from_surface_uv(const J &op) {
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
     if (!scale.known || !(scale.scale > 0.0))
-        throw std::runtime_error(
-            "curve_from_surface_uv requires a known model length unit scale");
+        throw std::runtime_error("curve_from_surface_uv requires a known model length unit scale");
 
     std::vector<std::array<double, 3>> pts_mm;
     pts_mm.reserve(raw_uv.size());
