@@ -179,7 +179,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-136](work-items/BUG-136.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 0.31.1 反馈：`mate_offset`/`align` 被当圆柱面要求、文案不写实际约束类型。离线按 mate/mate_offset/align/align_offset 要求平面、insert 要求圆柱、csys 跳过，并输出实际类型。**2026-11-20 本机 Creo 10 实机通过**：`test_t09_assembly_replay --live` 六类约束全通过（`mate_offset` 偏移 25→40 被观察到）；圆柱面 `mate_offset` 被拒并写 `mate_offset needs a real plane`（`7e748410…`）；平面 `insert` 仍要求 `PRO_SRF_CYL`（`d7ddf3cb…`）；`csys` succeeded + 保存重载 true（`54ab2895…`）。剩：Creo 12.4 与 Arm7 原模型 60 条配合全量。 |
 | [DEV-096](work-items/DEV-096.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 发布记录门禁此前只校验 `previous_release_commit` 的 40-hex 形状。离线新增与 `RELEASE-<ver>.md`“上一版本”行提交号的交叉校验，并在存在 `.git` 时用 `rev-parse v<previous>^{commit}` 核对标签指向；剩对现存发布记录回归与负例复核。 |
 | [FEAT-096](work-items/FEAT-096.md) | P1 | 已有修复但待验收 | 未排期 | 近邻查询回执披露计距/跳过边数、距离来源与最近点，曲面距离标粗筛值；Python 披露已实现、专项单测通过；精确曲线距离 Toolkit 待接入单通道；本机 Creo 10 实机、Creo 9/12.4 与 WorkBuddy 黑盒未验。 |
-| [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 未排期 | `geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`；本机 Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）；剩：多段/跨缝/同半径不同圆、Creo 9/12.4、WorkBuddy 黑盒。 |
+| [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 未排期 | `geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`；本机 Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）；相交曲面样件 3/3（通孔顶/底圆边唯一命中并 round，体积 5214.6018→5185.2247 mm³×2，保存重载通过）；剩：多段/跨缝/同半径不同圆、Creo 9/12.4、WorkBuddy 黑盒。 |
 
 ## 观察中
 
@@ -371,6 +371,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 
 ## 近期动态
+
+2026-11-30（第二批收尾，分支 `codex/creo9-loft-near-query`）：手动启动的 Creo 10（release 42）会话连接恢复后补跑 [FEAT-097](work-items/FEAT-097.md) 相交曲面样件 `tools/test_feat097_intersection.py --live`，3/3 通过：通孔顶/底圆边由 `on_faces` + 孔壁唯一命中并 round，体积 5214.6018→5185.2247 mm³，保存重载通过。首次失败为脚本读取形态问题（>32 KiB 的 job 以 `detail="full"` 分页、顶层无 `result`），已改为仅在分页时补读 compact 结局证据，产品代码未改；失败报告作为回归基线保留。报告 `build/feat097_intersection/20261130T105109_e835560c/report.json`（SHA256 `02e73d30…`）。
 
 2026-11-30（第二批实现与实机验收，分支 `codex/creo9-loft-near-query`）：落地 [FEAT-096](work-items/FEAT-096.md)（近邻查询披露距离来源/最近点/跳过计数，Python 披露已实现、精确曲线距离 Toolkit 待验）与 [FEAT-097](work-items/FEAT-097.md)（`geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`）。FEAT-097 实机 4/4 通过（Creo 10.0.0.0 release 42）：唯一交线 round 成功 6000→5974.2477 mm³、保存重载通过，长度筛选与旧面 ID 正确拒绝且模型不变。第一批（Creo 9 免回调三截面放样）因本机无 Creo 9、外部 `three_smooth` 种子不在本机而保留待验。
 

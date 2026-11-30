@@ -4,7 +4,7 @@
 
 优先级：P1
 
-状态：开发中（Python 验证与 native 匹配已实现，实机未验）
+状态：已有修复但待验收
 
 目标版本：未排期
 
@@ -35,4 +35,6 @@
 - `native/geometry_selectors.cpp` 新增 `selector_edge_on_faces`、`selector_edge_length` 与 `match_geometry_edge_selector` 的 `on_faces` 分支：匹配同时邻接两面的边，长度按直线段/圆弧实测，`length_range_mm` 过滤，命中数等于 `expected_count`（默认 1）且唯一时选中，否则拒绝并在诊断列出候选边 id/长度/邻面。
 - 单测：`tests/unit/test_geometry_selectors.py` 新增 3 例（on_faces 锚、形状/范围校验、长度/预期数要求 on_faces），专项 34/34 通过；`bridge.py build` 编译通过；Ruff check/format 通过。
 - 实机（2026-11-30，Creo 10.0.0.0）：`tools/test_feat097_on_faces.py --live` 4/4 通过——base 块 30×20×10 识别顶面/前面；`unique_intersection` 用 `on_faces` 选中唯一交线 round 成功（体积 6000→5974.2477 mm³，保存重载通过）；`length_filter`（`length_range_mm=[0,5]` 排除 30 mm 边）与 `stale_faces`（面 id 999999 无共享边）均 failed 且体积不变。报告 `build/feat097_on_faces/20261130T091125_13020984/report.json`，SHA256 `fef3f884…`。
+- 实机（2026-11-30，相交曲面样件补跑）：`tools/test_feat097_intersection.py --live` 3/3 通过——30×20×10 块加 Ø10 通孔，实测体积 `5214.6018366 mm³` 与解析值一致，顶面/底面/孔壁 id 58/53/102 由法向与半径读出；`on_faces:[顶面,孔壁]`（job `bbc5ea70…`）与另一新件的 `on_faces:[底面,孔壁]`（job `277da27e…`）均唯一命中通孔圆边并 round 成功，体积降至 `5185.224693622231` / `5185.224693622513 mm³`，revision 1→2，`saved_file_reloaded_and_verified=true`。报告 `build/feat097_intersection/20261130T105109_e835560c/report.json`，SHA256 `02e73d30…`。
+- 同一补跑修正测试脚本读取形态：带通孔 job 清单超过 32 KiB 全额预算时 `creo_get_job detail="full"` 返回分页视图、顶层无 `result`，脚本曾误判“未保存重载”并跳过交线用例（失败证据 `build/feat097_intersection/20261130T104910_849dc3a9/report.json`，其中 job `3171b353…` 实为 saved/reload=true）。现仅在分页时补读 `detail="compact"` 的结局证据，产品代码与默认返回未改。
 - 未验：一对面共享多段、跨缝涉及多对面、同半径不同圆、模型改型后旧边失效的更多组合；Creo 9/12.4、WorkBuddy 黑盒。

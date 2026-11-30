@@ -148,6 +148,20 @@ def round_plan(selector: dict, label: str) -> list:
     ]
 
 
+async def job_evidence(runner: LiveRunner, job_id: str, terminal: dict) -> dict:
+    """Pick the view that still carries outcome evidence for this job.
+
+    A block-with-hole manifest exceeds the 32 KiB full-detail budget, so
+    ``creo_get_job`` pages it and the page has no top-level ``result``.
+    ``detail="compact"`` always keeps saved/reload and failure evidence, so it
+    is read only when the full view was paged.
+    """
+    if isinstance(terminal.get("result"), dict):
+        return terminal
+    compact = await runner.call("creo_get_job", {"job_id": job_id, "detail": "compact"})
+    return compact if isinstance(compact.get("result"), dict) else terminal
+
+
 async def create_base(runner: LiveRunner, key: str) -> dict:
     name = unique_name("of_hole")
     created = await runner.submit(
@@ -156,6 +170,7 @@ async def create_base(runner: LiveRunner, key: str) -> dict:
         {"model_name": name, "model_type": "part", "operations": block_with_hole_plan()},
     )
     terminal = await runner.wait_job(created["job_id"], budget=HANG_BUDGET_SECONDS)
+    evidence_terminal = await job_evidence(runner, created["job_id"], terminal)
     snapshot = await runner.snapshot(created["model_id"])
     inspection = runner.inspection(snapshot)
     revision = revision_of(terminal, snapshot)
@@ -169,7 +184,7 @@ async def create_base(runner: LiveRunner, key: str) -> dict:
         "model_id": created["model_id"],
         "base_job_id": created["job_id"],
         "base_status": terminal.get("status"),
-        "base_saved_reload": saved_reload(terminal),
+        "base_saved_reload": saved_reload(evidence_terminal),
         "revision": revision,
         "volume_mm3": runner.volume(snapshot),
         "top_face_id": top.get("id") if top else None,
@@ -189,6 +204,7 @@ async def round_on(runner: LiveRunner, key: str, base: dict, selector: dict) -> 
         },
     )
     terminal = await runner.wait_job(response["job_id"], budget=HANG_BUDGET_SECONDS)
+    evidence_terminal = await job_evidence(runner, response["job_id"], terminal)
     snapshot = await runner.snapshot(base["model_id"])
     revision = revision_of(terminal, snapshot)
     if isinstance(revision, int):
@@ -196,8 +212,8 @@ async def round_on(runner: LiveRunner, key: str, base: dict, selector: dict) -> 
     return {
         "job_id": response["job_id"],
         "job_status": terminal.get("status"),
-        "message": message_text(terminal),
-        "saved_reload": saved_reload(terminal),
+        "message": message_text(evidence_terminal),
+        "saved_reload": saved_reload(evidence_terminal),
         "revision": revision,
         "volume_mm3": runner.volume(snapshot),
     }
