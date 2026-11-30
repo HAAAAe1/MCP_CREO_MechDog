@@ -93,3 +93,4 @@
   - 能力声明：`creo_capabilities` 的 `surface_loft.routes.resident_panel` 新增 `capabilities`（`precheck=true`、`auto_reverse=false`、`guide_tangent=false`）与 `unsupported`（`boundary_conditions`/`template`/`auto_reverse` 各自原因），并同步修正 `surface_loft` 能力文本中 “opposed guide is asked to be reversed” 的旧措辞为“reported, blocking=false”。
   - 定稿构建与冒烟：`bridge.py build` 源码指纹回到 `39b09095…`（与 3B/3A 证据同一源码），回调载荷 `85cb7208…`；Creo 20:57:50 重启（`trail.txt.42` 记 `started via registry`），面板放样冒烟 1 轮 4 票 code 0、`exit_observation.method=command_bracket`、`entering=0`、无 `.tmp`（`build/check_panel_rounds.py "2026-11-30 20:58:00"`；脚本按 5 票判定的汇总标志因此为 false，属预期差异）。
   - 未测范围：相切边界的接缝角度与覆盖（本机不可达，元素树放样受 BUG-135 限制）；Constraints 页宏的真实性；Creo 9/12.4；WorkBuddy 黑盒。
+  - 提交：`cd01b549`（能力声明、工具文本与文档）；`tools/dev_check.py` 在 `cd01b549` 上通过（unit_tests passed、lint 0、unformatted 0，ruff 0.17.0 / clang-format 23.1.3）；`check_backlog_counts.py`、`check_doc_links.py` 通过。
