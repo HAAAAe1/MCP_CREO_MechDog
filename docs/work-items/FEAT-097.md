@@ -34,4 +34,5 @@
 - 2026-11-30（未提交）：`src/creo_mechdog/geometry_selectors.py` 新增 edge selector 的 `on_faces:[{kind:'surface',id:N},{kind:'surface',id:N}]`（按两侧邻面取交线）、`length_range_mm:[min,max]` 与 `expected_count`（默认 1）；`on_faces` 与几何锚/单面过滤互斥，`length_range_mm`/`expected_count` 仅伴随 `on_faces`。
 - `native/geometry_selectors.cpp` 新增 `selector_edge_on_faces`、`selector_edge_length` 与 `match_geometry_edge_selector` 的 `on_faces` 分支：匹配同时邻接两面的边，长度按直线段/圆弧实测，`length_range_mm` 过滤，命中数等于 `expected_count`（默认 1）且唯一时选中，否则拒绝并在诊断列出候选边 id/长度/邻面。
 - 单测：`tests/unit/test_geometry_selectors.py` 新增 3 例（on_faces 锚、形状/范围校验、长度/预期数要求 on_faces），专项 34/34 通过；`bridge.py build` 编译通过；Ruff check/format 通过。
-- 未验：本机 Creo 10 实机（唯一交线/一对多段/跨缝多对面/同半径不同圆/模型改型后旧边失效）、Creo 9/12.4、WorkBuddy 黑盒。
+- 实机（2026-11-30，Creo 10.0.0.0）：`tools/test_feat097_on_faces.py --live` 4/4 通过——base 块 30×20×10 识别顶面/前面；`unique_intersection` 用 `on_faces` 选中唯一交线 round 成功（体积 6000→5974.2477 mm³，保存重载通过）；`length_filter`（`length_range_mm=[0,5]` 排除 30 mm 边）与 `stale_faces`（面 id 999999 无共享边）均 failed 且体积不变。报告 `build/feat097_on_faces/20261130T091125_13020984/report.json`，SHA256 `fef3f884…`。
+- 未验：一对面共享多段、跨缝涉及多对面、同半径不同圆、模型改型后旧边失效的更多组合；Creo 9/12.4、WorkBuddy 黑盒。

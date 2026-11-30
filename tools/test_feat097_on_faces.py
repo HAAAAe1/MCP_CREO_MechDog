@@ -110,11 +110,11 @@ def on_faces_selector(first: int, second: int, **extra) -> dict:
     return selector
 
 
-def round_plan(selector: dict) -> list:
+def round_plan(selector: dict, label: str = "round_shared") -> list:
     return [
         {
             "op": "round",
-            "label": "round_shared",
+            "label": label,
             "size": ROUND_SIZE,
             "references": [{"edge": selector}],
         }
@@ -157,7 +157,7 @@ async def round_on(runner: LiveRunner, key: str, base: dict, selector: dict) -> 
         {
             "model_id": base["model_id"],
             "expected_revision": expected_revision,
-            "operations": round_plan(selector),
+            "operations": round_plan(selector, f"round_{key}"),
         },
     )
     terminal = await runner.wait_job(response["job_id"], budget=HANG_BUDGET_SECONDS)
@@ -302,9 +302,11 @@ async def main_live(output: Path, run_id: str) -> int:
                 for case in ("unique_intersection", "length_filter", "stale_faces"):
                     not_verified(runner, case, base, reason)
             else:
-                await run_unique(runner, base)
+                # Refused cases first (they leave the model unchanged), then the
+                # successful round that changes the block.
                 await run_length_filter(runner, base)
                 await run_stale(runner, base)
+                await run_unique(runner, base)
         except BaseException as error:
             runner.report["stopped"] = f"{type(error).__name__}: {error}"
             runner.finish()
