@@ -14,13 +14,13 @@
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 30 |
-| 已有修复但待验收 | 105 |
+| 已有修复但待验收 | 107 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
 | 部分交付，剩余待验收 | 62 |
 | 部分交付，剩余待规划 | 18 |
-| 待规划 | 55 |
+| 待规划 | 53 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
 
@@ -178,6 +178,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-135](work-items/BUG-135.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 0.31.1 反馈：element_tree 路线 `create_code=0` 但 `ProFeatureElemtreeExtract` 返回 -18 时直接回滚。离线新增显式 `accept_unverified_completion`（默认未设置不改旧计划字节），仅在无边界条件/模板时按几何验证继续并标注 `completion_verified_by=geometry`；panel 路线与带条件计划仍拒绝。**2026-11-20 Creo 10 实测：该宿主无法补全**——`ProFeatureElemtreeCreate` 仍 -18、用创建树 redefine 返回 -1、`ProSolidRegenerate` 后 `feature_incomplete=true` 且 quilt 0，作业 `21535fea…` 以 `SURFACE_LOFT_ACCEPT_INCOMPLETE` 失败并清理新模型；Creo 10 只能走 resident_panel。剩：Creo 12.4 成功路径。 |
 | [BUG-136](work-items/BUG-136.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 0.31.1 反馈：`mate_offset`/`align` 被当圆柱面要求、文案不写实际约束类型。离线按 mate/mate_offset/align/align_offset 要求平面、insert 要求圆柱、csys 跳过，并输出实际类型。**2026-11-20 本机 Creo 10 实机通过**：`test_t09_assembly_replay --live` 六类约束全通过（`mate_offset` 偏移 25→40 被观察到）；圆柱面 `mate_offset` 被拒并写 `mate_offset needs a real plane`（`7e748410…`）；平面 `insert` 仍要求 `PRO_SRF_CYL`（`d7ddf3cb…`）；`csys` succeeded + 保存重载 true（`54ab2895…`）。剩：Creo 12.4 与 Arm7 原模型 60 条配合全量。 |
 | [DEV-096](work-items/DEV-096.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 发布记录门禁此前只校验 `previous_release_commit` 的 40-hex 形状。离线新增与 `RELEASE-<ver>.md`“上一版本”行提交号的交叉校验，并在存在 `.git` 时用 `rev-parse v<previous>^{commit}` 核对标签指向；剩对现存发布记录回归与负例复核。 |
+| [FEAT-096](work-items/FEAT-096.md) | P1 | 已有修复但待验收 | 未排期 | 近邻查询回执披露计距/跳过边数、距离来源与最近点，曲面距离标粗筛值；Python 披露已实现、专项单测通过；精确曲线距离 Toolkit 待接入单通道；本机 Creo 10 实机、Creo 9/12.4 与 WorkBuddy 黑盒未验。 |
+| [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 未排期 | `geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`；本机 Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）；剩：多段/跨缝/同半径不同圆、Creo 9/12.4、WorkBuddy 黑盒。 |
 
 ## 观察中
 
@@ -366,11 +368,11 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-064](work-items/FEAT-064.md) | P3 | 待规划 | 未排期 | 受管世代清理 inspect/apply；冻结证据/幂等与引用保护后实施，不自动删除。 |
 | [FEAT-086](work-items/FEAT-086.md) | P1 | 待规划 | 未排期 | surface_loft 截面/导线接受 `curve_chain`；先查 SDK 合成接口，不可行则交付明确拒绝。 |
 | [FEAT-087](work-items/FEAT-087.md) | P1 | 待规划 | 未排期 | 按重建镜像特征的一等操作，公开反射帧规则；保留 `PRO_FEATURE` 挂死拒绝。 |
-| [FEAT-096](work-items/FEAT-096.md) | P1 | 待开发 | 未排期 | 近邻查询回执披露计距/跳过边数、距离来源与最近点，曲面距离标粗筛值；精确曲线距离若需 Toolkit 走单通道。 |
-| [FEAT-097](work-items/FEAT-097.md) | P1 | 待开发 | 未排期 | `geometry_selector` 按两侧邻面取交线、按长度范围筛选、声明预期命中数；候选超预期时给候选并拒绝建模。 |
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 
 ## 近期动态
+
+2026-11-30（第二批实现与实机验收，分支 `codex/creo9-loft-near-query`）：落地 [FEAT-096](work-items/FEAT-096.md)（近邻查询披露距离来源/最近点/跳过计数，Python 披露已实现、精确曲线距离 Toolkit 待验）与 [FEAT-097](work-items/FEAT-097.md)（`geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`）。FEAT-097 实机 4/4 通过（Creo 10.0.0.0 release 42）：唯一交线 round 成功 6000→5974.2477 mm³、保存重载通过，长度筛选与旧面 ID 正确拒绝且模型不变。第一批（Creo 9 免回调三截面放样）因本机无 Creo 9、外部 `three_smooth` 种子不在本机而保留待验。
 
 2026-11-29（本轮报告拆分与台账登记）：按本轮报告把工作拆成两条优先修复线——第一批恢复 Creo 9 免回调三截面实体放样（[BUG-034](work-items/BUG-034.md)/[FEAT-030](work-items/FEAT-030.md)/[FEAT-094](work-items/FEAT-094.md)），第二批修正近邻查询并按交线选边（[FEAT-076](work-items/FEAT-076.md)/[FEAT-085](work-items/FEAT-085.md)/[FEAT-096](work-items/FEAT-096.md)/[FEAT-097](work-items/FEAT-097.md)）。新增登记 [FEAT-096](work-items/FEAT-096.md)（精确曲线距离）、[FEAT-097](work-items/FEAT-097.md)（双邻面交线选择）、[FEAT-098](work-items/FEAT-098.md)（关联式镜像）；回填 BUG-034/FEAT-030/FEAT-094/FEAT-076/FEAT-085/FEAT-087/BUG-161/FEAT-068/BUG-162/BUG-187/FEAT-033 的复现口径与剩余范围。首轮完成标准为两份独立复核证据：Creo 9 冷启动后免回调建成三截面实体；复杂曲线上定位已知交线并完成圆角与保存重载。目标 Creo 9 环境不可用，相关验收保留待验。
 
