@@ -86,6 +86,9 @@ _ALLOWED_KEYS = frozenset(
         "full_circle",
         "feature",
         "on_face",
+        "on_faces",
+        "length_range_mm",
+        "expected_count",
         "ambiguity",
     }
 )
@@ -103,6 +106,9 @@ DESCRIPTION = (
     "point_mm hits the seam between complementary arcs of one circle); zero or multiple matches "
     "are refused. "
     "A model-space edge selector may constrain on_face:{kind:'surface',id:N}. "
+    "A model-space edge selector may instead anchor on the shared edge of two faces with "
+    "on_faces:[{kind:'surface',id:N},{kind:'surface',id:N}], optionally filtered by "
+    "length_range_mm:[min,max] and an expected_count (default 1). "
     "A model-space point_mm-only edge anchor may opt into ambiguity:'nearest', which still "
     "refuses tied distances. "
     "coordinate_space is 'model' (default) or 'assembly'; an assembly-space selector is only "
@@ -173,6 +179,12 @@ def validate_geometry_selector(value: Any, path: str = "selector") -> dict[str, 
         raise ValueError(
             f"{path}.full_circle is only valid on a circular edge selector (center_mm+radius_mm)"
         )
+    if "on_faces" in value and target != "edge":
+        raise ValueError(f"{path}.on_faces requires an edge selector")
+    if "length_range_mm" in value and target != "edge":
+        raise ValueError(f"{path}.length_range_mm requires an edge selector")
+    if "expected_count" in value and target != "edge":
+        raise ValueError(f"{path}.expected_count requires an edge selector")
 
     if "tolerance_mm" not in value:
         raise ValueError(
@@ -252,6 +264,73 @@ def validate_geometry_selector(value: Any, path: str = "selector") -> dict[str, 
             raise ValueError(
                 f"{path}.points_mm is a surface filter; an edge selector uses endpoints_mm, "
                 "point_mm, or center_mm/radius_mm for a circular edge"
+            )
+        if "on_faces" in value:
+            faces = value["on_faces"]
+            if coordinate_space != "model":
+                raise ValueError(f"{path}.on_faces requires a model-space edge selector")
+            if (
+                not isinstance(faces, (list, tuple))
+                or len(faces) != 2
+                or any(
+                    not isinstance(face, dict)
+                    or set(face) != {"kind", "id"}
+                    or face["kind"] != "surface"
+                    or type(face["id"]) is not int
+                    or not 0 <= face["id"] < 2**31
+                    for face in faces
+                )
+            ):
+                raise ValueError(
+                    f"{path}.on_faces requires exactly two {{kind:'surface',id:N}} from the "
+                    "current inspection"
+                )
+            if faces[0]["id"] == faces[1]["id"]:
+                raise ValueError(f"{path}.on_faces must name two distinct surfaces")
+            conflict = {
+                "endpoints_mm",
+                "point_mm",
+                "center_mm",
+                "radius_mm",
+                "axis",
+                "full_circle",
+                "on_face",
+            } & value.keys()
+            if conflict:
+                raise ValueError(
+                    f"{path}.on_faces names the shared edge of two faces and cannot also carry "
+                    f"{sorted(conflict)}"
+                )
+            normalized["on_faces"] = [
+                {"kind": "surface", "id": faces[0]["id"]},
+                {"kind": "surface", "id": faces[1]["id"]},
+            ]
+            if "length_range_mm" in value:
+                span = value["length_range_mm"]
+                if (
+                    not isinstance(span, (list, tuple))
+                    or len(span) != 2
+                    or any(
+                        isinstance(item, bool) or type(item) not in (int, float) for item in span
+                    )
+                ):
+                    raise ValueError(f"{path}.length_range_mm requires [min_mm, max_mm]")
+                low, high = float(span[0]), float(span[1])
+                if not math.isfinite(low) or not math.isfinite(high) or low < 0 or high < low:
+                    raise ValueError(
+                        f"{path}.length_range_mm requires 0 <= min <= max and finite values"
+                    )
+                normalized["length_range_mm"] = [low, high]
+            if "expected_count" in value:
+                expected = value["expected_count"]
+                if isinstance(expected, bool) or type(expected) is not int or expected <= 0:
+                    raise ValueError(f"{path}.expected_count must be a positive integer")
+                normalized["expected_count"] = expected
+            return normalized
+        if "length_range_mm" in value or "expected_count" in value:
+            raise ValueError(
+                f"{path}.length_range_mm/expected_count only accompany on_faces (two adjacent "
+                "surfaces whose shared edge is the anchor)"
             )
         circular_fields = ("center_mm", "radius_mm")
         if any(field in value for field in circular_fields):

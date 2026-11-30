@@ -128,6 +128,46 @@ static bool selector_edge_on_face(const J &selector, const J &edge) {
     return std::find(faces.begin(), faces.end(), selector.at("on_face").at("id")) != faces.end();
 }
 
+// FEAT-097: an edge adjacent to both named faces is their shared edge
+// (intersection line). A face is reported in an edge's adjacent_surfaces exactly
+// when the edge lies on that face's boundary.
+static bool selector_edge_on_faces(const J &selector, const J &edge) {
+    if (!edge.contains("adjacent_surfaces") || !edge.at("adjacent_surfaces").is_array())
+        return false;
+    const J &wanted = selector.at("on_faces");
+    const int id0 = wanted.at(0).at("id").get<int>();
+    const int id1 = wanted.at(1).at("id").get<int>();
+    bool has0 = false, has1 = false;
+    for (const auto &face : edge.at("adjacent_surfaces")) {
+        const int fid = face.get<int>();
+        if (fid == id0)
+            has0 = true;
+        if (fid == id1)
+            has1 = true;
+    }
+    return has0 && has1;
+}
+
+// FEAT-097: measured length of a straight or circular edge in millimetres, used
+// by the on_faces length_range_mm filter and refusal diagnostics. Returns -1
+// when the edge carries no measured length (for example a spline edge).
+static double selector_edge_length(const J &edge, double mm_scale) {
+    if (edge.contains("start") && edge.contains("end")) {
+        V a = scale(vec(edge["start"]), mm_scale);
+        V b = scale(vec(edge["end"]), mm_scale);
+        V d = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+        return sqrt(dot(d, d));
+    }
+    if (edge.contains("arc")) {
+        const J &arc = edge.at("arc");
+        const double radius = arc.at("radius").get<double>() * mm_scale;
+        const double start = arc.at("start_angle").get<double>();
+        const double finish = arc.at("end_angle").get<double>();
+        return radius * fabs(finish - start);
+    }
+    return -1.0;
+}
+
 static J selector_nearest_edges(const J &selector, const J &state, double mm_scale,
                                 const std::string &form) {
     const double pi = 3.14159265358979323846;
@@ -431,6 +471,70 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
     std::vector<double> matched_radii;
     std::vector<V> matched_normals;
     bool all_matches_are_arcs = true;
+    if (selector.contains("on_faces")) {
+        const J &faces = selector.at("on_faces");
+        const int face_id0 = faces.at(0).at("id").get<int>();
+        const int face_id1 = faces.at(1).at("id").get<int>();
+        const bool filter_length = selector.contains("length_range_mm");
+        double length_min = 0.0, length_max = 0.0;
+        if (filter_length) {
+            length_min = selector.at("length_range_mm").at(0).get<double>();
+            length_max = selector.at("length_range_mm").at(1).get<double>();
+        }
+        const int expected = selector.value("expected_count", 1);
+        for (const auto &edge : state.value("edges", J::array())) {
+            if (!selector_edge_on_faces(selector, edge))
+                continue;
+            candidates++;
+            const double length = selector_edge_length(edge, mm_scale);
+            if (filter_length && (length < 0.0 || length < length_min || length > length_max))
+                continue;
+            const int edge_id = edge.value("id", -1);
+            matches.push_back(edge_id);
+            J record = {{"id", edge_id}};
+            if (length >= 0.0)
+                record["length_mm"] = length;
+            if (edge.contains("adjacent_surfaces"))
+                record["adjacent_surfaces"] = edge.at("adjacent_surfaces");
+            matched.push_back(std::move(record));
+        }
+        if ((int)matches.size() == 1 && expected == 1) {
+            outcome.matched = true;
+            outcome.id = matches[0];
+            outcome.diagnostic = {{"target", "edge"},
+                                  {"form", "on_faces"},
+                                  {"matched_geometry_id", matches[0]},
+                                  {"candidate_count", candidates},
+                                  {"tolerance_mm", tolerance},
+                                  {"on_faces", faces}};
+            return outcome;
+        }
+        outcome.diagnostic = {{"target", "edge"},
+                              {"form", "on_faces"},
+                              {"coordinate_space", "model"},
+                              {"tolerance_mm", tolerance},
+                              {"candidate_count", candidates},
+                              {"on_faces", faces},
+                              {"expected_count", expected},
+                              {"matched_ids", J(matches)},
+                              {"matched", matched}};
+        if (matches.empty()) {
+            outcome.error = "geometry_selector edge on_faces matched none of the " +
+                            std::to_string(candidates) + " edges adjacent to both surfaces " +
+                            std::to_string(face_id0) + " and " + std::to_string(face_id1) +
+                            "; re-read creo_inspect_model edges[].adjacent_surfaces for the "
+                            "current model";
+        } else {
+            outcome.error =
+                "geometry_selector edge on_faces matched " + std::to_string(matches.size()) +
+                " edges (ids " + selector_id_list(matches) + ") between surfaces " +
+                std::to_string(face_id0) + " and " + std::to_string(face_id1) +
+                ", but expected_count=" + std::to_string(expected) +
+                "; the two faces share more (or fewer) edges than expected, so the edge is "
+                "ambiguous - narrow length_range_mm or select one edge with {kind:'edge',id:N}";
+        }
+        return outcome;
+    }
     if (circular) {
         V center = vec(selector["center_mm"]);
         const double radius = selector["radius_mm"].get<double>();

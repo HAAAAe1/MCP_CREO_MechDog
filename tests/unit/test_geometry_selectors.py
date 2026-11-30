@@ -107,6 +107,61 @@ class GeometrySelectorContractTests(unittest.TestCase):
             with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, "ambiguity"):
                 validate_geometry_selector(candidate)
 
+    def test_on_faces_anchors_the_shared_edge_of_two_surfaces(self):
+        faces = [{"kind": "surface", "id": 17}, {"kind": "surface", "id": 18}]
+        selector = {
+            "kind": "geometry_selector",
+            "target": "edge",
+            "on_faces": faces,
+            "tolerance_mm": 1e-3,
+        }
+        self.assertEqual(validate_geometry_selector(selector)["on_faces"], faces)
+        full = validate_geometry_selector(
+            {**selector, "length_range_mm": [0.0, 20.0], "expected_count": 1}
+        )
+        self.assertEqual(full["length_range_mm"], [0.0, 20.0])
+        self.assertEqual(full["expected_count"], 1)
+        for bad in (
+            {**selector, "point_mm": [0, 0, 0]},
+            {**selector, "endpoints_mm": [[0, 0, 0], [0, 0, 1]]},
+            {**selector, "center_mm": [0, 0, 0], "radius_mm": 2},
+            {**selector, "on_face": {"kind": "surface", "id": 17}},
+        ):
+            with self.subTest(selector=bad), self.assertRaisesRegex(ValueError, "on_faces"):
+                validate_geometry_selector(bad)
+
+    def test_on_faces_shape_and_range_are_validated(self):
+        base = {
+            "kind": "geometry_selector",
+            "target": "edge",
+            "on_faces": [{"kind": "surface", "id": 1}, {"kind": "surface", "id": 2}],
+            "tolerance_mm": 1e-3,
+        }
+        for bad in (
+            {**base, "on_faces": [{"kind": "surface", "id": 1}]},
+            {**base, "on_faces": [{"kind": "surface", "id": 1}, {"kind": "surface", "id": 1}]},
+            {**base, "on_faces": [{"kind": "plane", "id": 1}, {"kind": "surface", "id": 2}]},
+            {**base, "coordinate_space": "assembly"},
+            {**base, "length_range_mm": [5, 2]},
+            {**base, "length_range_mm": [0]},
+            {**base, "length_range_mm": [0, -1]},
+            {**base, "expected_count": 0},
+            {**base, "expected_count": "1"},
+            {**base, "expected_count": True},
+        ):
+            with self.subTest(selector=bad), self.assertRaises(ValueError):
+                validate_geometry_selector(bad)
+
+    def test_length_range_and_expected_count_require_on_faces(self):
+        for bad in (
+            edge_selector(length_range_mm=[0, 1]),
+            edge_selector(expected_count=1),
+            surface_selector(on_faces=[{"kind": "surface", "id": 1}, {"kind": "surface", "id": 2}]),
+            surface_selector(length_range_mm=[0, 1]),
+        ):
+            with self.subTest(selector=bad), self.assertRaises(ValueError):
+                validate_geometry_selector(bad)
+
     def test_unknown_key_and_missing_tolerance_are_refused(self):
         for bad in (
             edge_selector(tolerance=1e-3),

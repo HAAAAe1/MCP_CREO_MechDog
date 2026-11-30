@@ -4,7 +4,7 @@
 
 优先级：P1
 
-状态：待开发
+状态：开发中（Python 验证与 native 匹配已实现，实机未验）
 
 目标版本：未排期
 
@@ -31,4 +31,7 @@
 
 ## 实现与证据
 
-待实现。
+- 2026-11-30（未提交）：`src/creo_mechdog/geometry_selectors.py` 新增 edge selector 的 `on_faces:[{kind:'surface',id:N},{kind:'surface',id:N}]`（按两侧邻面取交线）、`length_range_mm:[min,max]` 与 `expected_count`（默认 1）；`on_faces` 与几何锚/单面过滤互斥，`length_range_mm`/`expected_count` 仅伴随 `on_faces`。
+- `native/geometry_selectors.cpp` 新增 `selector_edge_on_faces`、`selector_edge_length` 与 `match_geometry_edge_selector` 的 `on_faces` 分支：匹配同时邻接两面的边，长度按直线段/圆弧实测，`length_range_mm` 过滤，命中数等于 `expected_count`（默认 1）且唯一时选中，否则拒绝并在诊断列出候选边 id/长度/邻面。
+- 单测：`tests/unit/test_geometry_selectors.py` 新增 3 例（on_faces 锚、形状/范围校验、长度/预期数要求 on_faces），专项 34/34 通过；`bridge.py build` 编译通过；Ruff check/format 通过。
+- 未验：本机 Creo 10 实机（唯一交线/一对多段/跨缝多对面/同半径不同圆/模型改型后旧边失效）、Creo 9/12.4、WorkBuddy 黑盒。
