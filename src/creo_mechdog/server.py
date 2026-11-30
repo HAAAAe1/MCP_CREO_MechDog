@@ -3756,24 +3756,31 @@ async def creo_surface_trim(
     label: str,
     target: dict[str, Any],
     tool: dict[str, Any],
-    keep_side: Literal["one", "two"],
+    keep_side: Literal["one", "two"] | None = None,
+    keep_near_point: list[float] | None = None,
 ) -> dict[str, Any]:
     """Trim one quilt with another quilt, a datum plane or a curve.
 
     target is one quilt ({kind:'quilt',id:...} or {kind:'quilt_feature',label:...});
     tool is one quilt, one datum plane or one curve ({kind:'curve',id:...}, which is
-    how a projected curve trims the quilt it was projected onto). keep_side is 'one'
-    or 'two'; the physical side is read back through kept_side_basis instead of being
-    named after a GUI view. For a curve tool the two sides follow the curve direction,
-    so kept_side_basis reports side_reference='curve_direction' and no tool_normal.
+    how a projected curve trims the quilt it was projected onto). Exactly one of
+    keep_side ('one'/'two') or keep_near_point ([x,y,z] in mm, FEAT-102) names the
+    side to keep: the point is projected onto the target quilt, the signed distance
+    of that projection to the tool decides the flag, and the receipt reports
+    keep_near_point.projection_kept plus retained_area_mm2. A projection on or
+    within 0.001 mm of the cut line is refused with "无法判断保留侧" before any
+    feature is built. keep_near_point needs a datum plane or a single-face quilt
+    tool (no curve, no offset). With keep_side, the physical side is read back
+    through kept_side_basis instead of being named after a GUI view. For a curve
+    tool the two sides follow the curve direction, so kept_side_basis reports
+    side_reference='curve_direction' and no tool_normal.
     """
-    return await invoke(
-        general.submit,
-        [dict(op="surface_trim", label=label, target=target, tool=tool, keep_side=keep_side)],
-        model_id,
-        None,
-        expected_revision,
-    )
+    operation = dict(op="surface_trim", label=label, target=target, tool=tool)
+    if keep_near_point is not None:
+        operation["keep_near_point"] = keep_near_point
+    else:
+        operation["keep_side"] = keep_side
+    return await invoke(general.submit, [operation], model_id, None, expected_revision)
 
 
 @mcp.tool(annotations=CREATE)

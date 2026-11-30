@@ -64,6 +64,10 @@ SURFACE_TRIM_KEYS = (
     "kept_quilt_visit_code",
     "kept_side_basis",
     "regeneration",
+    # FEAT-102: the reference-point receipt and the retained area.
+    "retained_area_mm2",
+    "retained_area_status",
+    "keep_near_point",
 )
 
 #: Keys produced by native/surfaces.cpp::generic_surface_offset (BUG-112

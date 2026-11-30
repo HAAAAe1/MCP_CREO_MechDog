@@ -66,13 +66,21 @@ class SurfaceTrimOp(StrictModel):
     ``keep_side``
     is ``one``/``two`` only — its physical direction is read back through
     ``kept_side_basis`` instead of being named after a GUI view.
+    FEAT-102: ``keep_near_point=[x, y, z]`` (mm) is the alternative; the
+    native side decides the flag from the point's projection and reports
+    ``keep_near_point.projection_kept`` plus ``retained_area_mm2``.
     """
 
     op: Literal["surface_trim"]
     label: Label
     target: dict[str, Any]
     tool: dict[str, Any]
-    keep_side: Literal["one", "two"]
+    keep_side: Literal["one", "two"] | None = None
+    # FEAT-102: name the region to keep with a reference point instead of a
+    # one/two flag. The native side decides the flag from the point's
+    # projection onto the target quilt and verifies after the trim that the
+    # projection still belongs to the retained region.
+    keep_near_point: Point3 | None = None
     # FEAT-039/S07: the documented thin-trim route offsets the trimming
     # surface by a distance before it cuts (ProTrim.h §4.1). The distance and
     # its direction are given explicitly, never derived from a GUI view.
@@ -81,6 +89,22 @@ class SurfaceTrimOp(StrictModel):
 
     @model_validator(mode="after")
     def valid_references(self):
+        if (self.keep_side is None) == (self.keep_near_point is None):
+            raise ValueError(
+                "surface_trim needs exactly one of keep_side or keep_near_point; pass the "
+                "one/two flag or the [x, y, z] point to keep near, not both and not neither"
+            )
+        if self.keep_near_point is not None:
+            if self.tool.get("kind") not in ("datum_plane", "quilt", "quilt_feature"):
+                raise ValueError(
+                    "surface_trim keep_near_point needs a datum plane or a quilt tool; a curve "
+                    "tool has no normal to decide a side from"
+                )
+            if self.offset_mm is not None:
+                raise ValueError(
+                    "surface_trim keep_near_point is not combined with offset_mm; thin trim "
+                    "writes no keep_side at all"
+                )
         problem = quilt_reference_problem(self.target, allow_datum_plane=False)
         if problem:
             raise ValueError(f"surface_trim target {problem}")

@@ -83,7 +83,55 @@ class SurfaceTrimSchemaTests(unittest.TestCase):
             validate_operations([trim_operation(keep_side="both")])
 
     def test_rejects_missing_keep_side(self):
+        # FEAT-102: neither keep_side nor keep_near_point still names no side.
         operation = trim_operation()
+        del operation["keep_side"]
+        with self.assertRaisesRegex(ValueError, "exactly one of keep_side or keep_near_point"):
+            validate_operations([operation])
+
+    def test_accepts_keep_near_point_with_datum_plane_tool(self):
+        # FEAT-102 step 1: the point replaces the one/two flag.
+        operation = trim_operation(tool=dict(PLANE_TOOL), keep_side=None, keep_near_point=[5, 0, 0])
+        del operation["keep_side"]
+        validated = validate_operations([operation])
+        self.assertNotIn("keep_side", validated[0])
+        self.assertEqual(validated[0]["keep_near_point"], [5.0, 0.0, 0.0])
+
+    def test_accepts_keep_near_point_with_quilt_tool(self):
+        operation = trim_operation(keep_side=None, keep_near_point=[5, 0, 0])
+        del operation["keep_side"]
+        validated = validate_operations([operation])
+        self.assertEqual(validated[0]["keep_near_point"], [5.0, 0.0, 0.0])
+
+    def test_rejects_keep_near_point_together_with_keep_side(self):
+        with self.assertRaisesRegex(ValueError, "exactly one of keep_side or keep_near_point"):
+            validate_operations([trim_operation(keep_near_point=[5, 0, 0])])
+
+    def test_rejects_keep_near_point_with_curve_tool(self):
+        operation = trim_operation(tool={"kind": "curve", "id": 41}, keep_near_point=[5, 0, 0])
+        del operation["keep_side"]
+        with self.assertRaisesRegex(ValueError, "curve tool has no normal"):
+            validate_operations([operation])
+
+    def test_rejects_keep_near_point_with_offset(self):
+        operation = trim_operation(
+            tool=dict(PLANE_TOOL),
+            keep_near_point=[5, 0, 0],
+            offset_mm=2.0,
+            offset_side="one",
+        )
+        del operation["keep_side"]
+        with self.assertRaisesRegex(ValueError, "offset_mm"):
+            validate_operations([operation])
+
+    def test_rejects_keep_near_point_with_wrong_length(self):
+        operation = trim_operation(tool=dict(PLANE_TOOL), keep_near_point=[5, 0])
+        del operation["keep_side"]
+        with self.assertRaises(ValueError):
+            validate_operations([operation])
+
+    def test_rejects_keep_near_point_with_non_numeric_entries(self):
+        operation = trim_operation(tool=dict(PLANE_TOOL), keep_near_point=[5, "x", 0])
         del operation["keep_side"]
         with self.assertRaises(ValueError):
             validate_operations([operation])
@@ -241,6 +289,32 @@ class SurfaceTrimNativeSourceTests(unittest.TestCase):
         driver = DRIVER.read_text(encoding="utf-8")
         self.assertIn('"trim"', driver)
         self.assertRegex(driver, r"(?s)CASES = \([^)]*\"trim\"")
+
+    def test_native_decides_and_verifies_keep_near_point(self):
+        # FEAT-102 steps 1+2: the flag is decided from the point's projection,
+        # refused near the cut line before any feature is built, and verified
+        # against the retained quilt afterwards.
+        source = SURFACE_TRIM.read_text(encoding="utf-8")
+        self.assertIn('#include "trim_keep_point.h"', source)
+        self.assertIn("keep_point_project", source)
+        self.assertIn("keep_point_tool_distance", source)
+        self.assertIn("ProSurfaceUvpntVerify", source)
+        self.assertIn("mechdog::decide_keep_point", source)
+        self.assertIn("mechdog::keep_side_for", source)
+        self.assertIn("无法判断保留侧", source)
+        self.assertIn("projection_kept", source)
+        self.assertIn("retained_area_mm2", source)
+        self.assertIn("decided_keep_side", source)
+        # The post-trim failure is raised after the receipt was staged, so the
+        # job-level rollback restores the model and the evidence survives.
+        self.assertIn("kept the opposite side", source)
+        header = (ROOT / "native" / "trim_keep_point.h").read_text(encoding="utf-8")
+        self.assertIn("kTrimSideToleranceMm = 1e-3", header)
+        # Projection keys survive the compact job projection.
+        from creo_mechdog.job_projection import SURFACE_TRIM_KEYS
+
+        for key in ("keep_near_point", "retained_area_mm2", "retained_area_status"):
+            self.assertIn(key, SURFACE_TRIM_KEYS)
 
 
 if __name__ == "__main__":
