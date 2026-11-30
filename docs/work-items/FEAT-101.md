@@ -83,4 +83,5 @@
   - `--step 3B`：报告 `build/feat101_3b/20261130T202709.json`，**51/51 通过**。直线组 `lines_verdict_compared_on_the_raster`：同一朝向 400 点最大偏差 `0.0 mm`、内部 Z=10/30 截线 `0.0 mm`，其余 7 种朝向 38–53.74 mm（排除重参数化歧义），verdict `kernel_aligns_reversed_guide`；样条组 A 重复 5 次均 5 票 code 0、B 点序反转后 verdict 同为 `kernel_aligns_reversed_guide`。
   - `--step 3A`：报告 `build/feat101_3a/20261130T202925.json`，**31/31 通过**。反向组由 3A 的“拒绝”更新为“报告不阻断”：作业成功、保存重载验证通过，`precheck.blocking=false`、finding `blocking=false`、`suggested_reverse=[2]`，`orders` 记 `[forward, reverse]`、`section_order=[[1,2,3],[3,2,1]]`；漏交/多交两组仍提交前拒绝且面板未打开。
   - 同一会话面板轮次（`build/check_panel_rounds.py "2026-11-30 20:18:00"`）：10 轮全部 5 票 code 0、`exit_observation.method=command_bracket`、`panel_exit.entering=0`、无 `.tmp`、`callback_result.json` 450 B，与 BUG-210 修复后预期一致。
+  - 提交：`c9cfaf2c`（3B 行为与文档，含 `loft_precheck.h`/`loft_precheck_sdk.h`/`surface_curvature.cpp`/`server.py`/驱动/单测/REFERENCE_SYNTAX/G5/本卡与 BACKLOG）；`6a91ad5f`（独立缺陷 BUG-210 的修复与卡）；格式检查：ruff check/format 全量通过，`clang-format 23.1.3 --dry-run --Werror` 对三个原生文件通过。
   - 未测范围：与上文 3B 相同；本轮未重复 3C/3D。
