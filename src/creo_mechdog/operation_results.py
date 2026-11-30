@@ -936,6 +936,7 @@ def annotate_native_result(
     annotate_kept_side_basis(result)
     annotate_surface_group(result)
     annotate_surface_curvature(result)
+    annotate_surface_quality(result)
     annotate_sketch_origin_diagnostics(result)
     annotate_sketch_shifted(result)
     annotate_cut_geometry_context(result)
@@ -1904,6 +1905,13 @@ def _normalize_open_edge_record(record: dict[str, Any], mm_known: bool) -> dict[
     points = [_open_edge_point(end) for end in ends] if isinstance(ends, list) else []
     valid = len(points) == 2 and all(point is not None for point in points)
     item["endpoints_mm"] = points if mm_known and valid else None
+    if "midpoint_mm" in item:
+        mid = _open_edge_point(item.get("midpoint_mm"))
+        item["midpoint_mm"] = mid if mm_known else None
+    if "normal" in item:
+        item["normal"] = _open_edge_point(item.get("normal"))
+    if "inward_direction" in item:
+        item["inward_direction"] = _open_edge_point(item.get("inward_direction"))
     return item
 
 
@@ -2371,3 +2379,122 @@ def surface_group_failure_payload(
             "owns the measured boundary; this failure writes nothing and keeps no lock."
         ),
     }
+
+
+SURFACE_QUALITY_SAMPLE_NOTE = (
+    "Per-sample rows are omitted by default to stay within the MCP result budget; "
+    "call again with include_samples=true to receive every point."
+)
+
+
+def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
+    """Enforce §4.4.1 on one surface_quality_inspect receipt (FEAT-099)."""
+    if not isinstance(receipt, dict):
+        return None
+    cleaned = dict(receipt)
+    seam = cleaned.get("seam")
+    if isinstance(seam, dict):
+        s = dict(seam)
+        status = s.get("status")
+        mm_known = isinstance(status, dict) and status.get("scale_to_mm_known") is True
+        gap_ok = _status_is_available(status) and status.get("gap_available") is True and mm_known
+        ang_ok = (
+            _status_is_available(status) and status.get("angle_available") is True and mm_known
+        )
+        gap_val = _finite_scalar(s.get("max_gap_mm"))
+        s["max_gap_mm"] = gap_val if gap_ok and gap_val is not None else None
+        if not gap_ok:
+            s["worst_gap_mm"] = None
+        ang_val = _finite_scalar(s.get("max_normal_angle_deg"))
+        s["max_normal_angle_deg"] = ang_val if ang_ok and ang_val is not None else None
+        if not ang_ok:
+            s["worst_angle"] = None
+        cleaned["seam"] = s
+    smoothness = cleaned.get("smoothness")
+    if isinstance(smoothness, dict):
+        sm = dict(smoothness)
+        sm_status = sm.get("status")
+        sm_ok = _status_is_available(sm_status) and sm_status.get("scale_to_mm_known") is True
+        if not sm_ok:
+            sm["all_smooth"] = None
+        faces = sm.get("faces")
+        if isinstance(faces, list):
+            projected = []
+            for face in faces:
+                if not isinstance(face, dict):
+                    projected.append(face)
+                    continue
+                fc = dict(face)
+                f_ok = _status_is_available(fc.get("status")) and sm_ok
+                for key in (
+                    "max_abs_curvature_per_mm",
+                    "max_jump_per_mm",
+                    "median_jump_per_mm",
+                    "threshold_used_per_mm",
+                ):
+                    val = _finite_scalar(fc.get(key))
+                    fc[key] = val if f_ok and val is not None else None
+                if not f_ok:
+                    fc["smooth"] = None
+                    fc["flagged_pairs"] = None
+                    fc["flagged_samples"] = None
+                    fc["hotspots"] = []
+                projected.append(fc)
+            sm["faces"] = projected
+        cleaned["smoothness"] = sm
+    return cleaned
+
+
+def annotate_surface_quality(result: dict[str, Any]) -> dict[str, Any]:
+    """Project surface_quality_inspect receipts before persistence."""
+    operations = result.get("operations")
+    if not isinstance(operations, list):
+        return result
+    for operation in operations:
+        if isinstance(operation, dict) and operation.get("op") == "surface_quality_inspect":
+            cleaned = normalize_surface_quality(operation)
+            if cleaned is not None:
+                operation.clear()
+                operation.update(cleaned)
+    return result
+
+
+def surface_quality_readout(receipt: dict[str, Any], include_samples: bool = False) -> dict:
+    """Publish seam/smoothness summary; per-sample rows only on explicit request."""
+    result = normalize_surface_quality(receipt) or dict(receipt)
+    omitted = 0
+    seam = result.get("seam")
+    if isinstance(seam, dict):
+        s = dict(seam)
+        samples = s.pop("samples", None)
+        if include_samples and samples is not None:
+            s["samples"] = samples
+        elif isinstance(samples, list):
+            omitted += len(samples)
+            s["samples_omitted"] = len(samples)
+        result["seam"] = s
+    smoothness = result.get("smoothness")
+    if isinstance(smoothness, dict):
+        sm = dict(smoothness)
+        faces = sm.get("faces")
+        if isinstance(faces, list):
+            projected = []
+            for face in faces:
+                if not isinstance(face, dict):
+                    projected.append(face)
+                    continue
+                fc = dict(face)
+                samples = fc.pop("samples", None)
+                if include_samples and samples is not None:
+                    fc["samples"] = samples
+                elif isinstance(samples, list):
+                    omitted += len(samples)
+                    fc["samples_omitted"] = len(samples)
+                projected.append(fc)
+            sm["faces"] = projected
+        result["smoothness"] = sm
+    result["samples_included"] = include_samples
+    result["omitted_sample_count"] = 0 if include_samples else omitted
+    if not include_samples:
+        result["samples_note"] = SURFACE_QUALITY_SAMPLE_NOTE
+    return result

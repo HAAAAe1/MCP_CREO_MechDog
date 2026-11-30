@@ -277,6 +277,13 @@ SURFACE_CURVATURE_KEYS = (
     "g1_points",
 )
 
+SURFACE_QUALITY_KEYS = (
+    "unit_name",
+    "length_scale_to_mm",
+    "seam",
+    "smoothness",
+)
+
 #: Keys produced by native/surfaces.cpp::generic_surface_solid. ``closure`` is
 #: the measured ProQuiltVolumeEval receipt (available/query_code/reason).
 SOLIDIFY_KEYS = (
@@ -333,6 +340,7 @@ _OPERATION_CRITERIA: dict[str, tuple[str, ...]] = {
     "surface_round": SURFACE_ROUND_KEYS,
     "surface_group_measure": SURFACE_GROUP_KEYS,
     "surface_curvature": SURFACE_CURVATURE_KEYS,
+    "surface_quality_inspect": SURFACE_QUALITY_KEYS,
     "surface_offset": SURFACE_OFFSET_KEYS,
     "project_curve": PROJECT_CURVE_KEYS,
     "solidify": SOLIDIFY_KEYS,

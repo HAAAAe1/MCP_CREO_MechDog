@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **296**（BUG **155**、FEAT **95**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **297**（BUG **155**、FEAT **96**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 30 |
-| 已有修复但待验收 | 107 |
+| 已有修复但待验收 | 108 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -85,6 +85,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-208](work-items/BUG-208.md) | P1 | 已有修复但待验收 | 0.51.1 | `boolean_bodies` 支持活动初始体 `-5778`（4625.0 mm³、1 实体、重载通过）与空 `-5778` 拒绝（`BOOLEAN_BODY_NOT_FOUND`）及正+正对照（12000.0 mm³）。2026-11-29 派工 D：空钣金体清理对 `ProSolidBodyDelete=-1`（Creo 10 空初始体 -5778 不可删）改为跳过并披露（`EMPTY_BODY_DELETE_SKIPPED` + `empty_body_cleanup{deleted,skipped}`），D1 增料修复实机 V=2500（job `67c19380`）；钣金体 target 的 `boolean_bodies(union)` 在 Creo 10 与 12.4 均安全回滚拒绝（job `8dd611c8`），一体成形门禁保持（`44f44b36`）。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-209](work-items/BUG-209.md) | P2 | 已有修复但待验收 | 0.50.0 | `known_limitations` 披露相切/相交轮廓限制，共享边/点接触/自交三例提交前报错、合法嵌套 `1680.0 mm³` Creo 10 重载通过；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-095](work-items/FEAT-095.md) | P2 | 已有修复但待验收 | 0.50.0 | 新增状态轮询 `detail="compact"`（实测缩减 90.7%–92.9% 至 1.2–1.9 KiB）及 20 操作计划体量量化；剩：WorkBuddy 黑盒与默认值变更兼容性评估。 |
+| [FEAT-099](work-items/FEAT-099.md) | P2 | 已有修复但待验收 | 未排期 | 查边与接缝体检：扩展 `creo_measure_surface_group` 开放边 `midpoint_mm`/`normal`/`inward_direction`，新增 `creo_inspect_surface_quality`；2026-11-30 离线单测与 Creo 实机全过（矩形/带孔板、贴合/0.5 mm 缝隙/30° 折角/局部重合、平面/R20 圆柱/局部波纹，281 s）；剩：WorkBuddy 黑盒与合入 `main` 发布。 |
 | [BUG-198](work-items/BUG-198.md) | P1 | 已有修复但待验收 | 0.49.0 | 修复 Windows JSON 原子替换把缺失目标/瞬时 `stat` 锁误判为永久 WinError 5 及 `.tmp` 清理失败，`dev_check` 4592 单测通过；剩：真实索引器/杀软锁与 WorkBuddy 黑盒。 |
 | [BUG-199](work-items/BUG-199.md) | P0 | 已有修复但待验收 | 0.49.0 | 补全 Job Object 实测探测/Explorer 脱离、`tid==0` 防护、`owner_liveness`、`cancel_job` PID/128、`confirm_panel_closed` 死所有者解锁及模态框日志，Creo 10 断连清锁通过；剩：`WinSta0\Default` 断连保活、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-200](work-items/BUG-200.md) | P1 | 已有修复但待验收 | 0.49.0 | 移除 115 s 硬编码超时，落地可配/自适应 `utility_worker_timeout_seconds`（300–3600 s）及超时强杀证据，单测通过；剩：大模型实机加载与 WorkBuddy 黑盒。 |

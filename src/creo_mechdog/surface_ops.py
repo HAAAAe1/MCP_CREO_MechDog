@@ -9,6 +9,7 @@ re-exports these classes, so both import paths stay valid.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -1142,4 +1143,115 @@ class SurfaceCurvatureOp(StrictModel):
                 raise ValueError(f"surface_curvature {problem}")
         if len(self.faces) == 2 and self.faces[0] == self.faces[1]:
             raise ValueError("surface_curvature faces must be two different member faces")
+        return self
+
+
+SURFACE_QUALITY_MIN_EDGE_SAMPLES = 5
+SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129
+SURFACE_QUALITY_MIN_DENSITY = 5
+SURFACE_QUALITY_MAX_DENSITY = 50
+
+
+def _id_ref_problem(reference: Any, expected_kind: str, label: str) -> str | None:
+    if not isinstance(reference, dict):
+        return f"{label} must be {{kind:'{expected_kind}',id:N}}"
+    if reference.get("kind") != expected_kind:
+        return f"{label} must be {{kind:'{expected_kind}',id:N}}"
+    if set(reference) != {"kind", "id"}:
+        return f"{label} accepts only kind and id"
+    value = reference.get("id")
+    if type(value) is not int or not 0 <= value <= 2147483647:
+        return f"{label}.id must be a nonnegative 32-bit integer"
+    return None
+
+
+class SurfaceQualityInspectOp(StrictModel):
+    """Read-only two-edge seam inspection and face smoothness check (FEAT-099)."""
+
+    op: Literal["surface_quality_inspect"]
+    edges: Annotated[list[dict[str, Any]], Field(min_length=2, max_length=2)] | None = None
+    faces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=8)] | None = None
+    edge_samples: int = 33
+    tolerance_mm: float = 0.01
+    gap_search_mm: float = 1.0
+    angle_tolerance_deg: float = 0.5
+    smoothness_density: int = 15
+    curvature_jump_threshold_per_mm: float = 0.005
+    curvature_relative_factor: float = 3.0
+
+    @field_validator("edge_samples", mode="before")
+    @classmethod
+    def check_edge_samples(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(
+                "surface_quality_inspect edge_samples must be an integer between "
+                f"{SURFACE_QUALITY_MIN_EDGE_SAMPLES} and {SURFACE_QUALITY_MAX_EDGE_SAMPLES}"
+            )
+        if not SURFACE_QUALITY_MIN_EDGE_SAMPLES <= value <= SURFACE_QUALITY_MAX_EDGE_SAMPLES:
+            raise ValueError(
+                "surface_quality_inspect edge_samples must be between "
+                f"{SURFACE_QUALITY_MIN_EDGE_SAMPLES} and {SURFACE_QUALITY_MAX_EDGE_SAMPLES}"
+            )
+        return value
+
+    @field_validator("smoothness_density", mode="before")
+    @classmethod
+    def check_smoothness_density(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(
+                "surface_quality_inspect smoothness_density must be an integer between "
+                f"{SURFACE_QUALITY_MIN_DENSITY} and {SURFACE_QUALITY_MAX_DENSITY}"
+            )
+        if not SURFACE_QUALITY_MIN_DENSITY <= value <= SURFACE_QUALITY_MAX_DENSITY:
+            raise ValueError(
+                "surface_quality_inspect smoothness_density must be between "
+                f"{SURFACE_QUALITY_MIN_DENSITY} and {SURFACE_QUALITY_MAX_DENSITY}"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def validate_targets_and_bounds(self):
+        if self.edges is None and self.faces is None:
+            raise ValueError("surface_quality_inspect requires edges and/or faces")
+        if self.edges is not None:
+            if len(self.edges) != 2:
+                raise ValueError("surface_quality_inspect edges must contain exactly 2 items")
+            for idx, ref in enumerate(self.edges):
+                problem = _id_ref_problem(ref, "edge", f"edges[{idx}]")
+                if problem:
+                    raise ValueError(f"surface_quality_inspect {problem}")
+            if self.edges[0]["id"] == self.edges[1]["id"]:
+                raise ValueError("surface_quality_inspect edges must be two distinct edges")
+        if self.faces is not None:
+            seen: set[int] = set()
+            for idx, ref in enumerate(self.faces):
+                problem = _id_ref_problem(ref, "surface", f"faces[{idx}]")
+                if problem:
+                    raise ValueError(f"surface_quality_inspect {problem}")
+                sid = ref["id"]
+                if sid in seen:
+                    raise ValueError("surface_quality_inspect faces must be distinct")
+                seen.add(sid)
+        for name in (
+            "tolerance_mm",
+            "gap_search_mm",
+            "angle_tolerance_deg",
+            "curvature_jump_threshold_per_mm",
+            "curvature_relative_factor",
+        ):
+            val = getattr(self, name)
+            if not math.isfinite(val):
+                raise ValueError(f"surface_quality_inspect {name} must be finite")
+        if not (self.tolerance_mm > 0.0) or not (self.gap_search_mm >= self.tolerance_mm):
+            raise ValueError(
+                "surface_quality_inspect needs tolerance_mm > 0 and gap_search_mm >= tolerance_mm"
+            )
+        if not (self.angle_tolerance_deg >= 0.0):
+            raise ValueError("surface_quality_inspect angle_tolerance_deg must be >= 0")
+        if not (self.curvature_jump_threshold_per_mm > 0.0):
+            raise ValueError(
+                "surface_quality_inspect curvature_jump_threshold_per_mm must be > 0"
+            )
+        if not (self.curvature_relative_factor >= 1.0):
+            raise ValueError("surface_quality_inspect curvature_relative_factor must be >= 1.0")
         return self

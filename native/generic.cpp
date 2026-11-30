@@ -7738,6 +7738,7 @@ static J choice_inspection(const J &holder, const char *key);
 #include "surface_trim.cpp"
 #include "surface_group.cpp"
 #include "surface_curvature.cpp"
+#include "surface_quality.cpp"
 #include "surface_loft_panel.h"
 // BUG-120/D2: the curve-reference rules and their Toolkit adapter. Generic.cpp is
 // the only compile unit with the Toolkit headers, so the adapter rides here.
@@ -8088,6 +8089,8 @@ static void execute_operation_body(const J &op) {
         generic_surface_group_measure(op);
     else if (kind == "surface_curvature")
         generic_surface_curvature(op);
+    else if (kind == "surface_quality_inspect")
+        generic_surface_quality_inspect(op);
     else if (kind == "quilt_merge")
         generic_quilt_merge(op);
     else if (kind == "project_curve")
@@ -8382,7 +8385,8 @@ static void execute_operation_body(const J &op) {
     } else if (kind != "regenerate" && kind != "save")
         throw std::runtime_error("Operation is not implemented: " + kind);
     if (kind != "export" && kind != "dump_tree" && kind != "udf_inspect" &&
-        kind != "mass_properties" && kind != "surface_group_measure" && kind != "surface_curvature")
+        kind != "mass_properties" && kind != "surface_group_measure" &&
+        kind != "surface_curvature" && kind != "surface_quality_inspect")
         CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
     const bool needs_full_post_state =
         has_staged_operation_result &&

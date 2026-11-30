@@ -3068,7 +3068,10 @@ async def creo_measure_surface_group(
 
     group.open_edge_records lists the open boundary edges themselves (FEAT-065
     T1b, live-verified on Creo 12.4.0.0): edge_id, surface_id, quilt_id,
-    length_mm and endpoints_mm [[x,y,z],[x,y,z]] per edge. This is where a quilt
+    length_mm, endpoints_mm [[x,y,z],[x,y,z]], midpoint_mm [x,y,z], surface
+    normal [nx,ny,nz] at the midpoint, and inward_direction [ix,iy,iz] (the
+    unit vector tangent to the face pointing from the edge into the material).
+    This is where a quilt
     edge id for creo_surface_loft {kind:'edge',id:N} comes from, since
     creo_inspect_model lists solid edges only; pick the edge by its endpoints. At most 32 records
     are listed; open_edge_records_total always equals open_edges and
@@ -3121,6 +3124,47 @@ async def creo_measure_surface_curvature(
         target,
         faces,
         samples_per_direction,
+        include_samples,
+    )
+
+
+@mcp.tool(annotations=READ)
+async def creo_inspect_surface_quality(
+    model_id: str,
+    edges: Annotated[list[dict[str, Any]], Field(min_length=2, max_length=2)] | None = None,
+    faces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=8)] | None = None,
+    edge_samples: int = 33,
+    tolerance_mm: float = 0.01,
+    gap_search_mm: float = 1.0,
+    angle_tolerance_deg: float = 0.5,
+    smoothness_density: int = 15,
+    curvature_jump_threshold_per_mm: float = 0.005,
+    curvature_relative_factor: float = 3.0,
+    include_samples: bool = False,
+) -> dict[str, Any]:
+    """Inspect two-edge seam quality and/or face smoothness (read-only).
+
+    Pass edges (two explicit open boundary edges as {kind:'edge',id:N}) for
+    bidirectional seam sampling: max_gap_mm, max_normal_angle_deg, worst
+    positions, valid sample counts and partial-overlap coverage ranges. Pass
+    faces (1-8 {kind:'surface',id:N} items) for UV curvature-jump smoothness
+    checking that flags sudden ripples while leaving planes and uniform
+    cylinders unflagged. Per-sample arrays are omitted by default to stay within
+    the MCP response budget; set include_samples=true to receive every sample.
+    Read-only: writes nothing and does not advance the revision.
+    """
+    return await invoke(
+        general.inspect_surface_quality,
+        model_id,
+        edges,
+        faces,
+        edge_samples,
+        tolerance_mm,
+        gap_search_mm,
+        angle_tolerance_deg,
+        smoothness_density,
+        curvature_jump_threshold_per_mm,
+        curvature_relative_factor,
         include_samples,
     )
 
