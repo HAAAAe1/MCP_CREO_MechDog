@@ -13,6 +13,23 @@
 
 种子包 SHA256 为 `c52e41cd822ea9b9fc71d1a1a48b32c5020f128096de0e33574b4d9c2692836f`（24 文件 / 9 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.52.0)
 
+### v0.52.0 发布后核对
+
+（2026-11-30）
+
+- 发布记录：Release `462907824`（非 draft、非 prerelease），发布时间 `2026-11-30T04:14:23Z`，核对时间 `2026-11-30T04:35:19Z`（`2026-11-30T12:35:19+08:00`），附注标签 `v0.52.0`（标签对象 `bb4c25a080d1112a6500ad47eb9825bde65fc066` -> 主干提交 `39331eec330b9b485a3492b895404a4ecb4a747c`）。
+- 远端核对：`$env:PYTHONUTF8="1"; .\.venv\Scripts\python.exe tools\check_release_assets.py --tag v0.52.0 --body-file build\release-0.52.0\release-body.md` 退出码 0（`four assets downloaded and verified; both sidecars match; release body self-proof verified`）；GitHub API 四个 `state=uploaded` 附件的 `digest` 与下载重算逐一一致。
+- 托管 Windows CI（`main` 提交 `39331eec330b9b485a3492b895404a4ecb4a747c`）：[运行 46351799434](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/46351799434) 通过。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.52.0-seed-library.zip` | 493444 | `c52e41cd822ea9b9fc71d1a1a48b32c5020f128096de0e33574b4d9c2692836f` |
+| `MCP_CREO_MechDog-0.52.0-seed-library.zip.sha256` | 107 | `792f0fc97452fc6f92cf306926111b57e88f0b6f71abcb48ded9aa4061b520db` |
+| `MCP_CREO_MechDog-0.52.0-source.zip` | 11732784 | `868d6c65417ce351fd5d9394db4d150fd9b665e31ac2497fb7c03967b9c9280f` |
+| `MCP_CREO_MechDog-0.52.0-source.zip.sha256` | 101 | `bf298d389fe1706ff1e4deacd6135c5ae33863cb0cbdd24e2370b3e6e956a5ec` |
+
+- 未测范围：Creo 9 / 12.4 本机实机与 WorkBuddy 黑盒未测；FEAT-096 无 Creo 实机夹具，FEAT-097 单次选择多段未支持。
+
 ## v0.51.1（2026-11-29，打包时点）
 
 交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-201](../work-items/BUG-201.md)、[DEV-115](../work-items/DEV-115.md)（0.51.0 审查 P1 收尾）与 [BUG-204](../work-items/BUG-204.md)/[BUG-207](../work-items/BUG-207.md)/[BUG-187](../work-items/BUG-187.md)/[BUG-153](../work-items/BUG-153.md)/[BUG-208](../work-items/BUG-208.md)/[BUG-205](../work-items/BUG-205.md)/[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡（只读回调探针、autodim 回退、对称语义、贯穿切除体积证据、钣金空体清理、放样可用性、会话恢复指引）。[版本说明](../release-notes/RELEASE_NOTES_0.51.1.md) · [发布记录](../validation/RELEASE-0.51.1.md)
