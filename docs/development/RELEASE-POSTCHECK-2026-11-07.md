@@ -2,6 +2,17 @@
 
 本文件补记 [DEV-075](../work-items/DEV-075.md) 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.52.0（2026-11-30，打包时点）
+
+交付 [FEAT-096](../work-items/FEAT-096.md) 近邻查询距离来源/最近点/计距与跳过计数披露，以及 [FEAT-097](../work-items/FEAT-097.md) `geometry_selector` 按两侧邻面取交线选边（`on_faces` + `length_range_mm` + `expected_count`，含四场景实机补验）。[版本说明](../release-notes/RELEASE_NOTES_0.52.0.md) · [发布记录](../validation/RELEASE-0.52.0.md)
+
+- `MCP_CREO_MechDog-0.52.0-source.zip`
+- `MCP_CREO_MechDog-0.52.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.52.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.52.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `c52e41cd822ea9b9fc71d1a1a48b32c5020f128096de0e33574b4d9c2692836f`（24 文件 / 9 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.52.0)
+
 ## v0.51.1（2026-11-29，打包时点）
 
 交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-201](../work-items/BUG-201.md)、[DEV-115](../work-items/DEV-115.md)（0.51.0 审查 P1 收尾）与 [BUG-204](../work-items/BUG-204.md)/[BUG-207](../work-items/BUG-207.md)/[BUG-187](../work-items/BUG-187.md)/[BUG-153](../work-items/BUG-153.md)/[BUG-208](../work-items/BUG-208.md)/[BUG-205](../work-items/BUG-205.md)/[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡（只读回调探针、autodim 回退、对称语义、贯穿切除体积证据、钣金空体清理、放样可用性、会话恢复指引）。[版本说明](../release-notes/RELEASE_NOTES_0.51.1.md) · [发布记录](../validation/RELEASE-0.51.1.md)

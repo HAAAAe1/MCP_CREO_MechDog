@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.51.1
+# MCP_CREO_MechDog 0.52.0
 
-![version](https://img.shields.io/badge/version-0.51.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.52.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.51.1**（PATCH，公开工具 112）。交付 0.51.0 审查 P1 收尾（[BUG-014](docs/work-items/BUG-014.md)/[BUG-196](docs/work-items/BUG-196.md)/[BUG-201](docs/work-items/BUG-201.md)/[DEV-115](docs/work-items/DEV-115.md)）与 0.50 系列反馈七卡修复（[BUG-204](docs/work-items/BUG-204.md)/[BUG-207](docs/work-items/BUG-207.md)/[BUG-187](docs/work-items/BUG-187.md)/[BUG-153](docs/work-items/BUG-153.md)/[BUG-208](docs/work-items/BUG-208.md)/[BUG-205](docs/work-items/BUG-205.md)/[FEAT-072](docs/work-items/FEAT-072.md) 等）。[版本说明](docs/release-notes/RELEASE_NOTES_0.51.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.51.1)
+当前正式版 **0.52.0**（MINOR，公开工具 112）。[FEAT-096](docs/work-items/FEAT-096.md)：`inspect_model(near=…)` 为每条候选披露距离来源（`segment`/`arc`/`surface_bbox`）与最近点，并统计计距/跳过边数，曲面距离明确标为粗筛值；[FEAT-097](docs/work-items/FEAT-097.md)：`geometry_selector` 新增按两侧邻面取交线 `on_faces`、长度范围与 `expected_count` 声明，Creo 10 实机完成唯一交线、一对面多段、跨缝多对面、同半径不同圆与改型旧边失效场景。[版本说明](docs/release-notes/RELEASE_NOTES_0.52.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.52.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

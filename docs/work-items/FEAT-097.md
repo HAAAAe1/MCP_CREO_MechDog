@@ -6,11 +6,11 @@
 
 状态：已有修复但待验收
 
-目标版本：未排期
+目标版本：0.52.0
+
+分类：**已有修复但待验收**。0.52.0 交付 `geometry_selector` 按两侧邻面取交线（`on_faces` + `length_range_mm` + `expected_count`，`f0c3b610`）与拒绝文案修正（`0d3ca7b3`）；Creo 10 实机 4/4 + 3/3 + 12/12 通过。 [发布记录](../validation/RELEASE-0.52.0.md)
 
 来源与关联：本轮报告（需从复杂模型可靠找到目标交线再圆角；`inspect_model(near=…)` 的曲面距离算到包围盒，无法证明四张面都经过查询点，返回的 30.2 mm 不足以证明模型上没有更近交线）。原生巡检已读取每条边的 `adjacent_surfaces`。关联 [FEAT-085](FEAT-085.md)、[FEAT-076](FEAT-076.md)、[FEAT-068](FEAT-068.md)。
-
-分类依据：修改范围明确，填“待开发”。
 
 ## 问题或目标
 
