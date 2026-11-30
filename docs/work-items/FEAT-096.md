@@ -14,7 +14,7 @@
 
 ## 问题或目标
 
-`_record_distance`（[model_queries.py](../src/creo_mechdog/model_queries.py)）对边只计算有限直线段（`start`/`end`）或圆弧（`arc`）距离，缺这两类几何数据的边（长样条等）被跳过；曲面的距离算到包围盒，查询点落在盒内即返回 0。调用方无法区分“真实距离为 0”与“未计距 / 粗筛值”。
+`_record_distance`（[model_queries.py](../../src/creo_mechdog/model_queries.py)）对边只计算有限直线段（`start`/`end`）或圆弧（`arc`）距离，缺这两类几何数据的边（长样条等）被跳过；曲面的距离算到包围盒，查询点落在盒内即返回 0。调用方无法区分“真实距离为 0”与“未计距 / 粗筛值”。
 
 ## 范围
 
