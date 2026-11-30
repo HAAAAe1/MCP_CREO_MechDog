@@ -33,7 +33,8 @@ class CapabilitySummaryTests(unittest.IsolatedAsyncioTestCase):
         # 110 adds the read-only bounded batch creo_get_mass_properties_batch
         # (FEAT-073/T10): at most 16 models, serial on the single channel, one
         # job and one receipt per model.
-        self.assertEqual(len(tools), 112)
+        # 113 = 112 plus creo_inspect_surface_quality (FEAT-099).
+        self.assertEqual(len(tools), 113)
         status = server._support_status()
         families = capabilities.families()
         for summary, family in (

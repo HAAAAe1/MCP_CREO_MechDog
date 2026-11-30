@@ -27,6 +27,13 @@ struct GroupBoundaryEdge {
     ProError endpoints_code = 0;
     bool endpoints_ok = false;
     GroupPoint endpoints[2];
+    bool midpoint_ok = false;
+    GroupPoint midpoint;
+    bool normal_ok = false;
+    GroupPoint normal;
+    bool inward_ok = false;
+    GroupPoint inward;
+    const char *frame_reason = nullptr;
 };
 
 #include "open_edges_under_test.inc"
@@ -42,6 +49,12 @@ static GroupBoundaryEdge edge(int id, int surface, int quilt, double x0, double 
     out.endpoints_ok = true;
     out.endpoints[0] = {{x0, 0.0, 10.0}};
     out.endpoints[1] = {{x1, 0.0, 10.0}};
+    out.midpoint_ok = true;
+    out.midpoint = {{0.5 * (x0 + x1), 0.0, 10.0}};
+    out.normal_ok = true;
+    out.normal = {{0.0, 0.0, 1.0}};
+    out.inward_ok = true;
+    out.inward = {{0.0, 1.0, 0.0}};
     return out;
 }
 

@@ -53,6 +53,7 @@ INSPECTION_ONLY_OPERATIONS = (
     "mass_properties",
     "surface_group_measure",
     "surface_curvature",
+    "surface_quality_inspect",
 )
 
 
@@ -436,6 +437,68 @@ def measure_surface_curvature(
                 include_samples,
             )
     raise RuntimeError(f"Surface curvature analysis returned no reading: job {job_id}")
+
+
+def inspect_surface_quality(
+    model_id: str,
+    edges: list[dict] | None = None,
+    faces: list[dict] | None = None,
+    edge_samples: int = 33,
+    tolerance_mm: float = 0.01,
+    gap_search_mm: float = 1.0,
+    angle_tolerance_deg: float = 0.5,
+    smoothness_density: int = 15,
+    curvature_jump_threshold_per_mm: float = 0.005,
+    curvature_relative_factor: float = 3.0,
+    include_samples: bool = False,
+) -> dict:
+    """FEAT-099: read-only two-edge seam inspection and face smoothness check."""
+    operation: dict = {
+        "op": "surface_quality_inspect",
+        "edge_samples": int(edge_samples),
+        "tolerance_mm": float(tolerance_mm),
+        "gap_search_mm": float(gap_search_mm),
+        "angle_tolerance_deg": float(angle_tolerance_deg),
+        "smoothness_density": int(smoothness_density),
+        "curvature_jump_threshold_per_mm": float(curvature_jump_threshold_per_mm),
+        "curvature_relative_factor": float(curvature_relative_factor),
+    }
+    if edges is not None:
+        operation["edges"] = edges
+    if faces is not None:
+        operation["faces"] = faces
+    accepted = submit([operation], model_id=model_id, readonly=True)
+    job_id = accepted["job_id"]
+    deadline = time.monotonic() + MASS_PROPERTIES_TIMEOUT_SECONDS
+    record: dict = {}
+    while True:
+        path = bridge.job_path(job_id) / "job.json"
+        if path.exists():
+            record = bridge.read_json(path)
+            if record.get("status") in _MASS_PROPERTIES_TERMINAL:
+                break
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"Surface quality inspection did not finish: job {job_id}")
+        time.sleep(0.25)
+    if record.get("status") != "succeeded":
+        message = record.get("message") or f"Surface quality inspection failed: job {job_id}"
+        raise RuntimeError(str(message))
+    for entry in (record.get("result") or {}).get("operations") or []:
+        if isinstance(entry, dict) and entry.get("op") == "surface_quality_inspect":
+            payload: dict = {
+                "job_id": job_id,
+                "model_id": model_id,
+                "revision": record.get("revision"),
+                "readonly": True,
+                "unit_name": entry.get("unit_name"),
+                "length_scale_to_mm": entry.get("length_scale_to_mm"),
+            }
+            if "seam" in entry:
+                payload["seam"] = entry["seam"]
+            if "smoothness" in entry:
+                payload["smoothness"] = entry["smoothness"]
+            return operation_results.surface_quality_readout(payload, include_samples)
+    raise RuntimeError(f"Surface quality inspection returned no reading: job {job_id}")
 
 
 def inspect_model(

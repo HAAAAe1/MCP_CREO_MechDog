@@ -73,6 +73,7 @@ REGISTERED_OPERATIONS = (
     "surface_round",
     "surface_group_measure",
     "surface_curvature",
+    "surface_quality_inspect",
     "quilt_merge",
     "project_curve",
     "boolean_bodies",
@@ -1419,6 +1420,7 @@ def families() -> dict:
                 "creo_measure_surface_group",
                 "creo_surface_round",
                 "creo_measure_surface_curvature",
+                "creo_inspect_surface_quality",
             ],
             "scope": (
                 "boundary-blend a quilt from 2-32 sketch sections (two ruled, three or more "
@@ -1701,6 +1703,23 @@ def families() -> dict:
                 "threshold only sets within_g1 and never replaces the measured angle; only "
                 "the dedicated read-only tool keeps the revision unchanged - the generic "
                 "execute_plan entry is a write job and saves the model"
+            ),
+        },
+        "surface_quality_inspect": {
+            "enabled": True,
+            "tool": "creo_inspect_surface_quality",
+            "scope": (
+                "read-only two-edge seam inspection (bidirectional sampling for max_gap_mm, "
+                "max_normal_angle_deg via inward vectors, worst positions, valid sample counts "
+                "and partial-overlap coverage) and single-face smoothness check (curvature jumps "
+                "against absolute and median-relative thresholds to locate sudden ripples without "
+                "flagging planes or uniform cylinders)"
+            ),
+            "limits": (
+                "first version accepts two explicit open boundary edges ({kind:'edge',id:N}) "
+                "and/or 1-8 faces ({kind:'surface',id:N}); edges with two adjacent faces are "
+                "refused; offline C++ core verified on analytic plates, holed plates, strips and "
+                "rippled faces; live Creo hardware acceptance pending"
             ),
         },
         "sweep": {

@@ -29,6 +29,8 @@
 #include <ProSurface.h>
 #include <ProUvStat.h>
 
+#include "surface_quality_toolkit.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -81,6 +83,14 @@ struct GroupBoundaryEdge {
     ProError endpoints_code = PRO_TK_NO_ERROR;
     bool endpoints_ok = false;
     GroupPoint endpoints[2];
+    ProEdge edge_handle = nullptr;
+    bool midpoint_ok = false;
+    GroupPoint midpoint;
+    bool normal_ok = false;
+    GroupPoint normal;
+    bool inward_ok = false;
+    GroupPoint inward;
+    const char *frame_reason = nullptr;
 };
 
 struct SurfaceGroupAccumulator {
@@ -331,6 +341,7 @@ static ProError group_edge_cb(ProEdge edge, ProError status, ProAppData data) {
     GroupBoundaryEdge record;
     record.key = key;
     record.edge_id = edge_id;
+    record.edge_handle = edge;
     record.id_code = id_code;
     record.face_index = context->face_index;
     record.quilt_index = acc.current_quilt_index;
@@ -846,6 +857,7 @@ struct GroupOpenEdgeRecords {
     int edge_id_failures = 0;
     int length_failures = 0;
     int endpoint_failures = 0;
+    int inward_failures = 0;
 };
 
 static GroupOpenEdgeRecords group_open_edge_records(const std::vector<GroupBoundaryEdge> &edges,
@@ -865,6 +877,8 @@ static GroupOpenEdgeRecords group_open_edge_records(const std::vector<GroupBound
             out.length_failures++;
         if (!edge.endpoints_ok)
             out.endpoint_failures++;
+        if (!edge.inward_ok)
+            out.inward_failures++;
         if ((int)out.records.size() >= limit) {
             out.truncated = true;
             continue;
@@ -877,11 +891,24 @@ static GroupOpenEdgeRecords group_open_edge_records(const std::vector<GroupBound
                 endpoints.push_back(
                     J::array({point.v[0] * scale, point.v[1] * scale, point.v[2] * scale}));
         }
+        J midpoint = nullptr;
+        if (scaled && edge.midpoint_ok)
+            midpoint = J::array({edge.midpoint.v[0] * scale, edge.midpoint.v[1] * scale,
+                                 edge.midpoint.v[2] * scale});
+        J normal = nullptr;
+        if (edge.normal_ok)
+            normal = J::array({edge.normal.v[0], edge.normal.v[1], edge.normal.v[2]});
+        J inward = nullptr;
+        if (edge.inward_ok)
+            inward = J::array({edge.inward.v[0], edge.inward.v[1], edge.inward.v[2]});
         J record = {{"edge_id", has_id ? J(edge.edge_id) : J(nullptr)},
                     {"surface_id", edge.surface_id >= 0 ? J(edge.surface_id) : J(nullptr)},
                     {"quilt_id", has_quilt ? J(quilt_ids[edge.quilt_index]) : J(nullptr)},
                     {"length_mm", scaled && has_length ? J(edge.length * scale) : J(nullptr)},
-                    {"endpoints_mm", endpoints}};
+                    {"endpoints_mm", endpoints},
+                    {"midpoint_mm", midpoint},
+                    {"normal", normal},
+                    {"inward_direction", inward}};
         if (!has_id) {
             record["reason"] = "edge_id_unavailable";
             record["query_code"] = (int)edge.id_code;
@@ -892,6 +919,8 @@ static GroupOpenEdgeRecords group_open_edge_records(const std::vector<GroupBound
             record["reason"] = "edge_sampling_failed";
             record["query_code"] = (int)edge.sample_code;
         }
+        if (!edge.inward_ok && edge.frame_reason)
+            record["frame_reason"] = edge.frame_reason;
         out.records.push_back(record);
     }
     return out;
@@ -1143,6 +1172,40 @@ static J surface_group_receipt(const std::vector<int> &quilt_ids, double toleran
         {"tolerance_mm", tolerance_mm},
         {"gap_search_mm", gap_search_mm}};
     if (with_open_edge_records) {
+        // FEAT-099: evaluate midpoint, surface normal and inward unit vector
+        // for each open edge (without changing group_measure_boundaries or the
+        // non-measurement callers).
+        if (measurement.edges_available) {
+            const double frame_scale = scaled ? scale.scale : 1.0;
+            for (auto &edge : acc.edges) {
+                if (edge.joined || !edge.edge_handle || edge.face_index < 0 ||
+                    edge.face_index >= (int)acc.faces.size())
+                    continue;
+                const ProSurface surface = acc.faces[edge.face_index].surface;
+                if (!surface)
+                    continue;
+                const double len_scaled =
+                    (edge.length > 0.0 && std::isfinite(edge.length)) ? edge.length * frame_scale
+                                                                      : 0.0;
+                const sq::EdgeFrame frame = sq::edge_frame(
+                    sq_tk::make_edge_eval(edge.edge_handle, len_scaled, frame_scale),
+                    sq_tk::make_face_eval((ProSolid)board, surface, frame_scale), 0.5);
+                if (frame.point_ok) {
+                    edge.midpoint_ok = true;
+                    edge.midpoint = {{frame.point.x / frame_scale, frame.point.y / frame_scale,
+                                      frame.point.z / frame_scale}};
+                }
+                if (frame.normal_ok) {
+                    edge.normal_ok = true;
+                    edge.normal = {{frame.normal.x, frame.normal.y, frame.normal.z}};
+                }
+                if (frame.inward_ok) {
+                    edge.inward_ok = true;
+                    edge.inward = {{frame.inward.x, frame.inward.y, frame.inward.z}};
+                }
+                edge.frame_reason = frame.reason;
+            }
+        }
         // The list shares the open_edges status (same boundary visit) plus its
         // own bound and per-value failure counts over every open edge.
         const GroupOpenEdgeRecords open_records = group_open_edge_records(
@@ -1156,6 +1219,7 @@ static J surface_group_receipt(const std::vector<int> &quilt_ids, double toleran
         records_status["length_failures"] = listed ? J(open_records.length_failures) : J(nullptr);
         records_status["endpoint_failures"] =
             listed ? J(open_records.endpoint_failures) : J(nullptr);
+        records_status["inward_failures"] = listed ? J(open_records.inward_failures) : J(nullptr);
         group["open_edge_records"] = listed ? open_records.records : J(nullptr);
         group["open_edge_records_total"] = listed ? J(open_records.total) : J(nullptr);
         group["open_edge_records_truncated"] = listed ? J(open_records.truncated) : J(nullptr);
