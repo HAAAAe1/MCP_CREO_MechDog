@@ -900,6 +900,19 @@ static void surface_loft_apply_conditions(ProElement tree,
     }
 }
 
+// FEAT-101 3A: the request spelling of one section/guide slot, for the precheck
+// findings. Numbers and labels name a sketch; {kind,id} names a curve or edge.
+static std::string surface_loft_slot_label(const J &reference) {
+    if (reference.is_string())
+        return reference.get<std::string>();
+    if (reference.is_number_integer())
+        return "feature " + std::to_string(reference.get<int>());
+    if (reference.is_object())
+        return reference.value("kind", std::string("geometry")) + " " +
+               std::to_string(reference.value("id", 0));
+    return "slot";
+}
+
 static void generic_surface_loft(const J &op) {
     const J &sections = op.at("sections");
     // FEAT-065/M1 (2026-11-10): the same PRO_E_BNBLN_1DIR tree that carries two
@@ -1092,6 +1105,53 @@ static void generic_surface_loft(const J &op) {
     for (const auto *inputs : {&section_inputs, &guide_inputs})
         for (const auto &input : *inputs)
             publish_tan_cond = publish_tan_cond || input.source == "edge";
+
+    // FEAT-101 step 3A: judge the section/guide mesh from the resolved geometry
+    // before any feature exists. A guide that misses a section, crosses it
+    // twice, or runs against the other guides is named here instead of being
+    // handed to the kernel to fail regeneration. Only open curves are judged;
+    // a point section keeps its slot and is not sampled, a two-curve sketch
+    // profile is reported as closed. The block rides the success record too.
+    {
+        const InspectionLengthUnits precheck_units = inspect_length_units((ProMdl)board);
+        const MillimeterScale precheck_scale = length_scale_to_mm((ProMdl)board, precheck_units);
+        mechdog_loft_precheck_sdk::Options precheck_options;
+        precheck_options.scale_to_mm = precheck_scale.known ? precheck_scale.scale : 0.0;
+        std::vector<mechdog_loft_precheck_sdk::Slot> precheck_slots;
+        const auto add_precheck_slots = [&](const std::vector<SurfaceLoftInput> &inputs,
+                                            const J &requests, const char *role) {
+            for (size_t index = 0; index < inputs.size(); index++) {
+                const SurfaceLoftInput &input = inputs[index];
+                if (input.source == "point" || input.ids.empty())
+                    continue;
+                mechdog_loft_precheck_sdk::Slot slot;
+                slot.role = role;
+                slot.label = surface_loft_slot_label(requests[index]);
+                slot.request_index = index;
+                slot.feature_id = input.record.value("feature_id", 0);
+                slot.source = input.source;
+                if (input.type == PRO_EDGE) {
+                    slot.edge_id = input.ids.front();
+                } else {
+                    slot.curve_id = input.ids.front();
+                    slot.closed_profile = input.source == "sketch" && input.ids.size() == 2;
+                }
+                precheck_slots.push_back(slot);
+            }
+        };
+        add_precheck_slots(section_inputs, sections, "section");
+        if (has_guides)
+            add_precheck_slots(guide_inputs, op["guides"], "guide");
+        std::string precheck_rejection;
+        const J precheck = mechdog_loft_precheck_sdk::run(
+            precheck_slots, precheck_options, (ProSolid)board, "no feature was created",
+            precheck_rejection);
+        details["precheck"] = precheck;
+        if (!precheck_rejection.empty()) {
+            stage_operation_result(details);
+            throw std::runtime_error("SURFACE_LOFT_PRECHECK_REJECTED: " + precheck_rejection);
+        }
+    }
 
     const J template_block = op.value("template", J(nullptr));
     const bool template_tree = template_block.is_object();

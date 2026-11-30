@@ -53,4 +53,18 @@
 
 - 分支：`codex/feat-101-loft-smoothness`（基于 `main` `36d57a3f`）。
 - 2026-11-30：登记 BACKLOG 与本卡；3A–3D 按 `.trae/documents/feat-101-loft-smoothness.md` 执行。
-- 待回写：3A/3B/3C 各自的提交号、dirty 状态、源码指纹、命令、环境、结果与未测范围（WorkBuddy 黑盒、Creo 9/12.4、3D）。
+- **3A 实机前置——回调自启动（2026-11-30，本机 Creo 10.0.0.0，开发者实机，非产品行为）**：
+  - 阻断：`resident_panel` 要求 `creo_callback_status readiness=ready`，而“辅助应用程序”位于原生功能区（工具→实用工具）。实测合成输入（`SetCursorPos`+`mouse_event`/`SendInput`，先 `SetForegroundWindow`）对 ODUI 功能区无效，对标题栏、对话框按钮与 Backstage 内嵌浏览器按钮有效；完整性级别一致、主窗口启用、无模态、`SendMessageTimeout` 9 ms、`NCHITTEST=HTCLIENT`、`GetAsyncKeyState` 高位置位，排除权限/挂起/未到达。`SendKeys {ESC}` 无效。trail `build/creo_session/trail.txt.N` 是最可靠的点击反馈。
+  - 归因修正：`RELEASE_NOTES_0.28.0` 所记“Creo 10 会把注册文件 `delay_start` 写回 true”不准确。改写者是 MCP 启动路径——`creo_startup.py` 拉起 Creo 前调用 `bridge.build_native()`，`prepare_callback` 固定重新发布 `allow_stop true / delay_start true`（文件 17:39:10 改写、Creo 17:39:17 启动；17:52:17 又由探针 `wait_ready` 触发一次）。Creo 本身不改写：17:51:11 手动拉起后内容保持 false/false。
+  - 做法：正常退出 Creo（Alt+F4 → 确认框“是(Y)”，trail 记 `~ Activate UI Message Dialog yes` / `!End of Trail File`）→ `build/blend_callback_protk.dat` 改为 `allow_stop false / delay_start false`（sha256 `D55ED28E…936AF0`）→ 以与 `launch_creo` 相同的 Explorer `ShellExecute`（`parametric.exe <psf>`，起始目录 `build\creo_session`；脚本 `build/launch_creo_manual.ps1`，不入库）直接拉起，绕过 MCP 启动路径。
+  - 结果：`trail.txt.34` 记 `!Application (MCP_CREO_MechDog Blend 416a5d33): ... user_initialize; status is 0 ... started via registry`，未出现 DLL 安全提示；`creo_callback_status`：`readiness=ready`、`reason=live_identity_verified`、loaded `process_id=23228`、`initialize_code=0`、`dll_sha256=76284f84…`；`registration_status=unknown` 符合“MCP 不读 GUI 清单”。
+  - 边界：服务仍固定生成 `delay_start true`，[CALLBACK_LIFECYCLE.md](../CALLBACK_LIFECYCLE.md)“条目出现后仍需手动启动”对 MCP 拉起的 Creo 仍成立；该文件随后被 `wait_ready` 重置为 true/true，下次重启 Creo 需重复本步骤。未验证：`allow_stop=false` 下的停止/回退路径、桌面快捷方式启动场景。
+- **3A 实机验收（2026-11-30 17:54–18:03，本机 Creo 10.0.0.0，开发者实机）**：
+  - 命令：`.\.venv\Scripts\python.exe tools\test_feat101_loft_smoothness.py --live --confirm-session-usable`；报告 `build\feat101_3a\20261130T180316.json`（35/35 通过）。环境：分支 `codex/feat-101-loft-smoothness`（基于 main `36d57a3f`，dirty：本卡 3A 改动未提交）；源码指纹 `build/source.sha256=3914d884…e951fd`，worker `C85B1A1E…`（17:04:45），回调 `readiness=ready`（协议 4，载荷 sha `76284f84…`）。
+  - 正常组（作业 `d47c24c5…`，模型 `efb5b2f8…`）：面板路线建面成功，`panel_receipt.geometry_check.area_mm2=1600.0`，保存重载验证通过；compact `precheck.summary`：`pairs=6, ok_pairs=6, findings=0, missed=0, multi=0`，两条导线 `direction=forward, section_order=[1,2,3]`；回执携带完整 6 对表，裁剪块不含 `pairs`。
+  - 反向组（`9dd4a2bd…`，模型 `b3a7664f…`）：`SURFACE_LOFT_PRECHECK_REJECTED`，“第 2 条导线方向（reverse）与第 1 条导线（forward）相反，建议反向该导线”，`suggested_reverse=[2]`。
+  - 漏交组（`ff324a14…`，模型 `d52370a2…`）：三条“第 2 条导线漏过第 N 个截面（最近距离 15.00 mm）”。
+  - 多交组（`a15020cc…`，模型 `4e9e079e…`）：“第 2 条导线与第 2 个截面相交 2 次（导线参数 t=0.07, 0.69）”。
+  - 三组阻断均在预检阶段结束：`panel_never_opened=true`、`no_dialog_opened=true`、`macro_submitted=false`，失败作业带 `model_id`。
+  - 过程中的产品修正：compact 状态视图原先只在失败时保留 `precheck`，成功建面丢失“预检已通过”的可见证据；`_status_core` 现对 `surface_loft` 成功记录也保留裁剪块（单测 `test_passed_status_core_keeps_the_trimmed_precheck_for_surface_loft_only`）。脚本侧修正：`panel_receipt` 不是合法 compact 分节名（带 `sections` 会过滤掉其余结果键），回执须从不带 `sections` 的 compact 视图读取。
+  - 未测范围：WorkBuddy 黑盒验收未做；Creo 9/12.4 未测；闭环导线（`closed_unchecked`）未覆盖；面板路线以外（原生树）无此预检。
