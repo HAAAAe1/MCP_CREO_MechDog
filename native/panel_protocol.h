@@ -12,10 +12,12 @@
 #ifndef MECHDOG_PANEL_PROTOCOL_H
 #define MECHDOG_PANEL_PROTOCOL_H
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <thread>
 
 namespace mechdog_panel {
 
@@ -116,9 +118,19 @@ inline bool marker_valid(const PanelMarkerRead &marker, const std::string &job_i
 //: Write a marker atomically: a temporary sibling is flushed and closed, then
 //: renamed over the target. A failed rename reports the error; the old file is not
 //: deleted first, because losing the previous marker is worse than a stale one.
+//: BUG-210: a rename fails for as long as a poller holds the target without
+//: FILE_SHARE_DELETE (the worker's ifstream, Python's open). The collision lasts
+//: microseconds, so the rename is retried for a bounded time before the failure is
+//: reported. The report names the error code instead of quoting the system message:
+//: it is persisted inside callback_result.json, and the localized text (CP936 here)
+//: is not valid UTF-8, which made the JSON dump throw after the file was truncated.
+inline constexpr int marker_rename_attempts = 12;
+inline constexpr int marker_rename_sleep_ms = 5;
+
 inline bool write_marker_atomic(const std::filesystem::path &target, const std::string &text,
                                 std::string &error) {
     std::error_code code;
+    error.clear();
     const std::filesystem::path temporary = target.string() + ".tmp";
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
@@ -133,12 +145,21 @@ inline bool write_marker_atomic(const std::filesystem::path &target, const std::
             return false;
         }
     }
-    std::filesystem::rename(temporary, target, code);
-    if (code) {
-        error = "cannot replace " + target.string() + ": " + code.message();
-        return false;
+    for (int attempt = 1; attempt <= marker_rename_attempts; ++attempt) {
+        code.clear();
+        std::filesystem::rename(temporary, target, code);
+        if (!code)
+            return true;
+        if (attempt < marker_rename_attempts)
+            std::this_thread::sleep_for(std::chrono::milliseconds(marker_rename_sleep_ms));
     }
-    return true;
+    // The marker is lost either way; a stale temporary would only be mistaken for one.
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    error = "cannot replace " + target.u8string() + " after " +
+            std::to_string(marker_rename_attempts) + " attempts: " + code.category().name() + " " +
+            std::to_string(code.value());
+    return false;
 }
 
 } // namespace mechdog_panel

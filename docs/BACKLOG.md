@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **299**（BUG **155**、FEAT **98**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **300**（BUG **156**、FEAT **98**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 30 |
-| 已有修复但待验收 | 109 |
+| 已有修复但待验收 | 110 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 1 |
@@ -88,6 +88,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-099](work-items/FEAT-099.md) | P2 | 已有修复但待验收 | 未排期 | 查边与接缝体检：扩展 `creo_measure_surface_group` 开放边 `midpoint_mm`/`normal`/`inward_direction`，新增 `creo_inspect_surface_quality`；2026-11-30 离线单测与 Creo 实机全过（矩形/带孔板、贴合/0.5 mm 缝隙/30° 折角/局部重合、平面/R20 圆柱/局部波纹，281 s）；2026-11-30 已合入 `main`，0.53.0 发布另行；剩：WorkBuddy 黑盒。 |
 | [FEAT-100](work-items/FEAT-100.md) | P2 | 已有修复但待验收 | 未排期 | 空间曲线（`creo_curve_from_points` IBL 点列建线与误差回读、`creo_curve_two_projections` 双投影关联曲线及多分支披露、`curve_from_surface_uv` 原型）；2026-11-30 离线 16 项与 Creo 实机 3 组全过（最大过点误差 `8.7e-15 mm`、建面/改草绘关联更新/投影修剪 `saved_reloaded=true`，135.3 s）；2026-11-30 已合入 `main`，0.53.0 发布另行；剩：多分支实机、WorkBuddy 黑盒。 |
 | [BUG-198](work-items/BUG-198.md) | P1 | 已有修复但待验收 | 0.49.0 | 修复 Windows JSON 原子替换把缺失目标/瞬时 `stat` 锁误判为永久 WinError 5 及 `.tmp` 清理失败，`dev_check` 4592 单测通过；剩：真实索引器/杀软锁与 WorkBuddy 黑盒。 |
+| [BUG-210](work-items/BUG-210.md) | P1 | 已有修复但待验收 | 未排期（随 FEAT-101 分支合入，发布另行） | 面板路线退出括号按命令只注册一次；标记原子替换 rename 重试 12×5 ms 且失败文案只含 ASCII，`persist()` 用 replace 处理器，消除长会话第 N 轮 `callback_result.json` 被截成 0 字节、作业 600 s `unknown_outcome`（作业 `daf9c7e6…`）；原生单测通过，修复后同一会话 11 轮面板运行 5 票 code 0/`command_bracket`/无 `.tmp`；剩：修复后刻意重现双回调、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-199](work-items/BUG-199.md) | P0 | 已有修复但待验收 | 0.49.0 | 补全 Job Object 实测探测/Explorer 脱离、`tid==0` 防护、`owner_liveness`、`cancel_job` PID/128、`confirm_panel_closed` 死所有者解锁及模态框日志，Creo 10 断连清锁通过；剩：`WinSta0\Default` 断连保活、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-200](work-items/BUG-200.md) | P1 | 已有修复但待验收 | 0.49.0 | 移除 115 s 硬编码超时，落地可配/自适应 `utility_worker_timeout_seconds`（300–3600 s）及超时强杀证据，单测通过；剩：大模型实机加载与 WorkBuddy 黑盒。 |
 | [BUG-201](work-items/BUG-201.md) | P2 | 已有修复但待验收 | 0.51.1 | 统一 `creo_capabilities` `direct_blend_callback.readiness` 口径、消歧 `startup_in_progress`、强制 UTF-8 stderr；0.49.0 反馈再补 compact `runtime_callable`/`runtime_status` 与顶层 `runtime_callable_summary`，区分“已注册”与“当前可否提交”。v0.51.0 审查 P1-4 修正顶层统计：原始 41 家族回执 `callable=2`/`unverified=37`/`unknown=2` 却写 `callable_family_count=39`/`status=ready`；现在只计 `runtime_status=callable`，披露 `runtime_status_counts` 与 `verification_coverage`，`ready` 仅在全量已验证时给出，保留既有客户端字段；冷启动 `not_loaded` 与回调 `ready` 两组 compact、`surface_loft` 的 `resident_panel` 可用与 `element_tree` 受限写成实际断言，新增 8 项回归。剩：Creo 9/12.4、WorkBuddy 黑盒与同会话冷启动/ready 实机双采样。 2026-11-29 审查 P1：未验证家族不再计为 confirmed callable（`6e5aaab2`）随 0.51.1 交付。 |
@@ -374,6 +375,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 
 ## 近期动态
+
+2026-11-30（BUG-210 登记与修复，分支 `codex/feat-101-loft-smoothness`）：FEAT-101 3B 实机期间在同一 Creo 会话第 N 轮面板运行出现作业 `daf9c7e6…` 600 s `unknown_outcome`，目录内 `callback_result.json` 为 0 字节且残留 `panel_exit.json.tmp`。根因为三个条件叠加：面板退出括号每轮重复注册（同一事件 1 ms 内回调两次）、`write_marker_atomic` 的 rename 遇到轮询句柄不留重试、失败文案拼入 CP936 系统消息（`拒绝访问。`）导致 `dump()` 抛 `type_error.316` 并在文件已截断后放弃写入。修复：rename 重试 12×5 ms、失败文案只用 ASCII 错误码、`persist()` 用 `error_handler_t::replace` 并兜底 `PANEL_RESULT_DUMP_FAILED`、退出括号按命令只注册一次，新增原生原子写回归测试。修复后同一会话 11 轮与定稿会话 10 轮面板运行全部 5 票 code 0、`command_bracket`、`entering=0`、无 `.tmp`。详见 [BUG-210](work-items/BUG-210.md)。
 
 2026-11-30（登记，分支 `codex/feat-101-loft-smoothness`）：新增登记 [FEAT-101](work-items/FEAT-101.md)（放样防扭与光顺）。`creo_surface_loft` 双向放样在导线漏交、多交、方向倒放时扭转或失败且 AI 拿不到“该改哪条线”的信息；Creo 10 可用的 `resident_panel` 路线对 `boundary_conditions` 不做任何处理（请求 G1 实际得到自由边界曲面，现有样件接缝实测 22.4332°）。按用户确认拆为四个可分别交付的步骤：3A 建面前网格预检（两条路线共用，本机交付）、3B 面板方向控制与 3C 面板导线边 G1（原型门控，证实可行再开放）、3D 原生树扩展与 G2（独立排期，待 Creo 12.4 宿主）。对外只保留一个工具并按路线声明 `precheck`/`auto_reverse`/`guide_tangent` 能力；合入只合并，发布另行。
 

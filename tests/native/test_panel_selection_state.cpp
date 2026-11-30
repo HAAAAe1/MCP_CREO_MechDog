@@ -5,8 +5,14 @@
 // refused re-entry, Done gating, and the Done/AfterTerminal/OuterDrain order. What
 // this does not prove is that a real bracket callback delivers those events in that
 // order on Creo 10; that needs the target machine (D6).
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "panel_selection_state.h"
@@ -23,6 +29,64 @@ void expect(bool condition, const std::string &what) {
         std::cerr << "FAIL: " << what << '\n';
         ++failures;
     }
+}
+
+std::string read_text(const std::filesystem::path &path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+}
+
+//: BUG-210: the atomic marker writer against a poller that holds the target
+//: without FILE_SHARE_DELETE, which is what the worker's ifstream does.
+void test_marker_atomic_write() {
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() / "mechdog_marker_atomic_test";
+    std::error_code ignored;
+    std::filesystem::remove_all(directory, ignored);
+    std::filesystem::create_directories(directory);
+    const std::filesystem::path target = directory / "panel_exit.json";
+    const std::filesystem::path temporary = target.string() + ".tmp";
+    std::string error;
+
+    expect(panel::write_marker_atomic(target, "first", error) && error.empty() &&
+               read_text(target) == "first",
+           "a marker is written and the target holds its text");
+    expect(!std::filesystem::exists(temporary), "a successful rename leaves no temporary");
+
+    {
+        std::ifstream holder(target);  // no FILE_SHARE_DELETE while this is open
+        const auto started = std::chrono::steady_clock::now();
+        const bool written = panel::write_marker_atomic(target, "second", error);
+        const long long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                      std::chrono::steady_clock::now() - started)
+                                      .count();
+        expect(!written, "a target held past the retry budget reports the failure");
+        expect(elapsed >= (panel::marker_rename_attempts - 1) * panel::marker_rename_sleep_ms / 2,
+               "the writer retried before giving up (elapsed " + std::to_string(elapsed) + " ms)");
+        const bool ascii = std::all_of(error.begin(), error.end(),
+                                       [](unsigned char c) { return c < 0x80; });
+        expect(error.rfind("cannot replace", 0) == 0 && ascii,
+               "the failure text names the error code in ASCII: " + error);
+        expect(!std::filesystem::exists(temporary), "a failed rename removes its temporary");
+    }
+    expect(read_text(target) == "first", "a failed rename keeps the previous marker");
+
+    {
+        std::atomic<bool> opened{false};
+        std::thread poller([&] {
+            std::ifstream holder(target);
+            opened = true;
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(panel::marker_rename_sleep_ms * 4));
+        });
+        while (!opened)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        const bool written = panel::write_marker_atomic(target, "third", error);
+        poller.join();
+        expect(written, "a target released within the budget is replaced on retry: " + error);
+        expect(read_text(target) == "third", "the retried marker holds the new text");
+    }
+    std::filesystem::remove_all(directory, ignored);
 }
 
 void expect_code(const panel::PanelVerdict &verdict, const std::string &code,
@@ -392,6 +456,7 @@ int main() {
     test_exhaustion_and_abandon();
     test_contract_states();
     test_markers();
+    test_marker_atomic_write();
     if (failures) {
         std::cerr << failures << " panel selection rule(s) failed\n";
         return 1;
