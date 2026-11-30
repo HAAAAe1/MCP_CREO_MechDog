@@ -330,6 +330,8 @@ def annotate(
         "panel_never_opened": preopen is not None,
         "panel_preopen": preopen,
         "curve_fit_check": record.get("curve_fit_check"),
+        # FEAT-101 3A: the section/guide mesh verdict ran before the dialog.
+        "precheck": record.get("precheck"),
         "feature_id": record.get("feature_id"),
         "quilt_id": record.get("quilt_id"),
         "geometry_check": geometry,

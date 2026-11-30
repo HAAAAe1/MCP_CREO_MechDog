@@ -29,7 +29,11 @@ from __future__ import annotations
 from typing import Any
 
 from creo_mechdog.compact_sections import OPERATION_KEYS
-from creo_mechdog.operation_results import FAILED_EVIDENCE_KEYS, PROTECTED_OPERATION_KEYS
+from creo_mechdog.operation_results import (
+    FAILED_EVIDENCE_KEYS,
+    PROTECTED_OPERATION_KEYS,
+    compact_loft_precheck,
+)
 
 #: Identity, status and failure evidence that never leaves a compact record.
 OPERATION_EVIDENCE_KEYS = tuple(
@@ -143,6 +147,8 @@ SURFACE_LOFT_KEYS = (
     "convergence_point",
     "unverified_input_forms",
     "failed_loft_input",
+    # FEAT-101 3A: the section/guide mesh precheck (per-pair table trimmed).
+    "precheck",
     "boundary_conditions",
     "failed_boundary_condition",
     "tan_cond_tree",
@@ -497,6 +503,9 @@ def compact_operation(operation: dict[str, Any]) -> dict[str, Any]:
             )
             if key in weld
         }
+    precheck = projected.get("precheck")
+    if isinstance(precheck, dict):
+        projected["precheck"] = compact_loft_precheck(precheck)
     return projected
 
 

@@ -188,6 +188,10 @@ class PanelRouteIsDisclosedSeparately(unittest.TestCase):
         self.assertFalse(panel["runtime_ready"])
         self.assertEqual(panel["profile"]["status"], "uncertified")
         self.assertIn("does not declare a surface_loft_panel backend", panel["reason"])
+        self.assertTrue(panel["capabilities"]["precheck"])
+        self.assertFalse(panel["capabilities"]["auto_reverse"])
+        self.assertFalse(panel["capabilities"]["guide_tangent"])
+        self.assertIn("Constraints-page", panel["unsupported"]["boundary_conditions"])
 
     def test_a_compiled_backend_without_a_certified_profile_is_not_ready(self):
         candidate_only_library(self)

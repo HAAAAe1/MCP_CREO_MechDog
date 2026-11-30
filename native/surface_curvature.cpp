@@ -202,9 +202,22 @@ static J curvature_face_block(ProSolid solid, const CurvatureMember &member, int
                     scale.known && std::fabs(max_curvature) > SURFACE_CURVATURE_ZERO_CURVATURE;
                 const bool min_radius_known =
                     scale.known && std::fabs(min_curvature) > SURFACE_CURVATURE_ZERO_CURVATURE;
+                // FEAT-101 3B: the sample's position, so two faces can be compared
+                // point by point on the same UV grid. A failed evaluation or an
+                // unknown unit leaves it null; the curvature row is kept.
+                ProVector xyz{};
+                ProVector xyz_deriv1[2]{};
+                ProVector xyz_deriv2[3]{};
+                ProVector xyz_normal{};
+                const bool xyz_known =
+                    scale.known && !ProSurfaceXyzdataEval(member.surface, uv, xyz, xyz_deriv1,
+                                                          xyz_deriv2, xyz_normal);
                 J point = {
                     {"u", uv[0]},
                     {"v", uv[1]},
+                    {"xyz_mm", xyz_known ? J::array({xyz[0] * scale.scale, xyz[1] * scale.scale,
+                                                     xyz[2] * scale.scale})
+                                         : J(nullptr)},
                     {"max_curvature_per_mm",
                      scale.known ? J(max_curvature / scale.scale) : J(nullptr)},
                     {"min_curvature_per_mm",

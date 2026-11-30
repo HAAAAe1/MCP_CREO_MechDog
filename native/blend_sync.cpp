@@ -49,9 +49,23 @@ static bool safe_token(const std::string &value) {
             return false;
     return true;
 }
+//: BUG-210: the worker reads the selection state back from this file, so it must
+//: never be seen empty or half-written. dump() with the replace handler keeps one
+//: non-UTF-8 byte from throwing (that used to truncate the file and abandon the
+//: run after the first ticket); the atomic marker writer replaces the file in one
+//: step and retries while a poller holds it open.
 static void persist() {
-    std::ofstream f(directory + L"\\callback_result.json", std::ios::binary);
-    f << outcome.dump(2);
+    std::string text;
+    try {
+        text = outcome.dump(2, ' ', false, Json::error_handler_t::replace);
+    } catch (const std::exception &error) {
+        text = Json{{"code", "PANEL_RESULT_DUMP_FAILED"},
+                    {"detail", std::string(error.what())},
+                    {"selected", outcome.value("selected", 0)}}
+                   .dump(2, ' ', false, Json::error_handler_t::replace);
+    }
+    std::string write_error;
+    mechdog_panel::write_marker_atomic(directory + L"\\callback_result.json", text, write_error);
 }
 
 static std::wstring from_utf8(const std::string &value) {
@@ -149,6 +163,11 @@ static const char *panel_phase() {
 
 static void *panel_bracket_data = nullptr;
 static bool panel_bracket_registered = false;
+//: BUG-210: the command the exit bracket is registered on. Every run used to add
+//: the bracket again; the ninth panel run of one Creo session logged it twice
+//: within 1 ms, each call rewriting panel_exit.json. A registration is kept per
+//: command now instead of being repeated per run.
+static uiCmdCmdId panel_bracket_command = 0;
 //: Set when Creo reports the Done command's after-execution bracket. The dialog is
 //: gone at that point, so a following request may start without a release task.
 static bool panel_bracket_closed = false;
@@ -455,11 +474,13 @@ extern "C" PRO_TK_DLL_EXPORT ProError MechDogPanelPrepare(ProArgument *inputs,
         if (!panel_done_command.empty() && host2->command_id_find && host2->bracket_func_add) {
             std::string done_name = panel_done_command;
             uiCmdCmdId done_id = 0;
-            if (host2->command_id_find(&done_name[0], &done_id) == PRO_TK_NO_ERROR && done_id) {
+            if (host2->command_id_find(&done_name[0], &done_id) == PRO_TK_NO_ERROR && done_id &&
+                done_id != panel_bracket_command) {
                 const ProError added = host2->bracket_func_add(
                     done_id, panel_exit_bracket, const_cast<char *>("MechDogPanelExitBracket"),
                     &panel_bracket_data);
                 panel_bracket_registered = added == PRO_TK_NO_ERROR;
+                panel_bracket_command = added == PRO_TK_NO_ERROR ? done_id : 0;
                 panel_block["exit_bracket_code"] = (int)added;
             }
         }

@@ -466,6 +466,10 @@ class PanelSectionContract(unittest.TestCase):
         self.assertIn("panel_attach_post_operation_geometry", text)
         self.assertIn("panel_finalize_reloaded_geometry", text)
         self.assertIn('"curve_fit_check"', text)
+        # FEAT-101 3A: the mesh precheck runs before the dialog and blocks there.
+        self.assertIn("mechdog_loft_precheck_sdk::run", text)
+        self.assertIn('"SURFACE_LOFT_PRECHECK_REJECTED: "', text)
+        self.assertIn('detail["precheck"] = precheck_json', text)
 
 
 class CallbackProbeGeneration(unittest.TestCase):

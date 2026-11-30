@@ -8,16 +8,16 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **298**（BUG **155**、FEAT **97**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **300**（BUG **156**、FEAT **98**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 30 |
-| 已有修复但待验收 | 109 |
+| 已有修复但待验收 | 110 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 0 |
+| 开发中 | 1 |
 | 部分交付，剩余待验收 | 62 |
 | 部分交付，剩余待规划 | 18 |
 | 待规划 | 53 |
@@ -88,6 +88,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-099](work-items/FEAT-099.md) | P2 | 已有修复但待验收 | 未排期 | 查边与接缝体检：扩展 `creo_measure_surface_group` 开放边 `midpoint_mm`/`normal`/`inward_direction`，新增 `creo_inspect_surface_quality`；2026-11-30 离线单测与 Creo 实机全过（矩形/带孔板、贴合/0.5 mm 缝隙/30° 折角/局部重合、平面/R20 圆柱/局部波纹，281 s）；2026-11-30 已合入 `main`，0.53.0 发布另行；剩：WorkBuddy 黑盒。 |
 | [FEAT-100](work-items/FEAT-100.md) | P2 | 已有修复但待验收 | 未排期 | 空间曲线（`creo_curve_from_points` IBL 点列建线与误差回读、`creo_curve_two_projections` 双投影关联曲线及多分支披露、`curve_from_surface_uv` 原型）；2026-11-30 离线 16 项与 Creo 实机 3 组全过（最大过点误差 `8.7e-15 mm`、建面/改草绘关联更新/投影修剪 `saved_reloaded=true`，135.3 s）；2026-11-30 已合入 `main`，0.53.0 发布另行；剩：多分支实机、WorkBuddy 黑盒。 |
 | [BUG-198](work-items/BUG-198.md) | P1 | 已有修复但待验收 | 0.49.0 | 修复 Windows JSON 原子替换把缺失目标/瞬时 `stat` 锁误判为永久 WinError 5 及 `.tmp` 清理失败，`dev_check` 4592 单测通过；剩：真实索引器/杀软锁与 WorkBuddy 黑盒。 |
+| [BUG-210](work-items/BUG-210.md) | P1 | 已有修复但待验收 | 未排期（随 FEAT-101 分支合入，发布另行） | 面板路线退出括号按命令只注册一次；标记原子替换 rename 重试 12×5 ms 且失败文案只含 ASCII，`persist()` 用 replace 处理器，消除长会话第 N 轮 `callback_result.json` 被截成 0 字节、作业 600 s `unknown_outcome`（作业 `daf9c7e6…`）；原生单测通过，修复后同一会话 11 轮面板运行 5 票 code 0/`command_bracket`/无 `.tmp`；剩：修复后刻意重现双回调、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-199](work-items/BUG-199.md) | P0 | 已有修复但待验收 | 0.49.0 | 补全 Job Object 实测探测/Explorer 脱离、`tid==0` 防护、`owner_liveness`、`cancel_job` PID/128、`confirm_panel_closed` 死所有者解锁及模态框日志，Creo 10 断连清锁通过；剩：`WinSta0\Default` 断连保活、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-200](work-items/BUG-200.md) | P1 | 已有修复但待验收 | 0.49.0 | 移除 115 s 硬编码超时，落地可配/自适应 `utility_worker_timeout_seconds`（300–3600 s）及超时强杀证据，单测通过；剩：大模型实机加载与 WorkBuddy 黑盒。 |
 | [BUG-201](work-items/BUG-201.md) | P2 | 已有修复但待验收 | 0.51.1 | 统一 `creo_capabilities` `direct_blend_callback.readiness` 口径、消歧 `startup_in_progress`、强制 UTF-8 stderr；0.49.0 反馈再补 compact `runtime_callable`/`runtime_status` 与顶层 `runtime_callable_summary`，区分“已注册”与“当前可否提交”。v0.51.0 审查 P1-4 修正顶层统计：原始 41 家族回执 `callable=2`/`unverified=37`/`unknown=2` 却写 `callable_family_count=39`/`status=ready`；现在只计 `runtime_status=callable`，披露 `runtime_status_counts` 与 `verification_coverage`，`ready` 仅在全量已验证时给出，保留既有客户端字段；冷启动 `not_loaded` 与回调 `ready` 两组 compact、`surface_loft` 的 `resident_panel` 可用与 `element_tree` 受限写成实际断言，新增 8 项回归。剩：Creo 9/12.4、WorkBuddy 黑盒与同会话冷启动/ready 实机双采样。 2026-11-29 审查 P1：未验证家族不再计为 confirmed callable（`6e5aaab2`）随 0.51.1 交付。 |
@@ -220,6 +221,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-101](work-items/FEAT-101.md) | P1 | 开发中 | 未排期 | 放样防扭与光顺，分四步独立交付：3A 两条路线共用的建面前网格预检已交付（导线×截面漏交/多交/顺序 mixed 阻断，指出具体导线与截面；Creo 10 实机 35/35，`7ef06349`）；3B 方向原型已得决定性证据——同一直线导线正向/反向存储，面板路线放样的面在 400 点 UV 栅格、8 朝向下最大偏差 0.0 mm，内核按截面顺序自行对齐，`reversed` 降为只报告不阻断（`blocking=false`，不开放 `auto_reverse`），样条存储方向随几何而非点序（实机 51/51，`c9cfaf2c`）；3C 原型未通过——本机无法录制/点击面板 Constraints 页，`guide_tangent` 保持关闭，面板带 `boundary_conditions`/`template` 在准入阶段拒绝（实机 `refused=true`、`new_jobs=0`），路线能力已在 `surface_loft.routes.resident_panel.capabilities`/`unsupported` 声明；3D 原生树扩展与 G2 独立排期（待 Creo 12.4 宿主）。分支 `codex/feat-101-loft-smoothness`，合入只合并不发版。 |
 
 ## 部分交付，剩余待验收
 
@@ -373,6 +375,12 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 
 ## 近期动态
+
+2026-11-30（登记，分支 `codex/feat-101-loft-smoothness`）：新增登记 [FEAT-101](work-items/FEAT-101.md)（放样防扭与光顺）。`creo_surface_loft` 双向放样在导线漏交、多交、方向倒放时扭转或失败且 AI 拿不到“该改哪条线”的信息；Creo 10 可用的 `resident_panel` 路线对 `boundary_conditions` 不做任何处理（请求 G1 实际得到自由边界曲面，现有样件接缝实测 22.4332°）。按用户确认拆为四个可分别交付的步骤：3A 建面前网格预检（两条路线共用，本机交付）、3B 面板方向控制与 3C 面板导线边 G1（原型门控，证实可行再开放）、3D 原生树扩展与 G2（独立排期，待 Creo 12.4 宿主）。对外只保留一个工具并按路线声明 `precheck`/`auto_reverse`/`guide_tangent` 能力；合入只合并，发布另行。
+
+2026-11-30（FEAT-101 3B 定稿，分支 `codex/feat-101-loft-smoothness`）：3B 面板方向原型给出决定性证据——同一 40×40 mm 矩形、同两条直线导线，导线 2 分别按正向与反向存储，面板路线放样的两张面在 400 个 UV 采样点、8 种 UV 朝向下最大偏差 **0.0 mm**，内部 Z=10/30 截线一致（`kernel_aligns_reversed_guide`），即内核按截面顺序自行对齐反向导线；样条导线点序反转后存储方向与面均不变（与基准偏差 1.78e-14 mm），说明样条存储方向由几何决定。按计划“原型若证实内核自动对齐则降为报告”执行：`reversed` finding 永远 `blocking=false`，不开放 `auto_reverse`，移除 `block_reversed`/`reversed_policy`；两条路线共用该策略，元素树路线因 [BUG-135](work-items/BUG-135.md) 本机未验证。报告 `build/feat101_3b/20261130T195858.json`（51/51）。期间发现并登记修复 [BUG-210](work-items/BUG-210.md)（长会话面板退出括号重复注册 + 标记失败文案含 GBK 字节 → `callback_result.json` 被截成 0 字节 → 600 s `unknown_outcome`；修复后同会话 11 轮面板运行全过）。
+
+2026-11-30（FEAT-101 3C 原型结论，分支 `codex/feat-101-loft-smoothness`）：面板导线边 G1 未能原型化——本机现有的面板录制只覆盖 Curves 页，仪表板是功能区 ODUI 上下文页，合成鼠标/键盘对本机功能区无效（点击“分析”页签无反应、ESC 关不掉仪表板），因此无法录制 Constraints 页的相切步骤；Creo 资源中虽找到 `bbl_tanconds`、`BoundariesTbl`、`Ybbl_tanconds#edge_alignment@PANEL` 等控件名，但页签激活与单元格的 trail 行不能靠猜测当作已验证。按门控保持 `guide_tangent=false`，不实现 `constraints_tangent_macro`；面板请求带 `boundary_conditions`/`template` 仍在准入阶段拒绝（实机复核 `refused=true`、`new_jobs=0`、面板未打开），不会静默降级成自由边界。能力以 `surface_loft.routes.resident_panel.capabilities`（`precheck=true`、`auto_reverse=false`、`guide_tangent=false`）与 `unsupported` 明示；接缝角度验收留待支持元素树放样的宿主（BUG-135、Creo 12.4）。
 
 2026-11-30（合入 `main`，0.53.0 发布另行）：[FEAT-099](work-items/FEAT-099.md)（查边与接缝体检，`creo_inspect_surface_quality`）合并提交 `65d1e08a` 与 [FEAT-100](work-items/FEAT-100.md)（空间曲线，`creo_curve_from_points` / `creo_curve_two_projections`）合并提交 `925bfe0d` 先后合入 `main`，公开工具 112→115；5 处合并冲突（BACKLOG 计数、`generic.cpp` include、能力表、`surface_ops`、T01 契约）手动保留双方内容解决，7 处单测 `tool_count` 旧值同步改为 115，两分支带入文件按本机格式化器独立提交（无行为变化），合入后全量 `tools/dev_check.py` 通过。未打 tag、未发版、未改 `version.py`；WorkBuddy 黑盒仍单列未测。
 

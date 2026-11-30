@@ -295,6 +295,9 @@ inline void generic_surface_loft_panel(const J &op) {
     // BUG-120 task 2/3: filled for this run; the fit block is carried by the
     // terminal panel record, the snapshots feed the new-quilt association.
     J fit_json = J(nullptr);
+    // FEAT-101 3A: the section/guide mesh verdict (native/loft_precheck_sdk.h),
+    // published with the receipt like curve_fit_check.
+    J precheck_json = J(nullptr);
     panel_pre_feature_ids = J(nullptr);
     panel_pre_quilt_ids = J(nullptr);
     auto read_position = [&](const J &entry, const char *role, size_t index) {
@@ -635,6 +638,41 @@ inline void generic_surface_loft_panel(const J &op) {
         log("PANEL_FIT_SUMMARY=%s\n", fit_json["summary"].dump().c_str());
         panel_preopen["phase"] = "references_resolved";
         stage_preopen();
+
+        // FEAT-101 step 3A: judge the section/guide mesh from the resolved
+        // curves before the dialog opens (the element-tree route runs the same
+        // rules before its feature exists). The route already refuses a closed
+        // or composite curve, so a blocked mesh here is a missed, double or
+        // opposed guide. The block rides the success receipt too.
+        {
+            std::vector<mechdog_loft_precheck_sdk::Slot> slots;
+            for (std::size_t index = 0; index < resolution.table.refs.size(); ++index) {
+                const auto &ref = resolution.table.refs[index];
+                if (ref.point)
+                    continue;
+                mechdog_loft_precheck_sdk::Slot slot;
+                slot.role = index < section_count ? "section" : "guide";
+                slot.request_index = index < section_count ? index : index - section_count;
+                slot.label = ref.label;
+                slot.feature_id = ref.feature_id;
+                slot.curve_id = ref.curve_id;
+                slot.source = "sketch";
+                slots.push_back(slot);
+            }
+            mechdog_loft_precheck_sdk::Options precheck_options;
+            precheck_options.scale_to_mm = fit_scale.known ? fit_scale.scale : 0.0;
+            std::string rejection;
+            precheck_json = mechdog_loft_precheck_sdk::run(
+                slots, precheck_options, (ProSolid)model,
+                "no feature was created and the dialog was not opened", rejection);
+            log("PANEL_LOFT_PRECHECK=%s\n", precheck_json["summary"].dump().c_str());
+            if (!rejection.empty()) {
+                J blocked = staged_operation_result;
+                blocked["precheck"] = precheck_json;
+                stage_operation_result(blocked);
+                throw std::runtime_error("SURFACE_LOFT_PRECHECK_REJECTED: " + rejection);
+            }
+        }
     }
 
     wchar_t executable[MAX_PATH];
@@ -847,6 +885,8 @@ inline void generic_surface_loft_panel(const J &op) {
                     {"exit_observation", read_panel_exit()}};
         if (!fit_json.is_null())
             detail["curve_fit_check"] = fit_json;
+        if (!precheck_json.is_null())
+            detail["precheck"] = precheck_json;
         stage_operation_result(detail);
     };
     panel_preopen["phase"] = "preparing_dialog";

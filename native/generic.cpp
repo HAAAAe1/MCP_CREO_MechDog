@@ -7747,6 +7747,9 @@ static J choice_inspection(const J &holder, const char *key);
 // BUG-120/D3: the selection protocol state machine. Pure C++, so it rides the same
 // translation unit and is compiled against the real build configuration.
 #include "panel_selection_state.h"
+// FEAT-101 3A: the section/guide mesh precheck shared by both surface_loft
+// routes (pure rules in loft_precheck.h); must precede surface_loft.cpp.
+#include "loft_precheck_sdk.h"
 #include "surface_loft.cpp"
 #include "surface_round.cpp"
 #include "surface_boundary_fill.cpp"

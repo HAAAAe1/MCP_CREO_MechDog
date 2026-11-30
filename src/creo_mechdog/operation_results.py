@@ -438,7 +438,40 @@ FAILED_EVIDENCE_KEYS = (
     "round_failure",
     "suggested_targets",
     "rib_diagnostics",
+    # FEAT-101 3A: the surface_loft section/guide mesh precheck (native/
+    # loft_precheck_sdk.h). Its findings name the blocked curve, so it is
+    # failure evidence like failed_loft_input; the per-pair table is trimmed.
+    "precheck",
 )
+
+#: FEAT-101 3A: the keys of a precheck block that a compact poll keeps. The full
+#: block also carries every section/guide pair; the orders, findings and
+#: suggested reversals already name every blocked curve.
+LOFT_PRECHECK_COMPACT_KEYS = (
+    "contract",
+    "method",
+    "tolerance_mm",
+    "tolerance_native",
+    "unit_scale_to_mm",
+    "samples",
+    "status",
+    "reason",
+    "blocking",
+    "blocking_reason",
+    "summary",
+    "orders",
+    "findings",
+    "suggested_reverse",
+    "closed_unchecked",
+    "unverified",
+)
+
+
+def compact_loft_precheck(block: dict[str, Any]) -> dict[str, Any]:
+    """Drop the per-pair table from a precheck block; keep the verdict."""
+    if not isinstance(block, dict):
+        return block
+    return {key: block[key] for key in LOFT_PRECHECK_COMPACT_KEYS if key in block}
 
 
 def bounded_entries(items: list, *, limit: int = SAMPLE_LIMIT) -> dict[str, Any]:
@@ -500,9 +533,16 @@ def _execution_counts(operations: list) -> dict[str, int]:
 
 def _status_core(record: dict[str, Any], *, failed: bool) -> dict[str, Any]:
     keys = (
-        PROTECTED_OPERATION_KEYS + OUTCOME_OPERATION_KEYS + (FAILED_EVIDENCE_KEYS if failed else ())
+        PROTECTED_OPERATION_KEYS
+        + OUTCOME_OPERATION_KEYS
+        # FEAT-101 3A: the precheck verdict is part of a surface_loft outcome, so a
+        # passed surface keeps the trimmed block as well; failure evidence stays failed-only.
+        + (("precheck",) if record.get("op") == "surface_loft" else ())
+        + (FAILED_EVIDENCE_KEYS if failed else ())
     )
     core = {key: record[key] for key in keys if key in record}
+    if isinstance(core.get("precheck"), dict):
+        core["precheck"] = compact_loft_precheck(core["precheck"])
     if failed and "add_volume_check" in record:
         for key in (
             "volume_before_mm3",

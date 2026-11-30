@@ -3819,13 +3819,31 @@ async def creo_surface_loft(
 
     guides is the optional second direction: 2-8 distinct sketches (one curve
     each) or curve/edge references, never points, that the surface is built
-    through as well (a single guide never regenerates). Whether a guide crosses
-    every section is the kernel's decision, so a non-crossing guide fails
-    regeneration instead of being ignored. The result is one open datum-surface
-    quilt (quilt_id, surface_area_mm2, quilt_closed_native, guide_count,
-    section_source_kinds, boundary_conditions); no solid material is created.
-    unverified_input_forms stays in the receipt for compatibility and is always
-    empty. Closed surfaces are refused before a job is queued.
+    through as well (a single guide never regenerates). A guide that the precheck
+    lets through but the kernel still refuses fails regeneration instead of being
+    ignored. The result is one open datum-surface quilt (quilt_id, surface_area_mm2,
+    quilt_closed_native, guide_count, section_source_kinds, boundary_conditions); no
+    solid material is created. unverified_input_forms stays in the receipt for
+    compatibility and is always empty. Closed surfaces are refused before a job
+    is queued.
+
+    FEAT-101 3A/3B (both routes, before any feature exists or dialog opens): with
+    guides, the worker samples the resolved sections and guides (curves or edges;
+    a point section keeps its slot) and checks the mesh. Every guide must cross
+    every open section exactly once and all guides must cross the sections in the
+    same order. The verdict is the operation's precheck block (summary, orders,
+    findings, suggested_reverse, closed_unchecked, unverified; pairs in the full
+    record). A blocked mesh fails with SURFACE_LOFT_PRECHECK_REJECTED and
+    findings such as "第 2 条导线漏过第 2 个截面（最近距离 5.00 mm）" or "第 2 条导线与第 2
+    个截面相交 2 次（导线参数 t=0.40, 0.60）". A guide running against the majority is
+    reported, never blocking (blocking=false, e.g. "第 2 条导线方向（reverse）与第 1 条导线
+    （forward）相反，不阻断（放样按截面顺序对齐导线）"): the kernel aligns it by itself -
+    measured on the panel route, a rectangle with guide 2 stored reverse builds the
+    identical face to 0.0 mm - and the finding is informational (a spline's stored
+    direction follows its geometry, not its point order, so redrawing cannot
+    always remove it). A closed section or a curve that cannot be sampled is
+    listed, not judged, and does not block. Tolerance 0.5 mm. Without guides
+    there is no mesh and precheck.status is 'skipped'.
 
     boundary_conditions (FEAT-065 M4): up to 4 {boundary, condition}, each
     boundary once. Only condition='tangent' is published, at
@@ -3842,7 +3860,11 @@ async def creo_surface_loft(
     boundary and keeps the kernel default. 'curvature' (the candidate value kept
     a 90 deg seam), 'normal' (indistinguishable from free on that geometry) and
     any non-free condition on first_guide/last_guide (not measured) are refused
-    before a job is queued.
+    before a job is queued. These conditions are written through the element
+    tree, so they are element_tree only: on a Creo 10 host that route cannot
+    complete the blend (BUG-135), and the panel route has no recorded
+    Constraints-page step (FEAT-101 3C), so tangency is not reachable there; a
+    panel request that asks for boundary_conditions is refused before a job.
 
     creation_route (BUG-120/D1) chooses the creation path. Omitted or
     'element_tree' keeps everything above. 'resident_panel' replays recorded Creo UI
