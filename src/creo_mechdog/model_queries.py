@@ -664,20 +664,24 @@ def _point_vec(value: Any) -> tuple[float, float, float] | None:
     return (x, y, z)
 
 
-def _segment_distance(
+def _segment_projection(
     p: tuple[float, float, float], a: tuple[float, float, float], b: tuple[float, float, float]
-) -> float:
+) -> tuple[float, tuple[float, float, float]]:
+    """Distance from p to segment ab and the closest point on the segment."""
     dx, dy, dz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
     len_sq = dx * dx + dy * dy + dz * dz
     if len_sq <= 1e-18:
-        return math.dist(p, a)
+        return math.dist(p, a), a
     t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy + (p[2] - a[2]) * dz) / len_sq
     t = max(0.0, min(1.0, t))
     closest = (a[0] + dx * t, a[1] + dy * t, a[2] + dz * t)
-    return math.dist(p, closest)
+    return math.dist(p, closest), closest
 
 
-def _arc_distance(p: tuple[float, float, float], arc: dict[str, Any]) -> float | None:
+def _arc_projection(
+    p: tuple[float, float, float], arc: dict[str, Any]
+) -> tuple[float | None, tuple[float, float, float] | None]:
+    """Distance from p to arc and the closest point on the arc (None if unusable)."""
     origin = _point_vec(arc.get("origin"))
     v1 = _point_vec(arc.get("v1"))
     v2 = _point_vec(arc.get("v2"))
@@ -686,13 +690,13 @@ def _arc_distance(p: tuple[float, float, float], arc: dict[str, Any]) -> float |
         start_a = float(arc.get("start_angle", 0.0))
         end_a = float(arc.get("end_angle", 2.0 * math.pi))
     except (KeyError, TypeError, ValueError):
-        return None
+        return None, None
     if origin is None or v1 is None or v2 is None or not math.isfinite(radius) or radius < 0:
-        return None
+        return None, None
     n1 = math.sqrt(v1[0] ** 2 + v1[1] ** 2 + v1[2] ** 2)
     n2 = math.sqrt(v2[0] ** 2 + v2[1] ** 2 + v2[2] ** 2)
     if n1 <= 1e-12 or n2 <= 1e-12:
-        return math.dist(p, origin)
+        return math.dist(p, origin), origin
     u1 = (v1[0] / n1, v1[1] / n1, v1[2] / n1)
     u2 = (v2[0] / n2, v2[1] / n2, v2[2] / n2)
     rel = (p[0] - origin[0], p[1] - origin[1], p[2] - origin[2])
@@ -717,25 +721,42 @@ def _arc_distance(p: tuple[float, float, float], arc: dict[str, Any]) -> float |
                 origin[1] + radius * (math.cos(end_a) * u1[1] + math.sin(end_a) * u2[1]),
                 origin[2] + radius * (math.cos(end_a) * u1[2] + math.sin(end_a) * u2[2]),
             )
-            return min(math.dist(p, cand_start), math.dist(p, cand_end))
+            dist_start = math.dist(p, cand_start)
+            dist_end = math.dist(p, cand_end)
+            if dist_start <= dist_end:
+                return dist_start, cand_start
+            return dist_end, cand_end
     closest = (
         origin[0] + radius * (math.cos(angle) * u1[0] + math.sin(angle) * u2[0]),
         origin[1] + radius * (math.cos(angle) * u1[1] + math.sin(angle) * u2[1]),
         origin[2] + radius * (math.cos(angle) * u1[2] + math.sin(angle) * u2[2]),
     )
-    return math.dist(p, closest)
+    return math.dist(p, closest), closest
 
 
-def _record_distance(section: str, record: dict[str, Any], target: list[float]) -> float | None:
+def _record_distance(
+    section: str, record: dict[str, Any], target: list[float]
+) -> dict[str, Any] | None:
+    """Distance, source and nearest point from target to a record.
+
+    Returns None when the record carries no geometry that can be measured (for
+    example, a spline edge that is neither a line segment nor an arc), so the
+    caller can report it as skipped instead of silently dropping it. Surface
+    distance is computed against the bounding box and is therefore coarse.
+    """
     p = (target[0], target[1], target[2])
     if section == "edges":
         start = _point_vec(record.get("start"))
         end = _point_vec(record.get("end"))
         if start is not None and end is not None:
-            return _segment_distance(p, start, end)
+            dist, closest = _segment_projection(p, start, end)
+            return {"distance": dist, "source": "segment", "nearest_point": closest}
         arc = record.get("arc")
         if isinstance(arc, dict):
-            return _arc_distance(p, arc)
+            dist, closest = _arc_projection(p, arc)
+            if dist is None:
+                return None
+            return {"distance": dist, "source": "arc", "nearest_point": closest}
         return None
     if section == "surfaces":
         bbox = record.get("bbox")
@@ -746,10 +767,19 @@ def _record_distance(section: str, record: dict[str, Any], target: list[float]) 
                 cx = min(max(p[0], lo[0]), hi[0])
                 cy = min(max(p[1], lo[1]), hi[1])
                 cz = min(max(p[2], lo[2]), hi[2])
-                return math.dist(p, (cx, cy, cz))
+                closest = (cx, cy, cz)
+                return {
+                    "distance": math.dist(p, closest),
+                    "source": "surface_bbox",
+                    "nearest_point": closest,
+                }
         origin = _point_vec(record.get("origin"))
         if origin is not None:
-            return math.dist(p, origin)
+            return {
+                "distance": math.dist(p, origin),
+                "source": "surface_origin",
+                "nearest_point": origin,
+            }
     return None
 
 
@@ -871,17 +901,32 @@ def inspect_page(
     if near_point is not None and section is not None:
         raw_items = section_records(model, section) or []
         scored: list[tuple[float, int, dict[str, Any]]] = []
+        skipped_total = 0
         for index, record in enumerate(raw_items):
             if not isinstance(record, dict):
+                skipped_total += 1
                 continue
-            dist = _record_distance(section, record, near_point)
-            if dist is None:
+            result = _record_distance(section, record, near_point)
+            if result is None:
+                skipped_total += 1
                 continue
+            dist = result["distance"]
             if near_limit is not None and dist > near_limit:
                 continue
             rec_id = record.get("id")
             sort_id = rec_id if isinstance(rec_id, int) else index
-            scored.append((dist, sort_id, {**record, "distance_mm": round(dist, 6)}))
+            nearest = result["nearest_point"]
+            enriched = {
+                **record,
+                "distance_mm": round(dist, 6),
+                "distance_source": result["source"],
+                "nearest_point": [
+                    round(nearest[0], 6),
+                    round(nearest[1], 6),
+                    round(nearest[2], 6),
+                ],
+            }
+            scored.append((dist, sort_id, enriched))
         scored.sort(key=lambda item: (item[0], item[1]))
         records = [(section, item[2]) for item in scored]
         response["near_filter"] = {
@@ -889,6 +934,8 @@ def inspect_page(
             "max_distance_mm": near_limit,
             "matched_total": len(records),
             "scanned_total": len(raw_items),
+            "measured_total": len(raw_items) - skipped_total,
+            "skipped_total": skipped_total,
         }
     else:
         records = [

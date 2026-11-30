@@ -492,6 +492,69 @@ class Feat076EdgeSelectorAndNearQueryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires near"):
             model_queries.inspect_page(model, detail="full", section="edges", max_distance_mm=1.0)
 
+    def test_inspect_page_near_reports_distance_source_nearest_point_and_skips(self):
+        model = {
+            "model_id": "a" * 32,
+            "model_name": "sources",
+            "revision": 1,
+            "status": "ready",
+            "model_type": "part",
+            "inspection": {
+                "edges": [
+                    {"id": 1, "type": 2, "start": [0.0, 0.0, 0.0], "end": [10.0, 0.0, 0.0]},
+                    {
+                        "id": 2,
+                        "type": 3,
+                        "arc": {
+                            "origin": [20.0, 0.0, 0.0],
+                            "radius": 5.0,
+                            "start_angle": 0.0,
+                            "end_angle": math.pi,
+                            "v1": [1.0, 0.0, 0.0],
+                            "v2": [0.0, 1.0, 0.0],
+                        },
+                    },
+                    # A spline edge carries neither start/end nor arc: skipped.
+                    {"id": 3, "type": 4},
+                ],
+                "surfaces": [],
+            },
+        }
+        page = model_queries.inspect_page(
+            model, detail="full", section="edges", limit=5, near=[0.0, 0.0, 3.0]
+        )
+        by_id = {item["id"]: item for item in page["data"]["edges"]}
+        self.assertEqual(by_id[1]["distance_source"], "segment")
+        self.assertEqual(by_id[1]["nearest_point"], [0.0, 0.0, 0.0])
+        self.assertEqual(by_id[2]["distance_source"], "arc")
+        self.assertEqual(page["near_filter"]["scanned_total"], 3)
+        self.assertEqual(page["near_filter"]["measured_total"], 2)
+        self.assertEqual(page["near_filter"]["skipped_total"], 1)
+
+    def test_inspect_page_near_marks_surface_bbox_distance_as_coarse(self):
+        model = {
+            "model_id": "b" * 32,
+            "model_name": "surfaces",
+            "revision": 1,
+            "status": "ready",
+            "model_type": "part",
+            "inspection": {
+                "edges": [],
+                "surfaces": [
+                    {"id": 10, "bbox": [[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]]},
+                    {"id": 11, "origin": [30.0, 0.0, 0.0]},
+                ],
+            },
+        }
+        page = model_queries.inspect_page(
+            model, detail="full", section="surfaces", limit=5, near=[5.0, 5.0, 5.0]
+        )
+        by_id = {item["id"]: item for item in page["data"]["surfaces"]}
+        self.assertEqual(by_id[10]["distance_mm"], 0.0)
+        self.assertEqual(by_id[10]["distance_source"], "surface_bbox")
+        self.assertEqual(by_id[10]["nearest_point"], [5.0, 5.0, 5.0])
+        self.assertEqual(by_id[11]["distance_source"], "surface_origin")
+
 
 if __name__ == "__main__":
     unittest.main()
