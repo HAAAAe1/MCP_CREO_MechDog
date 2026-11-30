@@ -181,6 +181,11 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
  "tool": {"kind": "quilt_feature", "label": "trim_fill"},
  "keep_side": "one"}
 
+// 或者用参考点命名要保留的一侧（与 keep_side 二选一，坐标 mm）
+{"target": {"kind": "quilt_feature", "label": "patch"},
+ "tool": {"kind": "datum_plane", "label": "cut_plane"},
+ "keep_near_point": [5, 10, 0]}
+
 // tool 也可以是基准面标签或曲线 ID（曲线修剪走 use-curve 变体）
 {"target": {"kind": "quilt_feature", "label": "blade_quilt"},
  "tool": {"kind": "datum_plane", "label": "FRONT"},
@@ -189,6 +194,8 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 ```
 
 `keep_side` 只有 `one`/`two`，表示保留哪一侧，不是 GUI 视图名。终态 `kept_side_basis` 报告实际依据：quilt 或基准面工具为 `side_reference="tool_plane_normal"`，曲线工具为 `"curve_direction"`（反向曲线会交换保留区域）；`tool_normal` 只在基准面工具上是真实向量。`target` 与 `tool` 必须不同，且只接受一个 tool。
+
+`keep_near_point=[x,y,z]`（mm）与 `keep_side` 二选一，只接受基准面或 quilt 刀具（曲线无确定法向，`offset_mm` 也不参与）。原生把参考点投影到目标 quilt 的成员面上，按投影相对刀具的带符号距离决定保留侧（曲面刀具在**最近面**定侧，回执给 `tool_face_count`/`tool_face_id`）；距离绝对值 ≤0.001 mm 即视为落在切线上，**建模前**拒绝并报“无法判断保留侧”，模型不变。修剪后把同一投影再投到保留面组：不属于则作业失败回滚，属于则 `keep_near_point.projection_kept=true` 并给 `retained_area_mm2`。参考点只影响保留侧，同一样件换点即换片；翻转刀具法向不改变“哪一片被保留”。
 
 ```json
 // creo_project_curve：一张 quilt、一条曲线几何 ID、一个能读出真实方向的方向引用
@@ -284,7 +291,8 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 | solidify.reference | 裸平面/曲面参考，可用已验证平面的 `plane.id` 几何 ID；平面裁剪示例使用 mode=cut，quilt 分支按既有能力限制验收 |
 | surface_fill.sketch | 草图特征标签或特征 ID（字符串或整数），无需 `{kind:...}` 对象 |
 | thicken.reference | 裸 quilt 或 quilt_feature 引用 |
-| surface_trim.target/tool | target 一个 quilt；tool 一个 quilt、基准面标签或曲线几何 ID；`keep_side` 只用 `one`/`two`，实际依据见 `kept_side_basis`；`offset_mm` 仍拒绝 |
+| surface_trim.target/tool | target 一个 quilt；tool 一个 quilt、基准面标签或曲线几何 ID；保留侧用 `keep_side`（`one`/`two`，实际依据见 `kept_side_basis`）或 `keep_near_point=[x,y,z]`（mm，投影定侧、切线 0.001 mm 内拒绝、修剪后 `projection_kept` 校验），两者二选一；`offset_mm` 仍拒绝 |
+| quilt_merge.mode / 保留点 | `mode` ∈ `join`（默认，两个相接/相交 quilt，只给 target/tool）\| `intersect`（必填 `target_keep_near_point`、`tool_keep_near_point`，join 时禁止）。Creo 10 上交切结果被内核阻断：准入通过但原生按 `intersect_blocked=true`、`intersect_block_reason=kernel_intersect_result_unverifiable` 拒绝并回执两片面积与投影，不建特征（FEAT-102 步骤 3b） |
 | project_curve.target/source/direction_ref | target 一个 quilt；source 只接受 `{"kind":"curve","id":N}`（不接受 edge/axis 或曲线标签）；direction_ref 接受 `datum_feature`/`datum_axis_feature` 标签或曲线 ID，不接受 `datum_plane` 标签或裸向量 |
 | surface_loft.sections/guides | 每个元素是草图标签/特征 ID，或裸引用 `{"kind":"curve","id":N}`、`{"kind":"edge","id":N}`；只有首/末截面可为一个收敛点 `{"kind":"point","id":N}` / `{"kind":"datum_point_feature","label":...}`。引用形态为 FEAT-065 M3，2026-11-11 Creo 12.4.0.0 实机验收通过 |
 | surface_loft.boundary_conditions | 最多 4 个 `{"boundary","condition"}`，每个边界一次；只公开 `tangent`，限 `first_section`/`last_section` 且该截面是只有一个相邻面的 `{"kind":"edge","id":N}`，方向固定为顺着相邻面延伸；`free` 任意边界可用；`curvature`、`normal`、导线边界上的非 `free` 在提交前拒绝（FEAT-065 M4） |

@@ -17,9 +17,9 @@
 | 已有修复但待验收 | 110 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 1 |
+| 开发中 | 0 |
 | 部分交付，剩余待验收 | 62 |
-| 部分交付，剩余待规划 | 19 |
+| 部分交付，剩余待规划 | 20 |
 | 待规划 | 53 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
@@ -221,7 +221,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [FEAT-102](work-items/FEAT-102.md) | P1 | 开发中 | 未排期 | 修剪/合并按点保留区域：步骤 1+2 平面单刀切——`creo_surface_trim` 新增 `keep_near_point=[x,y,z]`（与 `keep_side` 二选一），按参考点投影相对刀具面的带符号距离决定保留侧，切线附近拒绝“无法判断保留侧”，修剪后校验投影仍属结果面并返回保留面积；步骤 3a 曲面刀具（单张曲面、单条交线）；步骤 3b `creo_quilt_merge` 新增 `mode="intersect"`，两张面各指定保留点，交叉平片验四种组合。验收：同板同刀只换点得另一片；翻转刀具法向后同点仍留同一片。分支 `codex/feat-102-trim-keep-point`，合入只合并不发版。 |
 
 ## 部分交付，剩余待验收
 
@@ -295,6 +294,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
 | [FEAT-101](work-items/FEAT-101.md) | P1 | 部分交付，剩余待规划（3A/3B 已交付；3C 原型未通过、能力保持关闭；3D 独立排期） | 3A/3B 随 `main` 合并提交 `4bc0b098` 交付，0.53.0 发布另行；剩余未排期 | 放样防扭与光顺：3A 建面前网格预检（导线×截面漏交/多交/顺序 mixed 阻断）与 3B `reversed` 只报告不阻断（内核按截面顺序自动对齐，400 点 UV 栅格偏差 0.0 mm）已合入 `main`，Creo 10 实机 31/31 与 51/51；3C 本机无法录制 Constraints 页，`guide_tangent` 保持关闭并在 `surface_loft.routes.resident_panel` 声明；剩：3D 原生树扩展与 G2（待 Creo 12.4 宿主）、WorkBuddy 黑盒。 |
+| [FEAT-102](work-items/FEAT-102.md) | P1 | 部分交付，剩余待规划（步骤 1、2、3a 已交付并实机验收；步骤 3b API 已交付、交切结果被内核阻断） | 未排期（合入 `main` 只合并，发布另行） | 修剪/合并按点保留区域：`creo_surface_trim` 的 `keep_near_point=[x,y,z]`（与 `keep_side` 二选一）已交付——按参考点投影相对刀具法向的带符号距离定侧，切线 ±0.001 mm 内拒绝“无法判断保留侧”且模型不变，修剪后校验投影仍属结果面并返回保留面积；曲面刀具按刀具 quilt 最近面定侧（360° 旋转面 seam 拆成多张 face 时可回执 `tool_face_count/tool_face_id`）。`creo_quilt_merge` 的 `mode="intersect"` 与两侧保留点已进入 schema/服务端，但 Creo 10 实测交切特征只含 4 张无归属面组且面积/三角化均失败、顺序两刀第二刀被内核 -1 拒绝，故原生按实测原因拒绝并回填两片面积与投影；剩：内核升级后复测交切树，或引入面-面交线曲线刀具并锚定方向→side。 |
 | [FEAT-094](work-items/FEAT-094.md) | P2 | 部分交付，剩余待规划 | 0.50.0（范围边界与前置拦截）；剩余未排期 | 已界定 `creo_new_loft_part`（`new_part_only`）与已有零件 `creo_loft`（需已加载常驻回调）的契约边界；2026-11-28 已完成同 `model_id` 追加 loft 实机（revision 3→4、双特征保留、saved/reload）；剩：免回调追加与 7 截面/导线能力后续规划。 |
 | [DEV-080](work-items/DEV-080.md) | P1 | 首批离线收口已随 0.19.3 交付；原生/实机余项待接手 | 0.19.3 | 接手0.19.0三份报告复核后仍未闭环的H01—H09及未编号缺口；首批交付手写TU头门控契约测试、COMPATIBILITY缺头降级说明、计数自检进CI；原生解耦/等价元素树、开放弧trim、残留quilt、原生截面面积、大作业compact、连续顶边选边、entities_file、native_bundle、负origin resize待Creo10 SDK或实机；解压单测发布前阻断与verify_stages优先留后续。 |
 | [DEV-082](work-items/DEV-082.md) | P1 | 部分交付，剩余待规划 | 0.23.0（门禁已交付）；H01 未排期 | 0.19.3反馈P1-1/P1-2 的跨TU符号门控已交付；0.21.0反馈P1 把 `surface_loft`/`surface_boundary_fill` 从 `__has_include(<Probbl.h>)` 改为 `MECHDOG_HAS_BNBLN_TREE`（`ProElemId.h` 五个 `PRO_E_BNBLN_*`），worker/能力文案同步，随 0.23.0 发布，Creo 12.4 实机放样回归全 PASS。H01抽 `element_tree_json.h`、单一真值源、真实Creo10 SDK整包编译与运行期元素树再生仍开放。 |
