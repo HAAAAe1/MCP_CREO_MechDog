@@ -20,6 +20,7 @@
 - 发布记录：Release `462907824`（非 draft、非 prerelease），发布时间 `2026-11-30T04:14:23Z`，核对时间 `2026-11-30T04:35:19Z`（`2026-11-30T12:35:19+08:00`），附注标签 `v0.52.0`（标签对象 `bb4c25a080d1112a6500ad47eb9825bde65fc066` -> 主干提交 `39331eec330b9b485a3492b895404a4ecb4a747c`）。
 - 远端核对：`$env:PYTHONUTF8="1"; .\.venv\Scripts\python.exe tools\check_release_assets.py --tag v0.52.0 --body-file build\release-0.52.0\release-body.md` 退出码 0（`four assets downloaded and verified; both sidecars match; release body self-proof verified`）；GitHub API 四个 `state=uploaded` 附件的 `digest` 与下载重算逐一一致。
 - 托管 Windows CI（`main` 提交 `39331eec330b9b485a3492b895404a4ecb4a747c`）：[运行 46351799434](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/46351799434) 通过。
+- DEV-075 独立门禁：源码 ZIP 解包至独立目录（无 `.git/`，`git_status="unavailable"`）在隔离 venv 下通过 `tools/test_unit.py`（4,702 项，15 跳过，0 失败，0 错误，`run_id=f2a309e2604249ad946f6ea50086dc99`、`source_fingerprint=425c1c0f967f8d799392b4d2616f37201b6f161840db59dae60f158376b7b39b`）；结论与工作树 4,710 项分开记录。
 
 | 附件 | 字节数 | API digest 与下载重算 SHA256 |
 | --- | ---: | --- |
