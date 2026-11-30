@@ -44,6 +44,9 @@ from creo_mechdog.schema_base import Dimension, Label, Point2, Point3, Positive,
 from creo_mechdog.sheetmetal import first_wall_section_problem
 from creo_mechdog.sheetmetal_candidates import SheetmetalCornerReliefOp, SheetmetalQuiltFormOp
 from creo_mechdog.surface_ops import (
+    CurveFromPointsOp,
+    CurveFromSurfaceUvOp,
+    CurveTwoProjectionsOp,
     ProjectCurveOp,
     QuiltMergeOp,
     SurfaceBoundaryFillOp,
@@ -3533,6 +3536,9 @@ Operation = Annotated[
         SurfaceQualityInspectOp,
         SurfaceGroupMeasureOp,
         QuiltMergeOp,
+        CurveFromPointsOp,
+        CurveFromSurfaceUvOp,
+        CurveTwoProjectionsOp,
         ProjectCurveOp,
         BooleanOp,
         RibOp,

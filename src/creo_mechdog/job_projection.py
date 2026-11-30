@@ -331,6 +331,54 @@ LINEAR_PATTERN_KEYS = (
     "direction_reference",
 )
 
+CURVE_FROM_POINTS_KEYS = (
+    "label",
+    "feature_id",
+    "curve_id",
+    "curve_ids",
+    "point_count",
+    "closed",
+    "temp_ibl_removed",
+    "unit_name",
+    "length_scale_to_mm",
+    "curve_length_mm",
+    "endpoints_mm",
+    "max_point_error_mm",
+    "parametric_point_edit_supported",
+)
+
+CURVE_TWO_PROJECTIONS_KEYS = (
+    "label",
+    "first_sketch",
+    "second_sketch",
+    "feature_id",
+    "curve_id",
+    "curve_ids",
+    "branch_count",
+    "multiple_branches",
+    "branch_notice",
+    "branches",
+    "curve_length_mm",
+    "unit_name",
+    "length_scale_to_mm",
+    "associative_to_sketches",
+)
+
+CURVE_FROM_SURFACE_UV_KEYS = (
+    "prototype",
+    "label",
+    "surface_id",
+    "feature_id",
+    "curve_id",
+    "uv_point_count",
+    "outside_contour_count",
+    "closed",
+    "max_point_error_mm",
+    "curve_length_mm",
+    "associative_to_parent_surface",
+    "prototype_note",
+)
+
 _OPERATION_CRITERIA: dict[str, tuple[str, ...]] = {
     "assemble_component": ASSEMBLY_POSE_KEYS,
     "component_placement": ASSEMBLY_POSE_KEYS,
@@ -343,6 +391,9 @@ _OPERATION_CRITERIA: dict[str, tuple[str, ...]] = {
     "surface_quality_inspect": SURFACE_QUALITY_KEYS,
     "surface_offset": SURFACE_OFFSET_KEYS,
     "project_curve": PROJECT_CURVE_KEYS,
+    "curve_from_points": CURVE_FROM_POINTS_KEYS,
+    "curve_two_projections": CURVE_TWO_PROJECTIONS_KEYS,
+    "curve_from_surface_uv": CURVE_FROM_SURFACE_UV_KEYS,
     "solidify": SOLIDIFY_KEYS,
     "sheetmetal_flange": FLANGE_MITER_KEYS,
     "linear_pattern": LINEAR_PATTERN_KEYS,

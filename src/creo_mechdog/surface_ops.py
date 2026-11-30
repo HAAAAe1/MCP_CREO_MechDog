@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from creo_mechdog.schema_base import Label, Positive, StrictModel
+from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictModel
 
 
 def quilt_reference_problem(
@@ -1254,4 +1254,49 @@ class SurfaceQualityInspectOp(StrictModel):
             )
         if not (self.curvature_relative_factor >= 1.0):
             raise ValueError("surface_quality_inspect curvature_relative_factor must be >= 1.0")
+        return self
+
+
+class CurveFromPointsOp(StrictModel):
+    """Create a datum curve from ordered 3D [x,y,z] mm points via IBL (FEAT-100)."""
+
+    op: Literal["curve_from_points"]
+    label: Label
+    points: Annotated[list[Point3], Field(min_length=2, max_length=512)]
+    closed: bool = False
+
+
+class CurveTwoProjectionsOp(StrictModel):
+    """Create a 3D curve from two sketches via PRO_CURVE_TYPE_TWO_PROJ (FEAT-100)."""
+
+    op: Literal["curve_two_projections"]
+    label: Label
+    first_sketch: Label
+    second_sketch: Label
+
+    @model_validator(mode="after")
+    def distinct_sketches(self):
+        if self.first_sketch == self.second_sketch:
+            raise ValueError("curve_two_projections requires two distinct sketches")
+        return self
+
+
+class CurveFromSurfaceUvOp(StrictModel):
+    """Prototype: evaluate surface UV points into an imported IBL curve (FEAT-100)."""
+
+    op: Literal["curve_from_surface_uv"]
+    label: Label
+    surface: dict[str, Any]
+    uv_points: Annotated[list[Point2], Field(min_length=2, max_length=512)]
+    closed: bool = False
+
+    @model_validator(mode="after")
+    def validate_surface_ref(self):
+        if not isinstance(self.surface, dict) or self.surface.get("kind") != "surface":
+            raise ValueError("curve_from_surface_uv surface must be {kind:'surface',id:N}")
+        if set(self.surface) != {"kind", "id"}:
+            raise ValueError("curve_from_surface_uv surface accepts only kind and id")
+        sid = self.surface.get("id")
+        if type(sid) is not int or not 0 <= sid <= 2147483647:
+            raise ValueError("curve_from_surface_uv surface.id must be a nonnegative 32-bit integer")
         return self

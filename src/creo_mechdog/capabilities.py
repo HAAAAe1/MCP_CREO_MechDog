@@ -76,6 +76,9 @@ REGISTERED_OPERATIONS = (
     "surface_quality_inspect",
     "quilt_merge",
     "project_curve",
+    "curve_from_points",
+    "curve_two_projections",
+    "curve_from_surface_uv",
     "boolean_bodies",
     "rib",
     "drawing_model",
@@ -1720,6 +1723,22 @@ def families() -> dict:
                 "and/or 1-8 faces ({kind:'surface',id:N}); edges with two adjacent faces are "
                 "refused; offline C++ core verified on analytic plates, holed plates, strips and "
                 "rippled faces; live Creo hardware acceptance pending"
+            ),
+        },
+        "spatial_curves": {
+            "enabled": True,
+            "tools": ["creo_curve_from_points", "creo_curve_two_projections"],
+            "scope": (
+                "create a 3D datum curve from ordered [x,y,z] mm points via temporary IBL import "
+                "(ProDatumcurveFromfileCreate) with per-point distance readback; create an "
+                "associative 3D curve from two sketches via PRO_CURVE_TYPE_TWO_PROJ with branch "
+                "disclosure; prototype curve_from_surface_uv evaluates UV points on a surface"
+            ),
+            "limits": (
+                "creo_curve_from_points creates an imported curve without per-point parametric "
+                "dimension editing; creo_curve_two_projections discloses multiple_branches when "
+                "more than one simple curve branch is produced; curve_from_surface_uv is an "
+                "imported IBL prototype that is not associative to parent surface edits"
             ),
         },
         "sweep": {
