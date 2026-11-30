@@ -179,7 +179,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-136](work-items/BUG-136.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 0.31.1 反馈：`mate_offset`/`align` 被当圆柱面要求、文案不写实际约束类型。离线按 mate/mate_offset/align/align_offset 要求平面、insert 要求圆柱、csys 跳过，并输出实际类型。**2026-11-20 本机 Creo 10 实机通过**：`test_t09_assembly_replay --live` 六类约束全通过（`mate_offset` 偏移 25→40 被观察到）；圆柱面 `mate_offset` 被拒并写 `mate_offset needs a real plane`（`7e748410…`）；平面 `insert` 仍要求 `PRO_SRF_CYL`（`d7ddf3cb…`）；`csys` succeeded + 保存重载 true（`54ab2895…`）。剩：Creo 12.4 与 Arm7 原模型 60 条配合全量。 |
 | [DEV-096](work-items/DEV-096.md) | P2 | 已有修复但待验收 | 0.33.0（候选） | 发布记录门禁此前只校验 `previous_release_commit` 的 40-hex 形状。离线新增与 `RELEASE-<ver>.md`“上一版本”行提交号的交叉校验，并在存在 `.git` 时用 `rev-parse v<previous>^{commit}` 核对标签指向；剩对现存发布记录回归与负例复核。 |
 | [FEAT-096](work-items/FEAT-096.md) | P1 | 已有修复但待验收 | 未排期 | 近邻查询回执披露计距/跳过边数、距离来源与最近点，曲面距离标粗筛值；Python 披露已实现、专项单测通过；精确曲线距离 Toolkit 待接入单通道；本机 Creo 10 实机、Creo 9/12.4 与 WorkBuddy 黑盒未验。 |
-| [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 未排期 | `geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`；本机 Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）；相交曲面样件 3/3（通孔顶/底圆边唯一命中并 round，体积 5214.6018→5185.2247 mm³×2，保存重载通过）；剩：多段/跨缝/同半径不同圆、Creo 9/12.4、WorkBuddy 黑盒。 |
+| [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 未排期 | `geometry_selector` 按两侧邻面取交线 `on_faces` + `length_range_mm` + `expected_count`；本机 Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）；相交曲面样件 3/3（通孔顶/底圆边唯一命中并 round，体积 5214.6018→5185.2247 mm³×2）；四场景 12/12（一对面共享 10/16 mm 两段：默认与 expected_count=2 拒绝、长度筛选唯一命中并 round；孔壁缝分两半各命中一弧；两个同半径孔互不影响；Ø10→Ø16 改型后旧壁/旧圆边失效被拒、新 ids 重新解析成功）；剩：Creo 9/12.4、WorkBuddy 黑盒。 |
 
 ## 观察中
 
@@ -371,6 +371,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 
 ## 近期动态
+
+2026-11-30（FEAT-097 四场景收尾，分支 `codex/creo9-loft-near-query`）：新增 `tools/test_feat097_selector_scenarios.py --live`，本机 Creo 10（release 42）12/12 通过——①缺口块顶-前共享 10/16 mm 两段：默认与 `expected_count=2` 均拒绝并列出候选，`length_range_mm=[12,20]` 唯一命中 16 mm 边并 round（5840→5826.2655 mm³）；②通孔孔壁被缝分成两半，两对面组分别命中 112/113 两条 180° 圆弧；③两个同半径 Ø10 孔各自圆角，另一孔圆边保持；④Ø10 改 Ø16 后旧孔壁/旧圆边消失，旧面组 0 候选被拒且体积不变，改型后新 ids 的对面组命中新圆边并 round（3989.3807→3943.8230 mm³）。同轮修正 `expected_count` 与实际命中数相等时的误导拒绝文案（原写“比预期多或少”），`bridge.py build` 编译后实机复验。报告 `build/feat097_selector_scenarios/20261130T111829_7db389f1/report.json`（SHA256 `696334d9…`）。
 
 2026-11-30（第二批收尾，分支 `codex/creo9-loft-near-query`）：手动启动的 Creo 10（release 42）会话连接恢复后补跑 [FEAT-097](work-items/FEAT-097.md) 相交曲面样件 `tools/test_feat097_intersection.py --live`，3/3 通过：通孔顶/底圆边由 `on_faces` + 孔壁唯一命中并 round，体积 5214.6018→5185.2247 mm³，保存重载通过。首次失败为脚本读取形态问题（>32 KiB 的 job 以 `detail="full"` 分页、顶层无 `result`），已改为仅在分页时补读 compact 结局证据，产品代码未改；失败报告作为回归基线保留。报告 `build/feat097_intersection/20261130T105109_e835560c/report.json`（SHA256 `02e73d30…`）。
 

@@ -525,13 +525,22 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                             "; re-read creo_inspect_model edges[].adjacent_surfaces for the "
                             "current model";
         } else {
+            // FEAT-097: matches.size()==expected_count is not "more or fewer";
+            // it means the declaration was right but one reference still
+            // resolves exactly one edge, so the caller must pick each edge.
+            const bool count_as_declared = (int)matches.size() == expected;
             outcome.error =
                 "geometry_selector edge on_faces matched " + std::to_string(matches.size()) +
                 " edges (ids " + selector_id_list(matches) + ") between surfaces " +
-                std::to_string(face_id0) + " and " + std::to_string(face_id1) +
-                ", but expected_count=" + std::to_string(expected) +
-                "; the two faces share more (or fewer) edges than expected, so the edge is "
-                "ambiguous - narrow length_range_mm or select one edge with {kind:'edge',id:N}";
+                std::to_string(face_id0) + " and " + std::to_string(face_id1) + ", " +
+                (count_as_declared
+                     ? "exactly the declared expected_count=" + std::to_string(expected) +
+                           "; one edge reference resolves one edge, so list one "
+                           "{kind:'edge',id:N} reference per edge or narrow length_range_mm"
+                     : "but expected_count=" + std::to_string(expected) +
+                           "; the two faces share more (or fewer) edges than expected, so the "
+                           "edge is ambiguous - narrow length_range_mm or select one edge with "
+                           "{kind:'edge',id:N}");
         }
         return outcome;
     }
