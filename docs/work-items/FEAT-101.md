@@ -68,3 +68,4 @@
   - 三组阻断均在预检阶段结束：`panel_never_opened=true`、`no_dialog_opened=true`、`macro_submitted=false`，失败作业带 `model_id`。
   - 过程中的产品修正：compact 状态视图原先只在失败时保留 `precheck`，成功建面丢失“预检已通过”的可见证据；`_status_core` 现对 `surface_loft` 成功记录也保留裁剪块（单测 `test_passed_status_core_keeps_the_trimmed_precheck_for_surface_loft_only`）。脚本侧修正：`panel_receipt` 不是合法 compact 分节名（带 `sections` 会过滤掉其余结果键），回执须从不带 `sections` 的 compact 视图读取。
   - 未测范围：WorkBuddy 黑盒验收未做；Creo 9/12.4 未测；闭环导线（`closed_unchecked`）未覆盖；面板路线以外（原生树）无此预检。
+  - 提交：`7ef06349`（行为；实机报告对应其源码指纹，提交时 dirty 仅本卡文字）；`1dbd6512`（仅 clang-format，三原生文件去除全部空白后的字符流与前者完全一致，未重跑实机）。`tools/dev_check.py` 在 `1dbd6512` 上通过（unit_tests passed、lint 0、unformatted 0，ruff 0.17.0 / clang-format 23.1.3）；`check_doc_links.py`、`check_backlog_counts.py` 通过。
