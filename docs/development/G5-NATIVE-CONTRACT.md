@@ -1338,6 +1338,7 @@ joined 缝 ⇒ `closed`；无任何成员缝 ⇒ `open` + `no_member_seam_candid
 | `faces[].min_curvature_radius_mm` / `_status` | `float \| null` / `object` | 该面最小曲率半径；全零曲率时 null + `zero_curvature` |
 | `faces[].points[]` | `list[object]` | 面内成功采样的逐点记录 |
 | `points[].u` / `.v` | `float` | UV 参数 |
+| `points[].xyz_mm` | `list[float] \| null` | 采样点坐标（`ProSurfaceXyzdataEval`，mm）；FEAT-101 3B 追加，供同一 UV 栅格逐点几何对照；单位未知或求值失败时 null |
 | `points[].max_curvature_per_mm` / `.min_curvature_per_mm` | `float \| null` | 最大/最小主曲率（1/mm） |
 | `points[].max_radius_mm` / `.min_radius_mm` | `float \| null` | 对应曲率半径（mm）；该方向零曲率或单位未知时 null |
 | `points[].max_direction` / `.min_direction` | `list[float]` | 主方向单位向量（无量纲） |

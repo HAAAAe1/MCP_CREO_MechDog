@@ -365,12 +365,14 @@ inline J run(const std::vector<Slot> &slots, const Options &options, ProSolid mo
     block["unverified"] = unchecked_json(report.unverified);
     block["blocking"] = report.blocking;
     if (report.blocking) {
+        //: FEAT-101 3B: ``reversed`` is never part of this list - the core marks it
+        //: as a report because the kernel aligns an opposed guide by itself.
         block["blocking_reason"] =
-            "missed / multi_crossing / mixed / reversed findings block before the feature exists; "
-            "closed_unchecked and unverified entries are reported only";
+            "missed / multi_crossing / mixed findings block before the feature exists; "
+            "reversed, closed_unchecked and unverified entries are reported only";
         rejection = joined +
-                    "; fix the named curve (redraw the guide so it crosses every section once, or "
-                    "reverse it) and resubmit; " +
+                    "; fix the named curve (redraw the guide so it crosses every section once) "
+                    "and resubmit; " +
                     no_effect;
     }
     return block;

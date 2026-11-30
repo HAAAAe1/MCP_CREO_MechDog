@@ -3827,18 +3827,22 @@ async def creo_surface_loft(
     compatibility and is always empty. Closed surfaces are refused before a job
     is queued.
 
-    FEAT-101 3A (both routes, before any feature exists or dialog opens): with
+    FEAT-101 3A/3B (both routes, before any feature exists or dialog opens): with
     guides, the worker samples the resolved sections and guides (curves or edges;
     a point section keeps its slot) and checks the mesh. Every guide must cross
     every open section exactly once and all guides must cross the sections in the
-    same order; a guide running against the majority is asked to be reversed, not
-    failed. The verdict is the operation's precheck block (summary, orders,
+    same order. The verdict is the operation's precheck block (summary, orders,
     findings, suggested_reverse, closed_unchecked, unverified; pairs in the full
     record). A blocked mesh fails with SURFACE_LOFT_PRECHECK_REJECTED and
-    findings such as "第 2 条导线漏过第 2 个截面（最近距离 5.00 mm）", "第 2 条导线与第 2
-    个截面相交 2 次（导线参数 t=0.40, 0.60）" or "第 2 条导线方向（reverse）与第 1 条导线
-    （forward）相反，建议反向该导线". A closed section or a curve that cannot be sampled
-    is listed, not judged, and does not block. Tolerance 0.5 mm. Without guides
+    findings such as "第 2 条导线漏过第 2 个截面（最近距离 5.00 mm）" or "第 2 条导线与第 2
+    个截面相交 2 次（导线参数 t=0.40, 0.60）". A guide running against the majority is
+    reported, never blocking (blocking=false, e.g. "第 2 条导线方向（reverse）与第 1 条导线
+    （forward）相反，不阻断（放样按截面顺序对齐导线）"): the kernel aligns it by itself -
+    measured on the panel route, a rectangle with guide 2 stored reverse builds the
+    identical face to 0.0 mm - and the finding is informational (a spline's stored
+    direction follows its geometry, not its point order, so redrawing cannot
+    always remove it). A closed section or a curve that cannot be sampled is
+    listed, not judged, and does not block. Tolerance 0.5 mm. Without guides
     there is no mesh and precheck.status is 'skipped'.
 
     boundary_conditions (FEAT-065 M4): up to 4 {boundary, condition}, each

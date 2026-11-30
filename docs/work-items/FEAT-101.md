@@ -4,7 +4,7 @@
 
 优先级：P1
 
-状态：开发中（3A 开工；3B/3C 原型门控；3D 独立排期）
+状态：开发中（3A 已交付；3B 原型完成并降为报告；3C 原型门控；3D 独立排期）
 
 目标版本：未排期（合入 `main` 只合并，发布另行；不升级版本、不打 tag）
 
@@ -25,9 +25,9 @@
 1. **3A · 两条路线共用的建面前网格预检（本机交付）**
    - `native/loft_precheck.h`（Toolkit-free，`mechdog_loft_precheck`）：输入各曲线采样折线与容差；`count_crossings` 折线段–段最短距 ≤ tol 计相交；每对 (导线, 截面) 判 `missed`/`multi_crossing`/`ok`；每条导线按交点 `guide_t` 沿截面顺序的单调性判 `forward`/`reverse`/`mixed`；跨导线比较给出 `suggested_reverse`。第一版只处理开曲线，闭合曲线记 `closed_unchecked` 只报告不判定。
    - `panel_run.h` 在 `fit_diagnostics` 复用同一套采样，“漏过”结论用 `analyse_pair` golden 精修复核（≤ tol 记 `grazing=true` 计 1 次），阻断时在打开对话框前抛 `SURFACE_LOFT_PRECHECK_REJECTED`；`surface_loft.cpp` `generic_surface_loft` 解析完成后调用同一适配。
-   - 阻断规则：`missed`/`multi_crossing`/`mixed` 阻断；`reversed` 在 3A 先阻断并给出 `suggested_reverse`，3B 原型若证实内核会自动对齐则降为报告。
+   - 阻断规则：`missed`/`multi_crossing`/`mixed` 阻断；`reversed` 经 3B 证实内核会自动对齐，只报告（`blocking=false`）并给出 `suggested_reverse` 供参考。
    - Python：`surface_ops.py` 透传 `failed_precheck`；`job_projection.py` 加 `precheck` 键（`findings[]`、`blocking`、`closed_unchecked[]`）；`operation_results.py` 读出；`server.py` 工具说明；`REFERENCE_SYNTAX.md` 新增“建面前网格预检”。不新增工具。
-2. **3B · Creo 10 面板方向控制（原型门控）**：稳定选中（重复 ≥5 次参照回读一致）→ 读取方向（`ProCurveXyzdataEval` 与预检 forward/reverse 对照）→ 可复现反向（冻结 `direction_flip_macro`，重复 ≥5 次同一输入同一结果）。通过后开放 `auto_reverse: bool`（默认 `false`），回执 `auto_reverse[]`；`mixed`/闭合曲线只报告不翻。找不到可回放的反向操作则记录“面板无方向控制”，停在原型。
+2. **3B · Creo 10 面板方向控制（原型门控）**：原型三步——稳定选中、读取方向（`ProCurveXyzdataEval` 与预检 forward/reverse 对照）、可复现反向。**已证实内核按截面顺序自行对齐反向导线（400 点 UV 栅格最大偏差 0.0 mm），按计划降为报告**：`reversed` 只报告不阻断，不开放 `auto_reverse`；样条存储方向随几何而非点序。找不到可回放的反向操作或无需纠正时停在原型（本次即后者）。
 3. **3C · Creo 10 面板导线边 G1（最小原型门控）**：一张现有面的一条边作唯一导线边、2 截面、Constraints 页设“相切”，验证稳定选中与条件写入生效（接缝角度明显变化），再扩到两条导线边与首末截面边。实现 `constraints_tangent_macro`，回执 `boundary_conditions_applied[]` 与 `tan_cond_source="panel"`；`capabilities.py` 新增 `surface_loft.routes = {resident_panel, element_tree}` 各自 `precheck`/`auto_reverse`/`guide_tangent`，请求路线做不到的导线边 `tangent` 时提交前拒绝 `status="capability_missing"`。
 4. **3D · 原生树扩展与 G2（独立排期）**：在 Creo 12.4 等宿主上验证链反向写入元素树、导线边 `TAN_COND`（条目 2/3）、`surface_curvature.cpp` 新增 `curvature_g2_block`（负例 = 平面 K=0 相切接圆柱 K=1/R，须判 G2 不通过）。本机不做实机，元素树路线能力在登记表中保持 `pending`。
 
@@ -40,10 +40,10 @@
 | Windows / 原生核心 | `tests/native/test_loft_precheck_core.cpp` | 干净/漏过/双交/mixed/反向/闭合各一，断言 `kind`、序号文案、`suggested_reverse` |
 | Windows / Python | `tests/unit/test_loft_precheck_projection.py`、`tools/test_mcp.py --offline`、`tools/dev_check.py` | `precheck` 键投影、`failed_precheck` 透传、文档与台账计数全过，无新增诊断 |
 | 本机 Creo 10 / 3A 正常组 | `tools/test_feat101_loft_smoothness.py --confirm-session-usable --step 3A` | 3 截面 + 2 导线不对称样条，面板建面成功，`precheck.findings` 为空，`saved_file_reloaded_and_verified=true` |
-| 本机 Creo 10 / 3A 反向组 | 同上 | 一条导线点序反转 → `isError=true`，指出该导线与 `suggested_reverse`，`inspect_model` 无新面 |
+| 本机 Creo 10 / 3A 反向组 | 同上 | 一条导线点序反转 → 预检报 `reversed`（`blocking=false`）并指出该导线与 `suggested_reverse`；作业照常建面、`saved_file_reloaded_and_verified=true`，回执 `orders[]` 记该导线 `direction=reverse`、`section_order=[3,2,1]` |
 | 本机 Creo 10 / 3A 漏交组 | 同上 | 指出导线/截面/最近距离，`isError=true`，模型不变 |
 | 本机 Creo 10 / 3A 多交组 | 同上 | 指出相交次数与导线参数，`isError=true`，模型不变 |
-| 本机 Creo 10 / 3B | 同上 `--step 3B` | A 基准 / B 故意反转不纠正 / C 反转 + `auto_reverse=true`：C 与 A 对应截线逐采样点与四角点偏差 < 1e-3 mm，B 与 A 有可测差异，C 保存重载复测一致；原型三步记录齐全 |
+| 本机 Creo 10 / 3B | 同上 `--step 3B` | 直线组：同一 40×40 矩形，导线 2 正向存储与反向存储各建一次，面在 400 点 UV 栅格、8 种朝向下最大偏差 ≤ 容差（`kernel_aligns_reversed_guide`）；样条组：基准 A 重复 5 次均 5 票 code 0 且面一致，点序反转的 B 存储方向与 A 相同、面偏差 ≤ 容差；两个 verdict 记录完整。判定不以宏成功或面积相同为依据 |
 | 本机 Creo 10 / 3C | 同上 `--step 3C` | 相同输入自由边界 vs 相切边界，`creo_inspect_surface_quality` 同一接缝相切件最大法向夹角 < 0.5° 且覆盖完整，自由件复现 ≈ 22.4°–90° 负对照；`guide_tangent=false` 路线请求导线边 `tangent` 提交前 `capability_missing` |
 | Creo 12.4 / 3D | 对应实机测试 | 链反向与 `TAN_COND` 写入后几何正确、`curvature_g2_block` 负例判不通过、写后 G2 ≈ 0；保存重载通过。**本机无该宿主，独立排期，不在本卡当前验收内** |
 
@@ -69,3 +69,18 @@
   - 过程中的产品修正：compact 状态视图原先只在失败时保留 `precheck`，成功建面丢失“预检已通过”的可见证据；`_status_core` 现对 `surface_loft` 成功记录也保留裁剪块（单测 `test_passed_status_core_keeps_the_trimmed_precheck_for_surface_loft_only`）。脚本侧修正：`panel_receipt` 不是合法 compact 分节名（带 `sections` 会过滤掉其余结果键），回执须从不带 `sections` 的 compact 视图读取。
   - 未测范围：WorkBuddy 黑盒验收未做；Creo 9/12.4 未测；闭环导线（`closed_unchecked`）未覆盖；面板路线以外（原生树）无此预检。
   - 提交：`7ef06349`（行为；实机报告对应其源码指纹，提交时 dirty 仅本卡文字）；`1dbd6512`（仅 clang-format，三原生文件去除全部空白后的字符流与前者完全一致，未重跑实机）。`tools/dev_check.py` 在 `1dbd6512` 上通过（unit_tests passed、lint 0、unformatted 0，ruff 0.17.0 / clang-format 23.1.3）；`check_doc_links.py`、`check_backlog_counts.py` 通过。
+- **3B 方向原型与决定（2026-11-30 18:51–19:58，本机 Creo 10.0.0.0，开发者实机）**：
+  - 背景：3A 把 `reversed` 当阻断。3B 要回答的问题是——面板路线（Creo 10 唯一可用路线）是否真的会把“与多数导线反向”的导线放错，从而需要实现 `auto_reverse`。
+  - 决定性实验（报告 `build/feat101_3b/20261130T195858.json`，51/51 通过）：同一 40×40 mm 矩形（三条 40 mm 截面 z=0/20/40，两条 x=0/40 直线导线），`clean_plan()` 的两条导线均按截面顺序绘制（存储 `forward`），`reversed_plan()` 的第二条导线从 z=40 画到 z=0（存储 `reverse`，`section_order=[3,2,1]`，预检报 1 条 `reversed` finding、`suggested_reverse=[2]`）。面板路线照常放样后，用 `creo_measure_surface_curvature` 的 `points[].xyz_mm` 在 **400 个 UV 采样点、8 种 UV 朝向下**逐点对照：两面的最大偏差 **0.0 mm**，内部 Z=10/30 截线一致 → verdict `kernel_aligns_reversed_guide`。即内核按截面顺序自行对齐导线，反向存储不改变面。
+  - 样条组（同报告）：三条直线截面 + 两条向两侧鼓出的样条导线。基准 A（导线 1 正向、导线 2 反向）重复 5 次，每轮 5 票 code 0、方向均为 `[forward, reverse]`、面一致；B 把导线 2 的**点序**反转，存储方向仍为 `reverse`，与 A 的面对照偏差 **1.78e-14 mm**。结论：样条在草图中的存储方向由几何决定，sketcher 忽略点序，点序反转既不改方向也不改面。
+  - 方向探针（`build/feat101_3b/probe_direction3.log`）：V1（YZ 平面、导线左→右）`[forward, reverse]`；V2（右→左）`[reverse, forward]`；V3（两条都左→右）`[forward, forward]`；V4 直线按绘制方向存储为 `[forward, forward]`；V5 XZ 平面样条放样因导线与截面共面而几何失败（`geometry_check=None`），与方向数据无关，未重跑。拟合假设（未证实机制）：sketcher 按起始切向 u 分量为正或首段右转决定样条存储方向。
+  - 决定（按计划“原型若证实内核自动对齐则降为报告”分支执行）：`reversed` finding 永远 `blocking=false`，`report.blocking` 不再因 `suggested_reverse` 非空而为真；**不开放** `auto_reverse`（没有需要纠正的扭转），移除 `Options::block_reversed` 与 `reversed_policy`；面板路线的临时钩子删除；文案改为 `第 N 条导线方向（…）与第 M… 条导线（…）相反，不阻断（放样按截面顺序对齐导线）`。两条路线共用该策略。
+  - 元素树路线：共用核心策略，但本机 Creo 10 的树路线放样本身无法完成 blend（BUG-135，`SURFACE_LOFT_ACCEPT_INCOMPLETE`），其 reversed 行为**本机未验证**。
+  - 期间发现并修复独立缺陷 [BUG-210](BUG-210.md)（同一 Creo 会话第 N 轮面板运行：退出括号重复注册 + 标记替换失败文案含 GBK 字节 → `callback_result.json` 被截成 0 字节 → 600 s `unknown_outcome`）；修复后同一会话 11 轮面板运行全部 5 票 code 0、`exit_observation.method=command_bracket`、`panel_exit.entering=0`、无 `.tmp`（`build/check_panel_rounds.py "2026-11-30 19:33:00"`）。
+  - 未测范围：`auto_reverse` 未实现故无该能力；闭合导线与 `mixed` 顺序未做自动处理；元素树路线（BUG-135）；Creo 9/12.4；WorkBuddy 黑盒。
+- **3B 定稿后实机复跑（2026-11-30 20:18–20:29，本机 Creo 10.0.0.0，开发者实机）**：
+  - 环境：分支 `codex/feat-101-loft-smoothness`（基于 main `36d57a3f`，dirty：3B 原生/驱动/文档改动未提交）；`bridge.py build` 源码指纹 `build/source.sha256=39b09095…`，回调载荷 `dll_sha256=1489f9efe16aae2aebf5bb65…`，loader `d24cfbac…`。Creo 20:18:21 以 `build\launch_creo_manual.ps1` 重启（`blend_callback_protk.dat` 改为 false/false），trail `trail.txt.38` 记 `started via registry`。
+  - `--step 3B`：报告 `build/feat101_3b/20261130T202709.json`，**51/51 通过**。直线组 `lines_verdict_compared_on_the_raster`：同一朝向 400 点最大偏差 `0.0 mm`、内部 Z=10/30 截线 `0.0 mm`，其余 7 种朝向 38–53.74 mm（排除重参数化歧义），verdict `kernel_aligns_reversed_guide`；样条组 A 重复 5 次均 5 票 code 0、B 点序反转后 verdict 同为 `kernel_aligns_reversed_guide`。
+  - `--step 3A`：报告 `build/feat101_3a/20261130T202925.json`，**31/31 通过**。反向组由 3A 的“拒绝”更新为“报告不阻断”：作业成功、保存重载验证通过，`precheck.blocking=false`、finding `blocking=false`、`suggested_reverse=[2]`，`orders` 记 `[forward, reverse]`、`section_order=[[1,2,3],[3,2,1]]`；漏交/多交两组仍提交前拒绝且面板未打开。
+  - 同一会话面板轮次（`build/check_panel_rounds.py "2026-11-30 20:18:00"`）：10 轮全部 5 票 code 0、`exit_observation.method=command_bracket`、`panel_exit.entering=0`、无 `.tmp`、`callback_result.json` 450 B，与 BUG-210 修复后预期一致。
+  - 未测范围：与上文 3B 相同；本轮未重复 3C/3D。

@@ -607,6 +607,13 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
             continue;
         Finding finding;
         finding.kind = "reversed";
+        //: FEAT-101 3B: an opposed guide is a report, never a block. Measured on
+        //: the panel route with two straight guides (the same 40 x 40 mm rectangle,
+        //: guide 2 stored forward and reverse): the loft face coincides to 0.0 mm
+        //: on 400 UV samples and on the interior Z planes, so the kernel aligns
+        //: the guides in section order by itself. The order table and
+        //: suggested_reverse stay on the receipt for the record.
+        finding.blocking = false;
         finding.guide_index = order.guide_index;
         finding.guide_number = order.guide_number;
         finding.guide_label = order.guide_label;
@@ -618,7 +625,7 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
         finding.guide_t = order.guide_parameters;
         finding.message = "第 " + std::to_string(order.guide_number) + " 条导线方向（" +
                           order.direction + "）与第 " + join_numbers(reference_numbers, "、") +
-                          " 条导线（" + majority + "）相反，建议反向该导线";
+                          " 条导线（" + majority + "）相反，不阻断（放样按截面顺序对齐导线）";
         report.findings.push_back(finding);
         report.suggested_reverse.push_back(order.guide_index);
     }
@@ -650,7 +657,6 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
     for (const Finding &finding : report.findings)
         if (finding.blocking)
             report.blocking = true;
-    report.blocking = report.blocking || !report.suggested_reverse.empty();
     return report;
 }
 

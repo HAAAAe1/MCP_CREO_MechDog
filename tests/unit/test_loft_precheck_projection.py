@@ -38,7 +38,7 @@ def sample_precheck() -> dict:
         "samples": {"section": 96, "guide": 192},
         "status": "checked",
         "blocking": True,
-        "blocking_reason": "missed / multi_crossing / mixed / reversed findings block",
+        "blocking_reason": "missed / multi_crossing / mixed findings block",
         "summary": {
             "sections": 3,
             "guides": 2,

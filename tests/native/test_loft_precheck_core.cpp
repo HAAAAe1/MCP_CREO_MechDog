@@ -209,14 +209,18 @@ void reversed_guide_is_suggested() {
     check(report.orders[0].direction == "forward" && report.orders[1].direction == "reverse",
           "reversed: directions read");
     check(report.orders[1].section_order == std::vector<int>({3, 2, 1}), "reversed: order 3,2,1");
-    check(report.blocking, "reversed: blocking in step 3A");
+    //: FEAT-101 3B: the kernel aligns an opposed guide by itself (measured: the
+    //: same face to 0.0 mm), so the finding is a report and never blocks.
+    check(!report.blocking, "reversed: reported, never blocking");
     check(count_kind(report, "reversed") == 1, "reversed: one reversed finding");
     const auto &finding = report.findings[0];
+    check(!finding.blocking, "reversed: the finding itself is not blocking");
     check(finding.guide_number == 2 && finding.curve_id == 301 && finding.direction == "reverse",
           "reversed: names guide 2");
     check(finding.reference_guide_numbers == std::vector<int>({1}), "reversed: reference guide 1");
     check(finding.message ==
-              "第 2 条导线方向（reverse）与第 1 条导线（forward）相反，建议反向该导线",
+              "第 2 条导线方向（reverse）与第 1 条导线（forward）相反，"
+              "不阻断（放样按截面顺序对齐导线）",
           "reversed: fixed message, got " + finding.message);
     check(report.suggested_reverse == std::vector<std::size_t>({1}),
           "reversed: suggested_reverse is the request position");
@@ -240,8 +244,10 @@ void reversed_guide_is_suggested() {
         mechdog_loft_precheck::run(sections, one_forward, TOLERANCE, "mm", 1.0);
     check(majority.suggested_reverse == std::vector<std::size_t>({0}),
           "reversed: the forward guide is the minority");
+    check(!majority.blocking, "reversed: a minority of one is still a report");
     check(majority.findings[0].message ==
-              "第 1 条导线方向（forward）与第 2、3 条导线（reverse）相反，建议反向该导线",
+              "第 1 条导线方向（forward）与第 2、3 条导线（reverse）相反，"
+              "不阻断（放样按截面顺序对齐导线）",
           "reversed: reference list joins with 、, got " + majority.findings[0].message);
 }
 
