@@ -1143,9 +1143,9 @@ static void generic_surface_loft(const J &op) {
         if (has_guides)
             add_precheck_slots(guide_inputs, op["guides"], "guide");
         std::string precheck_rejection;
-        const J precheck = mechdog_loft_precheck_sdk::run(
-            precheck_slots, precheck_options, (ProSolid)board, "no feature was created",
-            precheck_rejection);
+        const J precheck =
+            mechdog_loft_precheck_sdk::run(precheck_slots, precheck_options, (ProSolid)board,
+                                           "no feature was created", precheck_rejection);
         details["precheck"] = precheck;
         if (!precheck_rejection.empty()) {
             stage_operation_result(details);

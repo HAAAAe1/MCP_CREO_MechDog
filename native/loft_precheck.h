@@ -207,10 +207,11 @@ inline PairMeasurement measure_pair(const Polyline &section, const Polyline &gui
         for (std::size_t s = 0; s < section_segments; ++s) {
             double s_pos = 0.0;
             double t_pos = 0.0;
-            const double distance = segment_segment_distance(
-                guide.points[g], guide.points[g + 1], section.points[s], section.points[s + 1],
-                s_pos, t_pos);
-            const double guide_t = guide.params[g] + s_pos * (guide.params[g + 1] - guide.params[g]);
+            const double distance =
+                segment_segment_distance(guide.points[g], guide.points[g + 1], section.points[s],
+                                         section.points[s + 1], s_pos, t_pos);
+            const double guide_t =
+                guide.params[g] + s_pos * (guide.params[g + 1] - guide.params[g]);
             const double section_t =
                 section.params[s] + t_pos * (section.params[s + 1] - section.params[s]);
             if (distance < best) {
@@ -236,7 +237,8 @@ inline PairMeasurement measure_pair(const Polyline &section, const Polyline &gui
                     hit.guide_point[k] =
                         guide.points[g][k] + (guide.points[g + 1][k] - guide.points[g][k]) * s_pos;
                     hit.section_point[k] =
-                        section.points[s][k] + (section.points[s + 1][k] - section.points[s][k]) * t_pos;
+                        section.points[s][k] +
+                        (section.points[s + 1][k] - section.points[s][k]) * t_pos;
                 }
                 raw.push_back(hit);
             }
@@ -317,7 +319,13 @@ inline int number_of(const Polyline &line) {
     return static_cast<int>(line.request_index) + 1;
 }
 
-enum class PairKind { ok, missed, multi_crossing, closed_unchecked, unverified };
+enum class PairKind {
+    ok,
+    missed,
+    multi_crossing,
+    closed_unchecked,
+    unverified
+};
 
 inline const char *pair_kind_name(PairKind kind) {
     switch (kind) {
@@ -384,9 +392,9 @@ struct Unchecked {
 };
 
 struct Report {
-    std::vector<PairMeasurement> pairs; // guide-major: [g][s] flattened
+    std::vector<PairMeasurement> pairs;            // guide-major: [g][s] flattened
     std::vector<std::vector<PairKind>> pair_kinds; // [guide][section]
-    std::vector<OrderReport> orders;              // one per guide
+    std::vector<OrderReport> orders;               // one per guide
     std::vector<Finding> findings;
     std::vector<std::size_t> suggested_reverse; // guide request positions
     std::vector<Unchecked> closed_unchecked;
@@ -470,10 +478,10 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
                     finding.section_t.push_back(hit.section_t);
                 }
                 if (kind == PairKind::missed) {
-                    finding.message =
-                        "第 " + std::to_string(finding.guide_number) + " 条导线漏过第 " +
-                        std::to_string(finding.section_number) + " 个截面（最近距离 " +
-                        distance_text(measurement.min_distance) + "）";
+                    finding.message = "第 " + std::to_string(finding.guide_number) +
+                                      " 条导线漏过第 " + std::to_string(finding.section_number) +
+                                      " 个截面（最近距离 " +
+                                      distance_text(measurement.min_distance) + "）";
                 } else {
                     std::string parameters;
                     for (std::size_t i = 0; i < measurement.hits.size(); ++i) {
@@ -481,11 +489,10 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
                             parameters += ", ";
                         parameters += format_fixed(measurement.hits[i].guide_t);
                     }
-                    finding.message =
-                        "第 " + std::to_string(finding.guide_number) + " 条导线与第 " +
-                        std::to_string(finding.section_number) + " 个截面相交 " +
-                        std::to_string(measurement.hits.size()) + " 次（导线参数 t=" + parameters +
-                        "）";
+                    finding.message = "第 " + std::to_string(finding.guide_number) +
+                                      " 条导线与第 " + std::to_string(finding.section_number) +
+                                      " 个截面相交 " + std::to_string(measurement.hits.size()) +
+                                      " 次（导线参数 t=" + parameters + "）";
                 }
                 report.findings.push_back(finding);
             }
@@ -517,7 +524,8 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
         }
         order.available = available;
         if (!available) {
-            order.reason = sections.empty() ? "no curve section" : "a pair is not a single crossing";
+            order.reason =
+                sections.empty() ? "no curve section" : "a pair is not a single crossing";
             report.orders.push_back(order);
             continue;
         }
@@ -570,8 +578,7 @@ Report run(const std::vector<Polyline> &sections, const std::vector<Polyline> &g
             finding.section_order = order.section_order;
             finding.guide_t = order.guide_parameters;
             finding.message = "第 " + std::to_string(order.guide_number) +
-                              " 条导线穿过截面的顺序为 " +
-                              join_numbers(order.section_order, ",") +
+                              " 条导线穿过截面的顺序为 " + join_numbers(order.section_order, ",") +
                               "，与截面顺序不一致";
             report.findings.push_back(finding);
         }

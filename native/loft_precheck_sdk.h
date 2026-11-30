@@ -26,7 +26,7 @@ using Point = std::array<double, 3>;
 //: request's own section or guide list, so a point section keeps its slot and
 //: every number the report prints matches the caller's list.
 struct Slot {
-    std::string role; // "section" or "guide"
+    std::string role;  // "section" or "guide"
     std::string label; // the request spelling, shown in the finding
     std::size_t request_index = 0;
     int feature_id = 0;
@@ -89,7 +89,7 @@ inline bool evaluate(const Resolved &item, double t, Point &point, int &code) {
 //: Sampled endpoints within tolerance (or a known closed profile) mark the
 //: curve closed: its pairs are reported, never judged.
 inline mechdog_loft_precheck::Polyline sample(const Resolved &item, int samples,
-                                             double tolerance_native) {
+                                              double tolerance_native) {
     namespace core = mechdog_loft_precheck;
     core::Polyline line;
     line.role = item.slot.role;
@@ -178,18 +178,18 @@ inline J run(const std::vector<Slot> &slots, const Options &options, ProSolid mo
                              {"raw_code", item.raw_code}});
         return array;
     };
-    J block = {{"contract", "loft-precheck-v1"},
-               {"method",
-                "ProCurveXyzdataEval / ProEdgeXyzdataEval polylines; every segment pair within "
-                "tolerance is one crossing, adjacent hits merge; a zero-hit pair is re-measured by "
-                "the panel_fit minimiser and counts once when it grazes within tolerance"},
-               {"tolerance_mm", options.tolerance_mm},
-               {"tolerance_native", tolerance_native},
-               {"unit_scale_to_mm", scale_known ? J(options.scale_to_mm) : J(nullptr)},
-               {"samples",
-                {{"section", options.section_samples}, {"guide", options.guide_samples}}},
-               {"status", "skipped"},
-               {"blocking", false}};
+    J block = {
+        {"contract", "loft-precheck-v1"},
+        {"method",
+         "ProCurveXyzdataEval / ProEdgeXyzdataEval polylines; every segment pair within "
+         "tolerance is one crossing, adjacent hits merge; a zero-hit pair is re-measured by "
+         "the panel_fit minimiser and counts once when it grazes within tolerance"},
+        {"tolerance_mm", options.tolerance_mm},
+        {"tolerance_native", tolerance_native},
+        {"unit_scale_to_mm", scale_known ? J(options.scale_to_mm) : J(nullptr)},
+        {"samples", {{"section", options.section_samples}, {"guide", options.guide_samples}}},
+        {"status", "skipped"},
+        {"blocking", false}};
     if (guide_items.empty()) {
         block["reason"] =
             "no guide in the request: a first-direction-only blend has no section/guide mesh";
@@ -237,8 +237,8 @@ inline J run(const std::vector<Slot> &slots, const Options &options, ProSolid mo
     auto refine = [&](std::size_t g, std::size_t s, core::PairMeasurement &measurement) {
         if (!measurement.measured || !measurement.hits.empty())
             return;
-        const fit::FitPair pair = fit::analyse_pair(fit_sections[s], fit_guides[g], s, g, eval,
-                                                     tolerance_native, 0, 0);
+        const fit::FitPair pair =
+            fit::analyse_pair(fit_sections[s], fit_guides[g], s, g, eval, tolerance_native, 0, 0);
         if (!pair.measured || !(pair.min_distance < measurement.min_distance))
             return;
         measurement.min_distance = pair.min_distance;
@@ -318,26 +318,27 @@ inline J run(const std::vector<Slot> &slots, const Options &options, ProSolid mo
         if (!joined.empty())
             joined += "; ";
         joined += finding.message;
-        findings.push_back({{"kind", finding.kind},
-                            {"blocking", finding.blocking},
-                            {"role", finding.role},
-                            {"guide_index", (int)finding.guide_index},
-                            {"guide_number", finding.guide_number},
-                            {"guide_label", finding.guide_label},
-                            {"section_index", finding.section_number ? J((int)finding.section_index) : J(nullptr)},
-                            {"section_number", finding.section_number ? J(finding.section_number) : J(nullptr)},
-                            {"section_label", finding.section_label},
-                            {"curve_id", finding.curve_id},
-                            {"feature_id", finding.feature_id},
-                            {"crossings", finding.crossings},
-                            {"min_gap_mm",
-                             std::isfinite(finding.min_distance) ? mm(finding.min_distance) : J(nullptr)},
-                            {"guide_t", doubles_json(finding.guide_t)},
-                            {"section_t", doubles_json(finding.section_t)},
-                            {"direction", finding.direction},
-                            {"section_order", numbers_json(finding.section_order)},
-                            {"reference_guide_numbers", numbers_json(finding.reference_guide_numbers)},
-                            {"message", finding.message}});
+        findings.push_back(
+            {{"kind", finding.kind},
+             {"blocking", finding.blocking},
+             {"role", finding.role},
+             {"guide_index", (int)finding.guide_index},
+             {"guide_number", finding.guide_number},
+             {"guide_label", finding.guide_label},
+             {"section_index", finding.section_number ? J((int)finding.section_index) : J(nullptr)},
+             {"section_number", finding.section_number ? J(finding.section_number) : J(nullptr)},
+             {"section_label", finding.section_label},
+             {"curve_id", finding.curve_id},
+             {"feature_id", finding.feature_id},
+             {"crossings", finding.crossings},
+             {"min_gap_mm",
+              std::isfinite(finding.min_distance) ? mm(finding.min_distance) : J(nullptr)},
+             {"guide_t", doubles_json(finding.guide_t)},
+             {"section_t", doubles_json(finding.section_t)},
+             {"direction", finding.direction},
+             {"section_order", numbers_json(finding.section_order)},
+             {"reference_guide_numbers", numbers_json(finding.reference_guide_numbers)},
+             {"message", finding.message}});
     }
     J reverse = J::array();
     for (std::size_t index : report.suggested_reverse) {
