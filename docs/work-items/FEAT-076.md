@@ -23,3 +23,7 @@
   - `round(size=2.0)` 使用 `geometry_selector(target="edge", point_mm=[30, 30, 20], feature="top_boss", tolerance_mm=0.5)`（作业 `f2840203…`）成功，体积 `52000.0 → 51982.83180179726 mm³`（解析 `51982.831853071795`），`saved_file_reloaded_and_verified=true`。
 - 单元测试：`tests/unit/test_feedback0360_fixes.py::Feat076EdgeSelectorAndNearQueryTests` 3/3 通过（含 6428 边合成快照单次 `near` 查询与圆弧距离精度校验）。
 - 未验范围：原始 6428 边 M113 P05 零件实机、Creo 9/12 与 WorkBuddy 黑盒。
+
+## 2026-11-29 补录：近邻查询距离来源与跳过计数（本轮报告）
+
+`near` 查询目前对缺直线段/圆弧几何的边直接跳过，曲面距离算到包围盒、查询点落在盒内返回 0，调用方无法区分“真实为 0”与“未计距/粗筛”。补录范围为：回执披露可计距边数、跳过边数、`distance_source` 与最近点坐标，曲面距离标为粗筛值；精确曲线距离若需 Toolkit 走原有单通道。新能力另立 [FEAT-096](FEAT-096.md) 跟踪。

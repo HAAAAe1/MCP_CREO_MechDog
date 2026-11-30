@@ -8,7 +8,7 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **293**（BUG **155**、FEAT **92**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **296**（BUG **155**、FEAT **95**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -20,7 +20,7 @@
 | 开发中 | 0 |
 | 部分交付，剩余待验收 | 62 |
 | 部分交付，剩余待规划 | 18 |
-| 待规划 | 52 |
+| 待规划 | 55 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
 
@@ -366,8 +366,13 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-064](work-items/FEAT-064.md) | P3 | 待规划 | 未排期 | 受管世代清理 inspect/apply；冻结证据/幂等与引用保护后实施，不自动删除。 |
 | [FEAT-086](work-items/FEAT-086.md) | P1 | 待规划 | 未排期 | surface_loft 截面/导线接受 `curve_chain`；先查 SDK 合成接口，不可行则交付明确拒绝。 |
 | [FEAT-087](work-items/FEAT-087.md) | P1 | 待规划 | 未排期 | 按重建镜像特征的一等操作，公开反射帧规则；保留 `PRO_FEATURE` 挂死拒绝。 |
+| [FEAT-096](work-items/FEAT-096.md) | P1 | 待开发 | 未排期 | 近邻查询回执披露计距/跳过边数、距离来源与最近点，曲面距离标粗筛值；精确曲线距离若需 Toolkit 走单通道。 |
+| [FEAT-097](work-items/FEAT-097.md) | P1 | 待开发 | 未排期 | `geometry_selector` 按两侧邻面取交线、按长度范围筛选、声明预期命中数；候选超预期时给候选并拒绝建模。 |
+| [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 
 ## 近期动态
+
+2026-11-29（本轮报告拆分与台账登记）：按本轮报告把工作拆成两条优先修复线——第一批恢复 Creo 9 免回调三截面实体放样（[BUG-034](work-items/BUG-034.md)/[FEAT-030](work-items/FEAT-030.md)/[FEAT-094](work-items/FEAT-094.md)），第二批修正近邻查询并按交线选边（[FEAT-076](work-items/FEAT-076.md)/[FEAT-085](work-items/FEAT-085.md)/[FEAT-096](work-items/FEAT-096.md)/[FEAT-097](work-items/FEAT-097.md)）。新增登记 [FEAT-096](work-items/FEAT-096.md)（精确曲线距离）、[FEAT-097](work-items/FEAT-097.md)（双邻面交线选择）、[FEAT-098](work-items/FEAT-098.md)（关联式镜像）；回填 BUG-034/FEAT-030/FEAT-094/FEAT-076/FEAT-085/FEAT-087/BUG-161/FEAT-068/BUG-162/BUG-187/FEAT-033 的复现口径与剩余范围。首轮完成标准为两份独立复核证据：Creo 9 冷启动后免回调建成三截面实体；复杂曲线上定位已知交线并完成圆角与保存重载。目标 Creo 9 环境不可用，相关验收保留待验。
 
 2026-11-29（v0.51.0 审查 4 个 P1 收尾，集成分支 `codex/review-0510-p1-closeout`）：自基线 `59394e980f1a008b7cb40281cd1d753465d2d36f` 起，先保留 34 项同输入基线失败样例（13/34 通过），再分别修复 [BUG-014](work-items/BUG-014.md) 装配整份 `full` 回读假零、[BUG-196](work-items/BUG-196.md) 历史 job 摘要与虚假测量时间、[DEV-115](work-items/DEV-115.md) 实机脚本失败退出/证据/会话隔离、[BUG-201](work-items/BUG-201.md) 能力页把 `unverified` 计为可调用；四项修复分提交后合入集成分支，同一输入复现 34/34 全通过。完整 `dev_check.py`（含全量单测 4660 项，OK、6 跳过）捕获 1 个真实回归：`compact_job()` 无条件发布派生 `inspection_summary` 破坏了 `sections=[]` 精确前置形状，补修 `0910a11f`（A 分支 `93f6249d`）改为按需发布并新增 4 项契约回归，定向集合扩至 67 项全绿；首次门禁失败为 WorkBuddy 沙箱 `safe-delete` 批量删除计数保护干扰，已用官方运行时开关排除并保留原始证据。按规则把 [DEV-114](work-items/DEV-114.md)（卡尾“剩余无”、两次绿色托管 CI）移入[完成档案](BACKLOG_COMPLETED.md)。汇总到 [0.49.0 反馈验收表](validation/feedback-0.49.0-2026-11-28/ACCEPTANCE.md#v0510-审查-p1-收尾验收表)，离线/开发者实机/WorkBuddy 黑盒分列；本机 Creo 10 独占会话实跑、Creo 9/12.4、外部 `scripts/gear10.json`、WorkBuddy 目标版本黑盒与发布/远端核对均单列未测，见验收表“依赖”。
 
