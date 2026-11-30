@@ -4,7 +4,7 @@
 
 优先级：P2
 
-状态：已有修复但待验收（离线版本完成；实机 Creo 验收待跑）
+状态：已有修复但待验收（离线版本与 Creo 实机验收已通过；剩 WorkBuddy 黑盒与合入 `main` 发布）
 
 目标版本：未排期
 
@@ -32,7 +32,7 @@
 | --- | --- | --- |
 | Windows / C++17 离线核 | `tests/native/test_surface_quality_core.cpp` | 矩形板/带孔板（含顺逆时针孔边）、贴合/渐变缝隙/渐变折角/局部重合/远离双边、平面/圆柱/缓变曲面/局部高斯波纹全部通过 |
 | Windows / Python | `tools/dev_check.py` 与 `tests/unit/test_surface_quality_inspect.py` | 校验、投影、预算裁剪、能力登记与 MCP 工具列表全部通过 |
-| 本机 Creo 实机（待跑） | 矩形板与带孔板、贴合/已知缝隙/已知折角三组样件、局部波纹面 | 实测 `inward_direction` 指向板材、缝隙与折角数值与位置准确、波纹面仅标出波纹区域 |
+| 本机 Creo 12.4 / 匹配 SDK | `tools/test_feat099_surface_quality.py --confirm-session-usable` | 矩形板/带孔板开放边方向、贴合/0.5 mm 缝隙/30° 折角/局部重合双边、平面/R20 圆柱/局部波纹面实机全过 |
 
 ## 实现与证据
 
@@ -43,4 +43,9 @@
   - `ruff check`：修改及新增 Python 文件全部通过。
   - `tools/check_doc_links.py`（328 文件、3325 链接 `consistent: true`）与 `tools/check_backlog_counts.py`（294 条目 `consistent: true`）全部通过。
   - `bridge.py build`：匹配本地 Creo SDK 编译 `build\creo_worker.exe` 通过。
-- 未测范围：Creo 实机运行（矩形板/带孔板、贴合/已知缝隙/已知折角三组样件、局部波纹面），留待与主分支合流后执行实机验收。
+- **实机验证（2026-11-30，Creo release 42，分支 `codex/feat-099-surface-quality`）**：
+  - 命令：`.\.venv\Scripts\python.exe tools\test_feat099_surface_quality.py --confirm-session-usable`（耗时 `281.11 s`，报告 `build/feat099_live_report.json`）。
+  - **开放边方向**：100×60 矩形板 4 边与 R10 中心孔板（`saved_file_reloaded_and_verified=true`）实测通过；孔边两半圆中点 `[40,30,0]` / `[60,30,0]` 的 `inward_direction` 分别为 `[-1,0,0]` / `[1,0,0]`，均背离孔心指向板材。
+  - **双边接缝体检**：贴合组 `state="joined"`（`max_gap_mm=1.13e-11`、`max_normal_angle_deg=0.0`、`paired_samples=66`）；0.5 mm 缝隙组 `state="gap"`（`max_gap_mm=0.5000000000000001`、`worst_gap_mm.midpoint_mm=[46.875,0.25,0.0]`）；30° 折角组 `state="crease"`（`max_normal_angle_deg=29.999999999999993`、`worst_angle.midpoint_mm=[48.4375,0.0,0.0]`）；局部重合组 `paired_samples=26`、`covered_length_mm=18.75`（`coverage_ratio=0.375`）。
+  - **整面光顺检查**：平面 `smooth=true`（`flagged_pairs=0`、`max_abs_curvature_per_mm=0.0`）；R20 圆柱面 `smooth=true`（`flagged_pairs=0`、`max_abs_curvature_per_mm=0.05`）；x=50 局部波纹面 `smooth=false`（`flagged_pairs=300`、`max_jump_per_mm=0.0728`，最坏热点 `[50.48,0.74,18.4]`）。
+- 未测范围：WorkBuddy 黑盒验收与 `tools/dev_check.py` 全量单测（已跑定向 41 项、doc/backlog 校验、MCP 离线与 `bridge.py build`）。
