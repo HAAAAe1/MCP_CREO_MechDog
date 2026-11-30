@@ -75,6 +75,9 @@ REGISTERED_OPERATIONS = (
     "surface_curvature",
     "quilt_merge",
     "project_curve",
+    "curve_from_points",
+    "curve_two_projections",
+    "curve_from_surface_uv",
     "boolean_bodies",
     "rib",
     "drawing_model",
@@ -1701,6 +1704,22 @@ def families() -> dict:
                 "threshold only sets within_g1 and never replaces the measured angle; only "
                 "the dedicated read-only tool keeps the revision unchanged - the generic "
                 "execute_plan entry is a write job and saves the model"
+            ),
+        },
+        "spatial_curves": {
+            "enabled": True,
+            "tools": ["creo_curve_from_points", "creo_curve_two_projections"],
+            "scope": (
+                "create a 3D datum curve from ordered [x,y,z] mm points via temporary IBL import "
+                "(ProDatumcurveFromfileCreate) with per-point distance readback; create an "
+                "associative 3D curve from two sketches via PRO_CURVE_TYPE_TWO_PROJ with branch "
+                "disclosure; prototype curve_from_surface_uv evaluates UV points on a surface"
+            ),
+            "limits": (
+                "creo_curve_from_points creates an imported curve without per-point parametric "
+                "dimension editing; creo_curve_two_projections discloses multiple_branches when "
+                "more than one simple curve branch is produced; curve_from_surface_uv is an "
+                "imported IBL prototype that is not associative to parent surface edits"
             ),
         },
         "sweep": {

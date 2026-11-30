@@ -4008,6 +4008,70 @@ async def creo_project_curve(
 
 
 @mcp.tool(annotations=CREATE)
+async def creo_curve_from_points(
+    model_id: str,
+    expected_revision: int,
+    label: str,
+    points: Annotated[list[list[float]], Field(min_length=2, max_length=512)],
+    closed: bool = False,
+) -> dict[str, Any]:
+    """Create a 3D datum curve from ordered [x, y, z] mm coordinates (FEAT-100).
+
+    Generates a temporary .ibl file in model units, calls
+    ProDatumcurveFromfileCreate(PRO_INTF_IBL), removes the temporary file, and
+    measures every input point against the resulting curve (max_point_error_mm
+    and point_errors_mm). Returns curve_id usable by downstream surface_loft
+    or sweep. This creates an imported datum curve without per-point
+    parametric dimension editing.
+    """
+    return await invoke(
+        general.submit,
+        [
+            dict(
+                op="curve_from_points",
+                label=label,
+                points=points,
+                closed=closed,
+            )
+        ],
+        model_id,
+        None,
+        expected_revision,
+    )
+
+
+@mcp.tool(annotations=CREATE)
+async def creo_curve_two_projections(
+    model_id: str,
+    expected_revision: int,
+    label: str,
+    first_sketch: str,
+    second_sketch: str,
+) -> dict[str, Any]:
+    """Create an associative 3D curve from two sketches (PRO_CURVE_TYPE_TWO_PROJ).
+
+    Combines two distinct sketches (e.g. front and side views) into a 3D
+    datum curve that updates when either parent sketch changes. Reports
+    curve_id, curve_ids, branch_count and multiple_branches/branch_notice if
+    the intersection produces multiple branches.
+    """
+    return await invoke(
+        general.submit,
+        [
+            dict(
+                op="curve_two_projections",
+                label=label,
+                first_sketch=first_sketch,
+                second_sketch=second_sketch,
+            )
+        ],
+        model_id,
+        None,
+        expected_revision,
+    )
+
+
+@mcp.tool(annotations=CREATE)
 async def creo_boolean_bodies(
     model_id: str,
     expected_revision: int,

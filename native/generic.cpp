@@ -7738,6 +7738,7 @@ static J choice_inspection(const J &holder, const char *key);
 #include "surface_trim.cpp"
 #include "surface_group.cpp"
 #include "surface_curvature.cpp"
+#include "spatial_curve.cpp"
 #include "surface_loft_panel.h"
 // BUG-120/D2: the curve-reference rules and their Toolkit adapter. Generic.cpp is
 // the only compile unit with the Toolkit headers, so the adapter rides here.
@@ -8092,6 +8093,12 @@ static void execute_operation_body(const J &op) {
         generic_quilt_merge(op);
     else if (kind == "project_curve")
         generic_project_curve(op);
+    else if (kind == "curve_from_points")
+        generic_curve_from_points(op);
+    else if (kind == "curve_two_projections")
+        generic_curve_two_projections(op);
+    else if (kind == "curve_from_surface_uv")
+        generic_curve_from_surface_uv(op);
     else if (kind == "import_geometry")
         generic_import_geometry(op);
     else if (kind == "boolean_bodies")
