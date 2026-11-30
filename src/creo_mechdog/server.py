@@ -3860,7 +3860,11 @@ async def creo_surface_loft(
     boundary and keeps the kernel default. 'curvature' (the candidate value kept
     a 90 deg seam), 'normal' (indistinguishable from free on that geometry) and
     any non-free condition on first_guide/last_guide (not measured) are refused
-    before a job is queued.
+    before a job is queued. These conditions are written through the element
+    tree, so they are element_tree only: on a Creo 10 host that route cannot
+    complete the blend (BUG-135), and the panel route has no recorded
+    Constraints-page step (FEAT-101 3C), so tangency is not reachable there; a
+    panel request that asks for boundary_conditions is refused before a job.
 
     creation_route (BUG-120/D1) chooses the creation path. Omitted or
     'element_tree' keeps everything above. 'resident_panel' replays recorded Creo UI

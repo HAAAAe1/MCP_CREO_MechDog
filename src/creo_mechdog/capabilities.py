@@ -423,11 +423,35 @@ def _panel_route_document(identity: object, callback_runtime: object = None) -> 
             "the worker reports a per-pair section/guide fit block (21 pairs for 7+3) and runs "
             "the FEAT-101 3A mesh precheck (every guide must cross every open section once and "
             "in the same order as the other guides; a missed, double or opposed guide fails "
-            "with SURFACE_LOFT_PRECHECK_REJECTED naming the curve) and, after "
+            "with SURFACE_LOFT_PRECHECK_REJECTED naming the curve - except reversed, which is "
+            "reported with blocking=false because FEAT-101 3B measured that the kernel aligns "
+            "it) and, after "
             "a successful saved/reloaded run, the created feature/quilt association with area, "
             "openness and boundary records; geometry_check.verified is true only when every one "
             "of those readings exists"
         ),
+        "capabilities": {
+            "precheck": True,
+            "auto_reverse": False,
+            "guide_tangent": False,
+        },
+        "unsupported": {
+            "boundary_conditions": (
+                "FEAT-101 3C: no admitted profile records a Constraints-page step, so a "
+                "tangency would be dropped and a free-boundary surface built; a panel request "
+                "that asks for one is refused before a job exists (surface_ops refuses the "
+                "field, the native route refuses it again)"
+            ),
+            "template": (
+                "the panel route replays the direction curves only; a template tree is not part "
+                "of its recorded command sequence"
+            ),
+            "auto_reverse": (
+                "not needed: FEAT-101 3B measured that the kernel aligns an opposed guide by "
+                "itself (0.0 mm over 400 UV samples under eight orientations); the finding is "
+                "reported with blocking=false"
+            ),
+        },
         "compiled": None,
         "state": None,
         "runtime_ready": False,
@@ -1609,7 +1633,8 @@ def families() -> dict:
                 "measured 2026-11-11); FEAT-101 3A: with guides, the resolved mesh is checked "
                 "before the feature exists (operation precheck block: every guide must cross "
                 "every open section once and all guides must cross the sections in the same "
-                "order; a guide opposed to the majority is asked to be reversed) and a blocked "
+                "order; a guide opposed to the majority is reported with blocking=false "
+                "(FEAT-101 3B: the kernel aligns it, 0.0 mm measured) and a blocked "
                 "mesh fails with SURFACE_LOFT_PRECHECK_REJECTED naming the curve; a guide the "
                 "kernel still refuses after that fails regeneration instead of being "
                 "silently dropped; no closed surface, control points or solid output, and "

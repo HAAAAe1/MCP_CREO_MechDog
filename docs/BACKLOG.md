@@ -221,7 +221,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [FEAT-101](work-items/FEAT-101.md) | P1 | 开发中 | 未排期 | 放样防扭与光顺，分四步独立交付：3A 两条路线共用的建面前网格预检已交付（导线×截面漏交/多交/顺序 mixed 阻断，指出具体导线与截面；Creo 10 实机 35/35，`7ef06349`）；3B 方向原型已得决定性证据——同一直线导线正向/反向存储，面板路线放样的面在 400 点 UV 栅格、8 朝向下最大偏差 0.0 mm，内核按截面顺序自行对齐，`reversed` 降为只报告不阻断（`blocking=false`，不开放 `auto_reverse`），样条存储方向随几何而非点序；剩：3B 最终实机复跑与提交。3C 面板导线边 G1 与路线能力声明/`capability_missing` 预提交拒绝（原型门控）；3D 原生树扩展与 G2 独立排期（待 Creo 12.4 宿主）。分支 `codex/feat-101-loft-smoothness`，合入只合并不发版。 |
+| [FEAT-101](work-items/FEAT-101.md) | P1 | 开发中 | 未排期 | 放样防扭与光顺，分四步独立交付：3A 两条路线共用的建面前网格预检已交付（导线×截面漏交/多交/顺序 mixed 阻断，指出具体导线与截面；Creo 10 实机 35/35，`7ef06349`）；3B 方向原型已得决定性证据——同一直线导线正向/反向存储，面板路线放样的面在 400 点 UV 栅格、8 朝向下最大偏差 0.0 mm，内核按截面顺序自行对齐，`reversed` 降为只报告不阻断（`blocking=false`，不开放 `auto_reverse`），样条存储方向随几何而非点序（实机 51/51，`c9cfaf2c`）；3C 原型未通过——本机无法录制/点击面板 Constraints 页，`guide_tangent` 保持关闭，面板带 `boundary_conditions`/`template` 在准入阶段拒绝（实机 `refused=true`、`new_jobs=0`），路线能力已在 `surface_loft.routes.resident_panel.capabilities`/`unsupported` 声明；3D 原生树扩展与 G2 独立排期（待 Creo 12.4 宿主）。分支 `codex/feat-101-loft-smoothness`，合入只合并不发版。 |
 
 ## 部分交付，剩余待验收
 
@@ -379,6 +379,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 2026-11-30（登记，分支 `codex/feat-101-loft-smoothness`）：新增登记 [FEAT-101](work-items/FEAT-101.md)（放样防扭与光顺）。`creo_surface_loft` 双向放样在导线漏交、多交、方向倒放时扭转或失败且 AI 拿不到“该改哪条线”的信息；Creo 10 可用的 `resident_panel` 路线对 `boundary_conditions` 不做任何处理（请求 G1 实际得到自由边界曲面，现有样件接缝实测 22.4332°）。按用户确认拆为四个可分别交付的步骤：3A 建面前网格预检（两条路线共用，本机交付）、3B 面板方向控制与 3C 面板导线边 G1（原型门控，证实可行再开放）、3D 原生树扩展与 G2（独立排期，待 Creo 12.4 宿主）。对外只保留一个工具并按路线声明 `precheck`/`auto_reverse`/`guide_tangent` 能力；合入只合并，发布另行。
 
 2026-11-30（FEAT-101 3B 定稿，分支 `codex/feat-101-loft-smoothness`）：3B 面板方向原型给出决定性证据——同一 40×40 mm 矩形、同两条直线导线，导线 2 分别按正向与反向存储，面板路线放样的两张面在 400 个 UV 采样点、8 种 UV 朝向下最大偏差 **0.0 mm**，内部 Z=10/30 截线一致（`kernel_aligns_reversed_guide`），即内核按截面顺序自行对齐反向导线；样条导线点序反转后存储方向与面均不变（与基准偏差 1.78e-14 mm），说明样条存储方向由几何决定。按计划“原型若证实内核自动对齐则降为报告”执行：`reversed` finding 永远 `blocking=false`，不开放 `auto_reverse`，移除 `block_reversed`/`reversed_policy`；两条路线共用该策略，元素树路线因 [BUG-135](work-items/BUG-135.md) 本机未验证。报告 `build/feat101_3b/20261130T195858.json`（51/51）。期间发现并登记修复 [BUG-210](work-items/BUG-210.md)（长会话面板退出括号重复注册 + 标记失败文案含 GBK 字节 → `callback_result.json` 被截成 0 字节 → 600 s `unknown_outcome`；修复后同会话 11 轮面板运行全过）。
+
+2026-11-30（FEAT-101 3C 原型结论，分支 `codex/feat-101-loft-smoothness`）：面板导线边 G1 未能原型化——本机现有的面板录制只覆盖 Curves 页，仪表板是功能区 ODUI 上下文页，合成鼠标/键盘对本机功能区无效（点击“分析”页签无反应、ESC 关不掉仪表板），因此无法录制 Constraints 页的相切步骤；Creo 资源中虽找到 `bbl_tanconds`、`BoundariesTbl`、`Ybbl_tanconds#edge_alignment@PANEL` 等控件名，但页签激活与单元格的 trail 行不能靠猜测当作已验证。按门控保持 `guide_tangent=false`，不实现 `constraints_tangent_macro`；面板请求带 `boundary_conditions`/`template` 仍在准入阶段拒绝（实机复核 `refused=true`、`new_jobs=0`、面板未打开），不会静默降级成自由边界。能力以 `surface_loft.routes.resident_panel.capabilities`（`precheck=true`、`auto_reverse=false`、`guide_tangent=false`）与 `unsupported` 明示；接缝角度验收留待支持元素树放样的宿主（BUG-135、Creo 12.4）。
 
 2026-11-30（合入 `main`，0.53.0 发布另行）：[FEAT-099](work-items/FEAT-099.md)（查边与接缝体检，`creo_inspect_surface_quality`）合并提交 `65d1e08a` 与 [FEAT-100](work-items/FEAT-100.md)（空间曲线，`creo_curve_from_points` / `creo_curve_two_projections`）合并提交 `925bfe0d` 先后合入 `main`，公开工具 112→115；5 处合并冲突（BACKLOG 计数、`generic.cpp` include、能力表、`surface_ops`、T01 契约）手动保留双方内容解决，7 处单测 `tool_count` 旧值同步改为 115，两分支带入文件按本机格式化器独立提交（无行为变化），合入后全量 `tools/dev_check.py` 通过。未打 tag、未发版、未改 `version.py`；WorkBuddy 黑盒仍单列未测。
 

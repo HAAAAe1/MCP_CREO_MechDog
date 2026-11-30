@@ -4,7 +4,7 @@
 
 优先级：P1
 
-状态：开发中（3A 已交付；3B 原型完成并降为报告；3C 原型门控；3D 独立排期）
+状态：开发中（3A 已交付；3B 已交付并降为报告；3C 原型未通过、能力保持关闭；3D 独立排期）
 
 目标版本：未排期（合入 `main` 只合并，发布另行；不升级版本、不打 tag）
 
@@ -28,7 +28,7 @@
    - 阻断规则：`missed`/`multi_crossing`/`mixed` 阻断；`reversed` 经 3B 证实内核会自动对齐，只报告（`blocking=false`）并给出 `suggested_reverse` 供参考。
    - Python：`surface_ops.py` 透传 `failed_precheck`；`job_projection.py` 加 `precheck` 键（`findings[]`、`blocking`、`closed_unchecked[]`）；`operation_results.py` 读出；`server.py` 工具说明；`REFERENCE_SYNTAX.md` 新增“建面前网格预检”。不新增工具。
 2. **3B · Creo 10 面板方向控制（原型门控）**：原型三步——稳定选中、读取方向（`ProCurveXyzdataEval` 与预检 forward/reverse 对照）、可复现反向。**已证实内核按截面顺序自行对齐反向导线（400 点 UV 栅格最大偏差 0.0 mm），按计划降为报告**：`reversed` 只报告不阻断，不开放 `auto_reverse`；样条存储方向随几何而非点序。找不到可回放的反向操作或无需纠正时停在原型（本次即后者）。
-3. **3C · Creo 10 面板导线边 G1（最小原型门控）**：一张现有面的一条边作唯一导线边、2 截面、Constraints 页设“相切”，验证稳定选中与条件写入生效（接缝角度明显变化），再扩到两条导线边与首末截面边。实现 `constraints_tangent_macro`，回执 `boundary_conditions_applied[]` 与 `tan_cond_source="panel"`；`capabilities.py` 新增 `surface_loft.routes = {resident_panel, element_tree}` 各自 `precheck`/`auto_reverse`/`guide_tangent`，请求路线做不到的导线边 `tangent` 时提交前拒绝 `status="capability_missing"`。
+3. **3C · Creo 10 面板导线边 G1（最小原型门控）**：一张现有面的一条边作唯一导线边、2 截面、Constraints 页设“相切”，验证稳定选中与条件写入生效（接缝角度明显变化），再扩到两条导线边与首末截面边。实现 `constraints_tangent_macro`，回执 `boundary_conditions_applied[]` 与 `tan_cond_source="panel"`；`capabilities.py` 在 `surface_loft.routes.resident_panel` 下声明 `capabilities`（`precheck`/`auto_reverse`/`guide_tangent`）与 `unsupported`，请求路线做不到的条件在提交前被拒。**本次原型结论：本机无法录制 Constraints 页，`guide_tangent` 保持 `false`**（详见下方 3C 记录）。
 4. **3D · 原生树扩展与 G2（独立排期）**：在 Creo 12.4 等宿主上验证链反向写入元素树、导线边 `TAN_COND`（条目 2/3）、`surface_curvature.cpp` 新增 `curvature_g2_block`（负例 = 平面 K=0 相切接圆柱 K=1/R，须判 G2 不通过）。本机不做实机，元素树路线能力在登记表中保持 `pending`。
 
 不包含：新增队列（BUG-009）、WorkBuddy 黑盒、发版、闭合曲线与 `mixed` 顺序的自动翻转、新增 dry-run 工具、3B/3C 原型未通过前的能力开放。
@@ -44,7 +44,7 @@
 | 本机 Creo 10 / 3A 漏交组 | 同上 | 指出导线/截面/最近距离，`isError=true`，模型不变 |
 | 本机 Creo 10 / 3A 多交组 | 同上 | 指出相交次数与导线参数，`isError=true`，模型不变 |
 | 本机 Creo 10 / 3B | 同上 `--step 3B` | 直线组：同一 40×40 矩形，导线 2 正向存储与反向存储各建一次，面在 400 点 UV 栅格、8 种朝向下最大偏差 ≤ 容差（`kernel_aligns_reversed_guide`）；样条组：基准 A 重复 5 次均 5 票 code 0 且面一致，点序反转的 B 存储方向与 A 相同、面偏差 ≤ 容差；两个 verdict 记录完整。判定不以宏成功或面积相同为依据 |
-| 本机 Creo 10 / 3C | 同上 `--step 3C` | 相同输入自由边界 vs 相切边界，`creo_inspect_surface_quality` 同一接缝相切件最大法向夹角 < 0.5° 且覆盖完整，自由件复现 ≈ 22.4°–90° 负对照；`guide_tangent=false` 路线请求导线边 `tangent` 提交前 `capability_missing` |
+| 本机 Creo 10 / 3C | 原型：`build/probe_3c_refusal.py`（`creo_surface_loft` + `resident_panel` + `boundary_conditions`） | **本机不能做相切原型（Constraints 页无法录制/点击）**：面板请求带 `boundary_conditions` 在提交前被拒（`does not accept boundary_conditions …`），`refused=true`、`new_jobs=0`，面板未打开；`creo_capabilities` 声明 `guide_tangent=false` 并说明原因。接缝角度验收未做（该宿主元素树放样不可用，BUG-135） |
 | Creo 12.4 / 3D | 对应实机测试 | 链反向与 `TAN_COND` 写入后几何正确、`curvature_g2_block` 负例判不通过、写后 G2 ≈ 0；保存重载通过。**本机无该宿主，独立排期，不在本卡当前验收内** |
 
 原生 Creo 10 样件验收不以“宏执行成功/面积相同”作通过依据，须几何对照；证据标明实际环境。
@@ -85,3 +85,11 @@
   - 同一会话面板轮次（`build/check_panel_rounds.py "2026-11-30 20:18:00"`）：10 轮全部 5 票 code 0、`exit_observation.method=command_bracket`、`panel_exit.entering=0`、无 `.tmp`、`callback_result.json` 450 B，与 BUG-210 修复后预期一致。
   - 提交：`c9cfaf2c`（3B 行为与文档，含 `loft_precheck.h`/`loft_precheck_sdk.h`/`surface_curvature.cpp`/`server.py`/驱动/单测/REFERENCE_SYNTAX/G5/本卡与 BACKLOG）；`6a91ad5f`（独立缺陷 BUG-210 的修复与卡）；格式检查：ruff check/format 全量通过，`clang-format 23.1.3 --dry-run --Werror` 对三个原生文件通过。
   - 未测范围：与上文 3B 相同；本轮未重复 3C/3D。
+- **3C 原型与路线能力声明（2026-11-30 20:33–21:00，本机 Creo 10.0.0.0，开发者实机）**：
+  - 目标：用一张现有面的一条边作导线边，在面板 Constraints 页设 `tangent`，用接缝角度证明条件生效，再决定是否开放 `guide_tangent`。
+  - 准备工作：新建 `AI_PART_6B3A8385C58A`（40×40×10 块，顶面 z=10 上两条 y=10/30 的截面草图，两条 x=0/40 的导线草图），面板自由放样成功（800 mm² 平面带，`saved_file_reloaded_and_verified=true`）。
+  - 原型结论：**本机无法录制 Constraints 页，条件写入未验证**。原因有三条实证：① 现有录制（T1-A/T2）只包含 Curves 页与 Second Direction 收集器，没有任何 Constraints 页步骤；② 仪表板在 Creo 10 中是功能区上下文页（ODUI），本机合成鼠标/键盘输入对功能区无效（既有结论，本轮再次确认：点击“分析”页签无反应、ESC 无法关闭仪表板）；③ Creo 资源里确实存在 Constraints 页控件名（`bbl_tanconds`、`ConstraintsLay`/`ConstraintTbl`、`BoundariesTbl`、`Ybbl_tanconds#edge_alignment@PANEL`，探针 `build/probe_panel_widgets*.py`），但页签激活与条件单元格的 trail 行无法在无 GUI 录制的情况下确定，不能凭猜测写入并当作已验证。
+  - 因此按门控保持关闭：`resident_panel` 的 `guide_tangent=false`，不实现 `constraints_tangent_macro`，回执不新增 `boundary_conditions_applied[]`；面板请求带 `boundary_conditions`/`template` 在准入阶段即被拒（`surface_ops`，既有 BUG-120/D1 限制），本轮实机复核 `refused=true`、`new_jobs=0`、面板未打开（`build/probe_3c_refusal.py`），不会静默生成自由边界。
+  - 能力声明：`creo_capabilities` 的 `surface_loft.routes.resident_panel` 新增 `capabilities`（`precheck=true`、`auto_reverse=false`、`guide_tangent=false`）与 `unsupported`（`boundary_conditions`/`template`/`auto_reverse` 各自原因），并同步修正 `surface_loft` 能力文本中 “opposed guide is asked to be reversed” 的旧措辞为“reported, blocking=false”。
+  - 定稿构建与冒烟：`bridge.py build` 源码指纹回到 `39b09095…`（与 3B/3A 证据同一源码），回调载荷 `85cb7208…`；Creo 20:57:50 重启（`trail.txt.42` 记 `started via registry`），面板放样冒烟 1 轮 4 票 code 0、`exit_observation.method=command_bracket`、`entering=0`、无 `.tmp`（`build/check_panel_rounds.py "2026-11-30 20:58:00"`；脚本按 5 票判定的汇总标志因此为 false，属预期差异）。
+  - 未测范围：相切边界的接缝角度与覆盖（本机不可达，元素树放样受 BUG-135 限制）；Constraints 页宏的真实性；Creo 9/12.4；WorkBuddy 黑盒。
