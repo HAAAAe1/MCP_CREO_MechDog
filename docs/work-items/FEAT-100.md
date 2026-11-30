@@ -42,3 +42,4 @@
   - **两张草绘双投影曲线**：`curve_id=87`（`branch_count=1`、`length_before_mm=66.8478`），通过 `set_sketch_dimensions` 将 `sk_side` 尺寸从 `20` 改为 `40 mm` 后，依赖该曲线的扫描面面积由 `668.4795` 关联增长至 `753.0566 mm²`，`saved_reloaded=true`。
   - **贴着曲面画线**：`creo_project_curve` 投影至 `R30` 圆柱面（`projected_curve_id=108`）并完成 `surface_trim`（面积 `2513.2741 → 1256.6371 mm²`，`trim_saved_reloaded=true`）；`curve_from_surface_uv` 原型在带孔板上报告 `outside_contour_count=3`、`max_point_error_mm=0.0`、`associative_to_parent_surface=false`。
 - 未测范围：双投影多分支实机样件、WorkBuddy 黑盒验收与全量 `tools/dev_check.py`。
+- **合入 `main`（2026-11-30）**：合并提交 `925bfe0d`（紧随 FEAT-099 `65d1e08a`，0.53.0 发布另行）。合并后公开工具 112→115（本项 +2），7 处单测 `tool_count` 旧值同步改为 115；两分支带入文件按本机 ruff 0.17.0 / clang-format 23.1.3 就地格式化并以独立提交入库（无行为变化）；合入后 `main` 全量 `tools/dev_check.py` 通过。

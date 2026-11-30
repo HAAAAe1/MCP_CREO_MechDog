@@ -374,6 +374,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 ## 近期动态
 
+2026-11-30（合入 `main`，0.53.0 发布另行）：[FEAT-099](work-items/FEAT-099.md)（查边与接缝体检，`creo_inspect_surface_quality`）合并提交 `65d1e08a` 与 [FEAT-100](work-items/FEAT-100.md)（空间曲线，`creo_curve_from_points` / `creo_curve_two_projections`）合并提交 `925bfe0d` 先后合入 `main`，公开工具 112→115；5 处合并冲突（BACKLOG 计数、`generic.cpp` include、能力表、`surface_ops`、T01 契约）手动保留双方内容解决，7 处单测 `tool_count` 旧值同步改为 115，两分支带入文件按本机格式化器独立提交（无行为变化），合入后全量 `tools/dev_check.py` 通过。未打 tag、未发版、未改 `version.py`；WorkBuddy 黑盒仍单列未测。
+
 2026-11-30（0.52.0 MINOR，公开工具 112）：交付 [FEAT-096](work-items/FEAT-096.md) 近邻查询距离来源/最近点/计距与跳过计数披露，以及 [FEAT-097](work-items/FEAT-097.md) `geometry_selector` 按两侧邻面取交线选边（`on_faces` + `length_range_mm` + `expected_count`）；Creo 10 完成唯一交线、相交曲面样件、一对面多段、跨缝多对面、同半径不同圆与改型旧边失效场景，FEAT-096 实机、Creo 9/12.4 与 WorkBuddy 黑盒单列未测。[版本说明](release-notes/RELEASE_NOTES_0.52.0.md) · [发布记录](validation/RELEASE-0.52.0.md)
 
 2026-11-30（FEAT-097 四场景收尾，分支 `codex/creo9-loft-near-query`）：新增 `tools/test_feat097_selector_scenarios.py --live`，本机 Creo 10（release 42）12/12 通过——①缺口块顶-前共享 10/16 mm 两段：默认与 `expected_count=2` 均拒绝并列出候选，`length_range_mm=[12,20]` 唯一命中 16 mm 边并 round（5840→5826.2655 mm³）；②通孔孔壁被缝分成两半，两对面组分别命中 112/113 两条 180° 圆弧；③两个同半径 Ø10 孔各自圆角，另一孔圆边保持；④Ø10 改 Ø16 后旧孔壁/旧圆边消失，旧面组 0 候选被拒且体积不变，改型后新 ids 的对面组命中新圆边并 round（3989.3807→3943.8230 mm³）。同轮修正 `expected_count` 与实际命中数相等时的误导拒绝文案（原写“比预期多或少”），`bridge.py build` 编译后实机复验。报告 `build/feat097_selector_scenarios/20261130T111829_7db389f1/report.json`（SHA256 `696334d9…`）。

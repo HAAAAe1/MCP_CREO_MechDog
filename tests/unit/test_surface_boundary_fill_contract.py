@@ -176,7 +176,9 @@ class BoundaryFillCapabilityTests(unittest.TestCase):
         # (DEV-089 T3, live 2026-11-15) and creo_cancel_job (BUG-131) stay
         # published.
         # creo_get_mass_properties_batch (FEAT-073/T10) is published too.
-        self.assertEqual(len(tools), 112)
+        # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
+        # creo_curve_* spatial curve tools (FEAT-100).
+        self.assertEqual(len(tools), 115)
 
     def test_require_available_refuses_the_gated_operation(self):
         from creo_mechdog.capabilities import require_available
