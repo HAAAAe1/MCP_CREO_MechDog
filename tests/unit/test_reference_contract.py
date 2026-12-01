@@ -7,7 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import bridge
 import server
@@ -433,6 +433,34 @@ class ReferenceQueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((self.root / "jobs").exists())
         self.assertEqual(self.model_file.read_bytes(), before)
         self.spawn.assert_not_called()
+
+
+class AxisPatternRegenMethodTests(unittest.TestCase):
+    """BUG-211 documented regen_method on creo_axis_pattern; the tool must expose it."""
+
+    def submit_tool(self, **overrides):
+        arguments = {
+            "model_id": "model01",
+            "expected_revision": 3,
+            "label": "copies",
+            "leader": "leader",
+            "axis": {"kind": "axis", "id": 5},
+        }
+        arguments.update(overrides)
+        with patch.object(server, "invoke", new_callable=AsyncMock) as invoke:
+            asyncio.run(server.creo_axis_pattern(**arguments))
+        return invoke.call_args.args[1][0]
+
+    def test_tool_exposes_the_schema_values_and_forwards_them(self):
+        for value in ("general", "varying", "identical"):
+            with self.subTest(value=value):
+                operation = self.submit_tool(regen_method=value)
+                self.assertEqual(operation["regen_method"], value)
+                self.assertEqual(validate_operations([operation])[0]["regen_method"], value)
+
+    def test_tool_default_is_the_historical_general(self):
+        operation = self.submit_tool()
+        self.assertEqual(operation["regen_method"], "general")
 
 
 if __name__ == "__main__":

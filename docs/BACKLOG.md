@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **304**（BUG **157**、FEAT **101**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **306**（BUG **159**、FEAT **101**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 112 |
+| 已有修复但待验收 | 114 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -74,6 +74,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-212](work-items/BUG-212.md) | P2 | 已有修复但待验收 | 未排期 | `creo_axis_pattern` 文档称可直接传 `regen_method`，工具此前没有该参数（只有 `creo_execute_plan` 能用）。2026-12-01 工具新增 `regen_method`（general/varying/identical，默认 general），单测核对三个取值经 schema 准入；待合入后 WorkBuddy 黑盒验收。
+| [BUG-213](work-items/BUG-213.md) | P1 | 已有修复但待验收 | 未排期 | 最近点入口把 `{kind:'surface',id:7}` 改写成边 7、`{id:7.9}` 截成边 7，文档签名误写 `point_mm`，工具说明把有限采样说成搜索全部局部极小。2026-12-01 入口改为只提升裸整数/`{id:N}`，其余形状提交前拒绝；`limit/samples/...` 不再 `int()/float()` 强转；说明与 REFERENCE_SYNTAX 同步收紧；待合入后 WorkBuddy 黑盒验收。
 | [BUG-014](work-items/BUG-014.md) | P1 | 已有修复但待验收 | 0.51.1 | 0.49.0 外部报告装配计数假零已复现并修复：装配 `counts.surfaces/edges/quilts/bodies` 与 `merged_counts` 输出 null 并标 `not_applicable_for_assembly`，`counts.components`/体积/面积保留，普通零件真实零仍为 0；Creo 10 两实体装配三入口实机通过。v0.51.0 审查 P1-1 补修 `inspect_page()` 整份 `full` 快速路径：内联/分拆快照的 `inspection.counts.surfaces` 不再假零，随附 `inspection_summary` 始终可读，29 组件分页可齐读、体积/面积保留、持久化模型只读；离线同输入 13/34→34/34，新增 5 项回归。剩：Creo 9 外部 29 实例原案不在本机重放、WorkBuddy 黑盒。 2026-11-29 审查 P1：全量回读 `counts_applicability` 修复（`def6953d`）随 0.51.1 交付。 |
 | [DEV-115](work-items/DEV-115.md) | P1 | 已有修复但待验收 | 0.51.1（审查 P1-3 收尾） | 实机验收脚本 `tools/test_feedback0490_live.py` 失败退出、证据保留与会话隔离：run_id 隔离证据/续跑引用、异常保留调用+job ID+断言+失败原因、`--phase all` 后续成功不掩盖前失败、按归属杀 Creo 进程、config.pro SHA256 前后一致、补齐受测模块指纹；替身 6 场景退出码 0/1/2/3/1/3，11 项回归通过。剩：本机 Creo 10 独占会话实跑、Creo 9/12.4、WorkBuddy 黑盒。 |
 | [BUG-202](work-items/BUG-202.md) | P1 | 已有修复但待验收 | 0.50.0 | 面板锁未知 `model_id` 披露/活动持有者保护与退役、无 Creo `restore_baseline`/`accept_live` 提交前拒绝并保留状态已通过 Creo 10 实机；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |

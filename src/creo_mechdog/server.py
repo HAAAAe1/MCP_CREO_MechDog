@@ -1452,6 +1452,7 @@ async def creo_axis_pattern(
     axis: PatternAxis,
     count: int = 2,
     increment_deg: float = 180,
+    regen_method: Literal["general", "varying", "identical"] = "general",
 ) -> dict[str, Any]:
     """Create a native angular pattern of a feature or MCP feature group.
 
@@ -1461,6 +1462,14 @@ async def creo_axis_pattern(
     and is normalized to datum_axis_feature. A datum_plane or surface cannot
     substitute for an axis. Axis must precede the leader; use an independent
     datum axis and creo_reorder_features if necessary.
+
+    regen_method is the pattern's native regeneration option (BUG-211):
+    'general' (default; the historical behaviour, instances may intersect each
+    other and other features), 'varying' (instances may vary in size but may
+    not intersect each other) or 'identical' (instances identical to the
+    leader, the fastest option). It only changes that option: a leader whose
+    pattern the kernel refuses (measured on Creo 10: a round as leader) still
+    fails with Toolkit code -25 and rolls back under all three values.
     """
     return await invoke(
         general.submit,
@@ -1472,6 +1481,7 @@ async def creo_axis_pattern(
                 axis=axis,
                 count=count,
                 increment_deg=increment_deg,
+                regen_method=regen_method,
             )
         ],
         model_id,
@@ -3152,13 +3162,26 @@ async def creo_measure_edge_nearest(
     and never connects to Creo; this tool is the explicit single-channel job
     that measures the live kernel curve. Use it to confirm a spline edge the
     polyline picked, to resolve two near-equal candidates, or when the distance
-    must be exact rather than an upper bound. point is in mm. edges is an
-    optional list of {kind:'edge',id:N} (max 64); omitted, every edge of the
+    must be exact rather than an upper bound. point is [x, y, z] in mm (the
+    parameter is named point). edges is an optional list (max 64) whose items
+    are {kind:'edge',id:N}; a bare integer N or {id:N} is lifted to that shape,
+    and anything else (another kind, a fractional, string or boolean id, extra
+    keys, a repeated id) is refused before a job exists instead of being
+    rewritten into a different edge reference. Omitted, every edge of the
     active bodies is measured (native budget 1024, edge_budget_exhausted tells
     when that cap hit). limit (1..64) bounds the emitted edges, not the scan;
     max_distance_mm drops farther edges. samples (8..512, default 64) is the
     coarse bracket density before refinement. local_minima_limit (1..16) bounds
     the listed minima per edge.
+
+    The search is exact only inside the basins it finds. Each edge is evaluated
+    at samples+1 uniformly spaced parameters and every sampled local minimum
+    of the distance gets its own refined bracket, so a closer point whose
+    narrow basin lies between two descending samples of a complex spline is
+    missed; local_minima lists the minima that were found (at most
+    local_minima_limit per edge), not a guarantee that none was skipped. Raise
+    samples for wiggly edges, and compare polyline_distance_mm, the endpoints
+    and neighbouring edges before acting on a ranking.
 
     Edges come back sorted by exact distance_mm. Each carries nearest_point_mm,
     the normalized parameter and the method that produced it: golden_section,

@@ -179,6 +179,83 @@ class EdgeNearestBridgeTests(unittest.TestCase):
         self.assertIn("worker crashed", str(caught.exception))
 
 
+class EdgeNearestEntryStrictnessTests(unittest.TestCase):
+    """The entry must not rewrite what the caller named before admission.
+
+    Reported on review: {kind:'surface',id:7} became edge 7 and {id:7.9} became
+    edge 7, so the job measured an edge the caller never chose.
+    """
+
+    def admitted(self, edges=None, **knobs):
+        record = {"status": "succeeded", "result": {"operations": [native_reading()]}}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        job_dir = Path(tmp.name)
+        (job_dir / "job.json").write_text(json.dumps(record), encoding="utf-8")
+
+        def admitting_submit(operations, model_id=None, readonly=False, **_):
+            # The real submit() admits through the schema before a job exists;
+            # mirror that so the entry cannot hide behind a permissive stub.
+            return {"job_id": "job01", "operations": validate_operations(operations)}
+
+        with (
+            patch.object(generic_bridge, "submit", side_effect=admitting_submit) as submit,
+            patch.object(generic_bridge.bridge, "job_path", return_value=job_dir),
+        ):
+            generic_bridge.measure_edge_nearest("model01", [10.0, 20.0, 5.0], edges, **knobs)
+        return submit.call_args.args[0][0]
+
+    def test_bare_ids_and_kindless_dicts_are_lifted_to_edge_references(self):
+        operation = self.admitted([7, {"id": 9}, {"kind": "edge", "id": 11}])
+        self.assertEqual(
+            operation["edges"],
+            [{"kind": "edge", "id": 7}, {"kind": "edge", "id": 9}, {"kind": "edge", "id": 11}],
+        )
+
+    def test_wrong_kinds_and_malformed_ids_are_refused_not_rewritten(self):
+        bad = (
+            {"kind": "surface", "id": 7},
+            {"kind": "datum_feature", "label": "edge7"},
+            {"kind": "edge", "id": 7.9},
+            {"id": 7.9},
+            7.9,
+            "7",
+            {"id": "7"},
+            True,
+            {"kind": "edge", "id": True},
+            [7],
+            {"kind": "edge", "id": 7, "label": "edge7"},
+            {"kind": "edge"},
+            None,
+        )
+        for ref in bad:
+            with self.subTest(ref=ref), patch.object(generic_bridge, "submit") as submit:
+                with self.assertRaises(ValueError) as caught:
+                    generic_bridge.measure_edge_nearest("model01", [0.0, 0.0, 0.0], [ref])
+                self.assertIn("edges[0]", str(caught.exception))
+                submit.assert_not_called()
+
+    def test_knobs_reach_the_schema_unchanged(self):
+        operation = self.admitted(
+            None, limit=3, samples=128, local_minima_limit=2, max_distance_mm=5.0
+        )
+        self.assertEqual(operation["limit"], 3)
+        self.assertEqual(operation["samples"], 128)
+        self.assertEqual(operation["local_minima_limit"], 2)
+        self.assertEqual(operation["max_distance_mm"], 5.0)
+        self.assertNotIn("edges", operation)
+        for knobs in (
+            {"limit": 2.5},
+            {"limit": True},
+            {"limit": "3"},
+            {"samples": 64.0},
+            {"local_minima_limit": "4"},
+            {"max_distance_mm": "1"},
+        ):
+            with self.subTest(knobs=knobs), self.assertRaises(ValueError):
+                self.admitted(None, **knobs)
+
+
 class EdgeNearestRegistrationTests(unittest.TestCase):
     def test_operation_is_registered_as_readonly(self):
         self.assertIn("edge_nearest", capabilities.REGISTERED_OPERATIONS)
@@ -198,6 +275,20 @@ class EdgeNearestRegistrationTests(unittest.TestCase):
         families = capabilities.families()
         self.assertEqual(families["edge_nearest"]["tool"], "creo_measure_edge_nearest")
         self.assertTrue(families["edge_nearest"]["enabled"])
+
+    def test_reference_syntax_names_the_point_parameter(self):
+        # Reported on review: the signature line said point_mm; the tool takes point.
+        text = (ROOT / "docs" / "REFERENCE_SYNTAX.md").read_text(encoding="utf-8")
+        self.assertIn("creo_measure_edge_nearest(model_id, point, edges=None", text)
+        self.assertNotIn("creo_measure_edge_nearest(model_id, point_mm", text)
+
+    def test_tool_description_states_the_sampling_limit(self):
+        text = SERVER.read_text(encoding="utf-8")
+        start = text.index("async def creo_measure_edge_nearest(")
+        description = text[start : text.index('"""', text.index('"""', start) + 3)]
+        self.assertIn("uniformly spaced parameters", description)
+        self.assertIn("missed", description)
+        self.assertIn("not a guarantee", description)
 
 
 if __name__ == "__main__":

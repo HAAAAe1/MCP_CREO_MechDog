@@ -510,6 +510,27 @@ def inspect_surface_quality(
     raise RuntimeError(f"Surface quality inspection returned no reading: job {job_id}")
 
 
+def _edge_nearest_reference(ref: object, index: int) -> dict:
+    """Lift a bare edge id or {"id": n} to {kind:'edge',id:n}; refuse the rest.
+
+    submit() validates the operation strictly, but it only sees what this entry
+    hands it: rewriting {kind:'surface',id:7} or a fractional id into an edge
+    reference here would make the job measure a different edge than the caller
+    named (FEAT-096/097 interface review).
+    """
+    label = f"edges[{index}]"
+    if isinstance(ref, bool) or not isinstance(ref, (int, dict)):
+        raise ValueError(f"edge_nearest {label} must be {{kind:'edge',id:N}}")
+    if isinstance(ref, int):
+        ref = {"id": ref}
+    if ref.get("kind", "edge") != "edge" or "id" not in ref or set(ref) - {"kind", "id"}:
+        raise ValueError(f"edge_nearest {label} must be {{kind:'edge',id:N}}")
+    value = ref["id"]
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2147483647:
+        raise ValueError(f"edge_nearest {label}.id must be a nonnegative 32-bit integer")
+    return {"kind": "edge", "id": value}
+
+
 def measure_edge_nearest(
     model_id: str,
     point: list[float],
@@ -525,22 +546,25 @@ def measure_edge_nearest(
     ``near`` query itself stays a pure registry read. The receipt is the native
     payload under ``edge_nearest`` (status, query, scanned/measured totals and
     the ranked edges with every local minimum); nothing is recomputed here.
+    ``edges`` takes {kind:'edge',id:N} (a bare N or {id:N} is lifted to it);
+    any other shape is refused here, never rewritten into an edge reference.
     """
     operation: dict = {
         "op": "edge_nearest",
-        "point": [float(v) for v in point],
-        "limit": int(limit),
-        "samples": int(samples),
-        "local_minima_limit": int(local_minima_limit),
+        "point": list(point),
+        "limit": limit,
+        "samples": samples,
+        "local_minima_limit": local_minima_limit,
     }
     if edges is not None:
-        # Edge ids and {"id": n} references are both accepted here.
+        # Bare edge ids and {"id": n} are lifted to {kind:'edge',id:n}; every
+        # other shape fails here. The knobs pass through unchanged so the
+        # schema's pre-coercion validators, not int()/float(), decide.
         operation["edges"] = [
-            {"kind": "edge", "id": int(ref["id"] if isinstance(ref, dict) else ref)}
-            for ref in edges
+            _edge_nearest_reference(ref, index) for index, ref in enumerate(edges)
         ]
     if max_distance_mm is not None:
-        operation["max_distance_mm"] = float(max_distance_mm)
+        operation["max_distance_mm"] = max_distance_mm
     accepted = submit([operation], model_id=model_id, readonly=True)
     job_id = accepted["job_id"]
     deadline = time.monotonic() + MASS_PROPERTIES_TIMEOUT_SECONDS
