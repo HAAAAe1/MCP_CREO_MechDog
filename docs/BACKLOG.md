@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **306**（BUG **159**、FEAT **101**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **308**（BUG **161**、FEAT **101**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 仍需修复 | 3 |
+| 仍需修复 | 4 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 114 |
+| 已有修复但待验收 | 115 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -29,8 +29,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
 | [BUG-017](work-items/BUG-017.md) | P1 | 仍需修复 | 未排期 | 取得 Creo 9 同环境最小输入，对照界面 Profile Rib 与 MCP 的材料侧、特征状态和失败阶段，定位修复点或明确支持边界。 |
-| [BUG-034](work-items/BUG-034.md) | P1 | 仍需修复 | 未排期 | 随附种子明确标记 10.0.0.0，release 42 自动选种及成型重载 9/9；截断副本实测 -16。2026-12-01 当前构建重跑实体种子路线通过（V=16000，重载 true）；曲面放样经主检出常驻回调（panel 代际，`ready`）在 Creo 10 实测通过：800 mm² 开放面组、重载 true，并修复面板放样标签未登记导致下游修剪/加厚 `Unknown feature label` 的缺陷（开发分支，手工 worker 实测修剪 400 / 加厚 1600，重载 true；MCP 全链路待合入后重跑）。路线：Creo 9 现场先注册回调用 `creo_loft` 制种或直接建模。待 release 41 原生对照及同版种子。 |
+| [BUG-034](work-items/BUG-034.md) | P1 | 仍需修复 | 未排期 | 随附种子明确标记 10.0.0.0，release 42 自动选种及成型重载 9/9；截断副本实测 -16。2026-12-01 当前构建重跑实体种子路线通过（V=16000，重载 true）；曲面放样经主检出常驻回调（panel 代际，`ready`）在 Creo 10 实测通过：800 mm² 开放面组、重载 true，并修复面板放样标签未登记导致下游修剪/加厚 `Unknown feature label` 的缺陷（开发分支；2026-12-01 第四轮工作树 MCP 全链路：主放样 job `29415366…` 800 mm² 与修剪 `dc5bac86…` 400 mm² 通过、重载 true，加厚作业连接 -11 见 BUG-214，`passed=false`；Creo 9 与 WorkBuddy 黑盒待验）。路线：Creo 9 现场先注册回调用 `creo_loft` 制种或直接建模。待 release 41 原生对照及同版种子。 |
 | [BUG-131](work-items/BUG-131.md) | P1 | 仍需修复 | 未排期 | `revision==0` 新装配出口已在 Creo 10 实机验收（2026-11-27）；仍缺 Creo 10 原 23 组件装配与 `hom_1` 步骤以获取选择器阶段原生栈/轨迹并定位挂死根因。 |
+| [BUG-214](work-items/BUG-214.md) | P1 | 仍需修复 | 未排期 | Creo 10 会话在面板放样→修剪两次正常作业并正常断开后，所有 `ProEngineerConnect` 约 12 s 返回 -11（SDK：会话拒绝连接/应用初始化失败），trail 无连接记录；已排除对话框、最小化、许可席位、残留进程、面板守卫。未重启 Creo，根因与恢复待 Creo 新会话复现；项目侧需给出"会话拒绝连接，需重启 Creo"的明确指引而非盲目 `recheck_required`。 |
 
 <a id="输入或规则待核实"></a>
 
@@ -76,6 +77,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | --- | --- | --- | --- | --- |
 | [BUG-212](work-items/BUG-212.md) | P2 | 已有修复但待验收 | 未排期 | `creo_axis_pattern` 文档称可直接传 `regen_method`，工具此前没有该参数（只有 `creo_execute_plan` 能用）。2026-12-01 工具新增 `regen_method`（general/varying/identical，默认 general），单测核对三个取值经 schema 准入；待合入后 WorkBuddy 黑盒验收。
 | [BUG-213](work-items/BUG-213.md) | P1 | 已有修复但待验收 | 未排期 | 最近点入口把 `{kind:'surface',id:7}` 改写成边 7、`{id:7.9}` 截成边 7，文档签名误写 `point_mm`，工具说明把有限采样说成搜索全部局部极小。2026-12-01 入口改为只提升裸整数/`{id:N}`，其余形状提交前拒绝；`limit/samples/...` 不再 `int()/float()` 强转；说明与 REFERENCE_SYNTAX 同步收紧；待合入后 WorkBuddy 黑盒验收。
+| [BUG-215](work-items/BUG-215.md) | P2 | 已有修复但待验收 | 未排期 | reconciliation.apply 走桌面脱离 runner（`spawn_detached_runner` 返回 `(None, True)`）时取 `process.pid` 抛 AttributeError；改为 `getattr(process, "pid", None)`，新增回归用例，实测（job `9c4749ec…` 返回清单）通过；待合入后验收。 |
 | [BUG-014](work-items/BUG-014.md) | P1 | 已有修复但待验收 | 0.51.1 | 0.49.0 外部报告装配计数假零已复现并修复：装配 `counts.surfaces/edges/quilts/bodies` 与 `merged_counts` 输出 null 并标 `not_applicable_for_assembly`，`counts.components`/体积/面积保留，普通零件真实零仍为 0；Creo 10 两实体装配三入口实机通过。v0.51.0 审查 P1-1 补修 `inspect_page()` 整份 `full` 快速路径：内联/分拆快照的 `inspection.counts.surfaces` 不再假零，随附 `inspection_summary` 始终可读，29 组件分页可齐读、体积/面积保留、持久化模型只读；离线同输入 13/34→34/34，新增 5 项回归。剩：Creo 9 外部 29 实例原案不在本机重放、WorkBuddy 黑盒。 2026-11-29 审查 P1：全量回读 `counts_applicability` 修复（`def6953d`）随 0.51.1 交付。 |
 | [DEV-115](work-items/DEV-115.md) | P1 | 已有修复但待验收 | 0.51.1（审查 P1-3 收尾） | 实机验收脚本 `tools/test_feedback0490_live.py` 失败退出、证据保留与会话隔离：run_id 隔离证据/续跑引用、异常保留调用+job ID+断言+失败原因、`--phase all` 后续成功不掩盖前失败、按归属杀 Creo 进程、config.pro SHA256 前后一致、补齐受测模块指纹；替身 6 场景退出码 0/1/2/3/1/3，11 项回归通过。剩：本机 Creo 10 独占会话实跑、Creo 9/12.4、WorkBuddy 黑盒。 |
 | [BUG-202](work-items/BUG-202.md) | P1 | 已有修复但待验收 | 0.50.0 | 面板锁未知 `model_id` 披露/活动持有者保护与退役、无 Creo `restore_baseline`/`accept_live` 提交前拒绝并保留状态已通过 Creo 10 实机；剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |

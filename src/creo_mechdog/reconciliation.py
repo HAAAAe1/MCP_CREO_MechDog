@@ -2221,7 +2221,8 @@ def apply(
                     job_id,
                     model_id=model_id,
                     operation="reconcile_model",
-                    runner_pid=process.pid,
+                    # BUG-215: the desktop-detached runner path returns no Popen handle.
+                    runner_pid=getattr(process, "pid", None),
                 )
                 return manifest
     except Exception as error:
