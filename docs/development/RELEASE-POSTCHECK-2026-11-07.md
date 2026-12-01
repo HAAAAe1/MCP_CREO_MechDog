@@ -13,6 +13,22 @@
 
 种子包 SHA256 为 `1b73dd52f847accc54c44166a1a604b89c82617420d044f200d7ebea17f0d7be`（24 文件 / 9 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.1)
 
+### v0.54.1 发布后核对
+
+（2026-12-02）
+
+- 发布记录：Release `465025720`（`RE_kwDOU_ueTM4bt7q4`，非 draft、非 prerelease），发布时间 `2026-12-01T16:11:13Z`，核对完成时间 `2026-12-01T16:18:45Z`（`2026-12-02T00:18:45+08:00`），附注标签 `v0.54.1` -> 主干提交 `d116a9c9570dee9af8df897cbf56275a9e577dac`。
+- 远端核对：`$env:PYTHONUTF8="1"; .\.venv\Scripts\python.exe tools\check_release_assets.py --tag v0.54.1` 退出码 0（`v0.54.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.54.1-seed-library.zip` | 493442 | `1b73dd52f847accc54c44166a1a604b89c82617420d044f200d7ebea17f0d7be` |
+| `MCP_CREO_MechDog-0.54.1-seed-library.zip.sha256` | 107 | `aafa39e5dff3c4718ed01ea0dc86b65618f2cea643caea2ee28099ca281a067b` |
+| `MCP_CREO_MechDog-0.54.1-source.zip` | 11965426 | `5c530fb196cc576a40b0e96deee4284491f74af9f0dab60ce0d07eb1034b08ce` |
+| `MCP_CREO_MechDog-0.54.1-source.zip.sha256` | 101 | `59f6cd506a7bfb00e59d55117e5ddf649e192d00f51a91ad429d391811112f96` |
+
+- 未测范围：Creo 9 / 12.4 本机实机、WorkBuddy 黑盒验收与 DEV-075 解压源码包独立单测未在本轮另行执行；`BUG-217` 仍处于 `仍需修复` 状态。
+
 ## v0.54.0（2026-12-01，打包时点）
 
 交付 [FEAT-096](../work-items/FEAT-096.md) 第二轮快照折线与只读工具 `creo_measure_edge_nearest`、[FEAT-030](../work-items/FEAT-030.md) 种子预检文件头版本与同哈希历史、[FEAT-103](../work-items/FEAT-103.md) 受管模型列表按状态过滤、[FEAT-104](../work-items/FEAT-104.md) 装配组件按 `label` 移除、[BUG-205](../work-items/BUG-205.md) release 41 元素树准入前置判断修复，以及 [BUG-212](../work-items/BUG-212.md) `regen_method` 参数、[BUG-213](../work-items/BUG-213.md) 最近点入口严格校验、[BUG-215](../work-items/BUG-215.md) 桌面脱离恢复 runner 崩溃修复。[版本说明](../release-notes/RELEASE_NOTES_0.54.0.md) · [发布记录](../validation/RELEASE-0.54.0.md)
