@@ -1188,6 +1188,112 @@ class SurfaceCurvatureOp(StrictModel):
         return self
 
 
+EDGE_NEAREST_MIN_SAMPLES = 8
+EDGE_NEAREST_MAX_SAMPLES = 512
+EDGE_NEAREST_MAX_EDGES = 64
+EDGE_NEAREST_MAX_LIMIT = 64
+EDGE_NEAREST_MAX_MINIMA = 16
+
+
+class EdgeNearestOp(StrictModel):
+    """FEAT-096/097: exact nearest point on edges for one query point (read-only).
+
+    The snapshot ``near`` query answers from the stored 64-point polyline and
+    never connects to Creo; this operation is the explicit single-channel job
+    that measures the live model. Per edge the kernel curve is sampled, every
+    local minimum of the distance is refined on the exact curve (golden
+    section, then a Newton polish on the kernel derivatives) and compared with
+    ``ProEdgeParamEval``; all distinct local minima are listed so a point with
+    several near-equal candidates is reported as such. The receipt carries the
+    polyline distance next to the exact one, so the polyline overestimate for
+    this point is visible instead of assumed.
+
+    ``edges`` omitted measures every edge of the active bodies (bounded by the
+    native budget); given, it measures only those edges. ``limit`` bounds the
+    emitted edges, not the scan.
+    """
+
+    op: Literal["edge_nearest"]
+    point: Point3
+    edges: (
+        Annotated[list[dict[str, Any]], Field(min_length=1, max_length=EDGE_NEAREST_MAX_EDGES)]
+        | None
+    ) = None
+    limit: int = 8
+    max_distance_mm: float | None = None
+    samples: int = 64
+    local_minima_limit: int = 4
+
+    @field_validator("point", mode="before")
+    @classmethod
+    def point_is_finite(cls, value: Any) -> Any:
+        # Checked before pydantic coercion so "1", True and NaN are refused
+        # rather than converted to a coordinate.
+        if (
+            not isinstance(value, (list, tuple))
+            or len(value) != 3
+            or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                for v in value
+            )
+        ):
+            raise ValueError("edge_nearest point must be three finite numbers in mm")
+        return list(value)
+
+    @field_validator("max_distance_mm", mode="before")
+    @classmethod
+    def distance_bound_is_a_number(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 0
+        ):
+            raise ValueError("edge_nearest max_distance_mm must be a finite nonnegative number")
+        return value
+
+    @field_validator("edges")
+    @classmethod
+    def edges_are_edge_references(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        seen = set()
+        for index, reference in enumerate(value):
+            problem = _id_ref_problem(reference, "edge", f"edges[{index}]")
+            if problem:
+                raise ValueError(f"edge_nearest {problem}")
+            if reference["id"] in seen:
+                raise ValueError(f"edge_nearest edges[{index}] repeats id {reference['id']}")
+            seen.add(reference["id"])
+        return value
+
+    @field_validator("limit", "samples", "local_minima_limit", mode="before")
+    @classmethod
+    def bounded_integers(cls, value: Any) -> Any:
+        # A count is a real integer; booleans, strings and floats are refused
+        # before pydantic could coerce them.
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("edge_nearest limit, samples and local_minima_limit must be integers")
+        return value
+
+    @model_validator(mode="after")
+    def ranges(self):
+        if not 1 <= self.limit <= EDGE_NEAREST_MAX_LIMIT:
+            raise ValueError(f"edge_nearest limit must be between 1 and {EDGE_NEAREST_MAX_LIMIT}")
+        if not EDGE_NEAREST_MIN_SAMPLES <= self.samples <= EDGE_NEAREST_MAX_SAMPLES:
+            raise ValueError(
+                f"edge_nearest samples must be between {EDGE_NEAREST_MIN_SAMPLES} "
+                f"and {EDGE_NEAREST_MAX_SAMPLES}"
+            )
+        if not 1 <= self.local_minima_limit <= EDGE_NEAREST_MAX_MINIMA:
+            raise ValueError(
+                f"edge_nearest local_minima_limit must be between 1 and {EDGE_NEAREST_MAX_MINIMA}"
+            )
+        return self
+
+
 SURFACE_QUALITY_MIN_EDGE_SAMPLES = 5
 SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129
 SURFACE_QUALITY_MIN_DENSITY = 5

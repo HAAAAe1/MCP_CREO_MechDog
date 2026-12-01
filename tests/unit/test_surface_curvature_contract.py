@@ -142,7 +142,7 @@ class SurfaceCurvatureRegistrationTests(unittest.IsolatedAsyncioTestCase):
         # creo_get_mass_properties_batch (FEAT-073/T10) is published too.
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
-        self.assertEqual(len(tools), 115)
+        self.assertEqual(len(tools), 116)
 
     def test_capability_family_publishes_the_numeric_equivalence(self):
         self.assertIn("creo_measure_surface_curvature", families()["surface_chain"]["tools"])

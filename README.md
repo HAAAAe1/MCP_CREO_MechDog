@@ -96,6 +96,8 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 | 参数化修改 | `creo_set_dimensions`、`creo_set_parameters`、`creo_set_relations`、`creo_set_sketch_dimensions` |
 | 查询与导出 | `creo_inspect_model`、`creo_save_model`、`creo_export_model`、`creo_get_job` |
 
+查询交线位置时，`creo_inspect_model` 可用保存快照近似测量样条边，并列出未参与计距的边 ID；需要精确最近点时，开发分支（未发布，`tool_count` 116）另有只读工具 `creo_measure_edge_nearest`，由 Toolkit 在单通道中测量并给出折线误差。曲面放样前可用 `creo_capabilities` 查看当前 Creo 版本的元素树准入与面板就绪状态。[引用与查询语法](docs/REFERENCE_SYNTAX.md)
+
 完整清单以 `creo_capabilities` 为准；各类能力的验收范围与边界见[兼容矩阵](docs/COMPATIBILITY.md)与[语法参考](docs/REFERENCE_SYNTAX.md)。
 
 ## 文档

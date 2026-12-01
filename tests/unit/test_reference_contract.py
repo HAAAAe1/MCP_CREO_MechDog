@@ -320,7 +320,7 @@ class ReferenceContractTests(unittest.TestCase):
         # read serially, one read-only job each, per-item receipts.
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
-        self.assertEqual(len(tools), 115)
+        self.assertEqual(len(tools), 116)
         axis = tools["creo_axis_pattern"].input_schema["properties"]["axis"]
         self.assertEqual(
             {form["properties"]["kind"]["const"] for form in axis["oneOf"]},

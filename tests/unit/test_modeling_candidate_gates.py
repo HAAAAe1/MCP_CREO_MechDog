@@ -66,7 +66,7 @@ class ModelingCandidateGateTests(unittest.TestCase):
         # creo_redefine_solidify_body (FEAT-070).
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
-        self.assertEqual(len(names), 115)
+        self.assertEqual(len(names), 116)
         for op in candidate_operations():
             self.assertNotIn("creo_" + op["op"], names)
 

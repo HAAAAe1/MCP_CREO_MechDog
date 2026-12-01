@@ -530,6 +530,32 @@ class Feat076EdgeSelectorAndNearQueryTests(unittest.TestCase):
         self.assertEqual(page["near_filter"]["scanned_total"], 3)
         self.assertEqual(page["near_filter"]["measured_total"], 2)
         self.assertEqual(page["near_filter"]["skipped_total"], 1)
+        self.assertEqual(page["near_filter"]["skipped_edge_ids"], [3])
+        self.assertFalse(page["near_filter"]["skipped_edge_ids_truncated"])
+
+    def test_inspect_page_near_bounds_skipped_ids_and_preserves_results(self):
+        model = {
+            "model_id": "a" * 32,
+            "model_name": "skipped",
+            "revision": 1,
+            "status": "ready",
+            "model_type": "part",
+            "inspection": {
+                "edges": [
+                    {"id": 1, "start": [0, 0, 0], "end": [10, 0, 0]},
+                    *({"id": i, "type": 4} for i in range(2, 10002)),
+                ],
+            },
+        }
+        page = model_queries.inspect_page(
+            model, detail="full", section="edges", limit=1, near=[0, 0, 0]
+        )
+        self.assertEqual(page["data"]["edges"][0]["id"], 1)
+        near_filter = page["near_filter"]
+        self.assertEqual(near_filter["skipped_total"], 10000)
+        self.assertEqual(near_filter["skipped_edge_ids"], list(range(2, 514)))
+        self.assertTrue(near_filter["skipped_edge_ids_truncated"])
+        self.assertLessEqual(model_queries.serialized_size(page), model_queries.RESPONSE_BUDGET)
 
     def test_inspect_page_near_marks_surface_bbox_distance_as_coarse(self):
         model = {
