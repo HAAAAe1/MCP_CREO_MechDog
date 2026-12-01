@@ -20,7 +20,7 @@
 
 - 本机候选工作树全量单测：`$env:PYTHONUTF8="1"; .\.venv\Scripts\python.exe tools\test_unit.py` 全量 **4797 项通过、0 失败、0 错误、6 跳过**（跳过项为宿主环境不可用：目录软链/文件软链、MSVC 独立 helper、缺失的历史作业），`run_id=847557784a514a109be4030c900159e8`，`commit=926227b4a8f50824f6e5c8ad24cb3c2f881020dc`，`dirty=true`，`source_fingerprint=5e6db1705c3c7037754650d3bd68bd824b02931ca12d59090e7a67d09de41692`（743 个受测源文件），报告 `build/unit_test_report.json`。
 - `tools/dev_check.py --skip-unit`：退出码 0（Ruff lint / 格式、clang-format、离线验收与源码指纹见 `build/development_check.json`）。
-- DEV-075 独立源码包门禁：本版按 0.53.0 配置沿用，源码 ZIP 解包独立目录与隔离 venv 的复验记录见 POSTCHECK「v0.54.0 发布后核对」；如未执行在未测范围单列。
+- DEV-075 独立源码包门禁：把官方 `MCP_CREO_MechDog-0.54.0-source.zip` 解压到仓库外目录（`D:\my\_release_check_0.54.0`），新建独立 venv 后**在解压根内**执行 `pip install -r requirements-dev.txt`，核对 `import creo_mechdog` 指向解压树（`...\_release_check_0.54.0\MCP_CREO_MechDog\src\creo_mechdog\__init__.py`），再运行 `tools/test_unit.py`：**4789 项通过、0 失败、0 错误、17 跳过**，`run_id=0365e47568af4d129c621630c9876644`，`git_status=unavailable`、`source_scope=distributed_source`、`source_status=complete`、`source_file_count=726`、`source_fingerprint=1f33c7c4e802635ed25b1bee0bceb29e8bdde9dfd8df2debd5c6de29811185db`。跳过项为源码包不含 `.git`、`.agents/`、`.pro` 原件与历史作业、编译器夹具与软链权限等分发边界；与工作树 4797 项的差异由这些缺件导致，结论单独记录，不以工作树通过数替代。
 
 ## 逐 ID 状态核对
 
@@ -46,7 +46,7 @@
 - `MCP_CREO_MechDog-0.54.0-seed-library.zip`
 - `MCP_CREO_MechDog-0.54.0-seed-library.zip.sha256`
 
-种子包 SHA256 为 `f69b7048e686b39d91e4c628215d0f6970cce8b10c971374741ca6849669910a`（24 文件 / 9 种子，重建两次稳定）。源码包摘要记录在同名 `.zip.sha256` sidecar，种子包摘要记录在其同名 sidecar；两个 sidecar 分别与对应 ZIP 一致。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.0)
+种子包 SHA256 为 `f69b7048e686b39d91e4c628215d0f6970cce8b10c971374741ca6849669910a`（24 文件 / 9 种子，重建两次稳定）。源码包摘要记录在同名 `.zip.sha256` sidecar，种子包摘要记录在其同名 sidecar；两个 sidecar 分别与对应 ZIP 一致。发布后核对（2026-12-01）：`tools/check_release_assets.py --tag v0.54.0` 退出码 0，四个附件下载校验、两个 sidecar 与远端摘要一致、Release body 自证均通过。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.0)
 
 ## 相对上一正式包核对（上一版本：0.53.0）
 
