@@ -1253,6 +1253,25 @@ static void collect_datum_planes_quiet() {
     CK(ProSolidFeatVisit((ProSolid)board, datum_cb_quiet, nullptr, nullptr));
 }
 
+// BUG-218: allow {kind:'datum_feature',label:'RIGHT'|'TOP'|'FRONT'} to resolve
+// built-in default datum planes without requiring an explicit alias or inspect_model.
+static int find_default_datum_plane_surface_id(const std::string &label) {
+    std::string upper = label;
+    for (char &ch : upper)
+        ch = (char)std::toupper((unsigned char)ch);
+    if (upper != "RIGHT" && upper != "TOP" && upper != "FRONT")
+        return -1;
+    collect_datum_planes_quiet();
+    for (const auto &p : planes) {
+        std::string pname = p.name;
+        for (char &ch : pname)
+            ch = (char)std::toupper((unsigned char)ch);
+        if (pname == upper)
+            return p.id;
+    }
+    return -1;
+}
+
 static ProError find_csys_geom_cb(ProGeomitem *gi, ProError status, ProAppData data) {
     if (status || !gi)
         return PRO_TK_NO_ERROR;
@@ -1974,7 +1993,16 @@ static ProSelection resolve(const J &r) {
         return selection(ids[0]["id"], PRO_AXIS);
     }
     if (kind == "datum_feature") {
-        int fid = feature_id(r.at("label"));
+        const J &label_ref = r.at("label");
+        if (label_ref.is_string()) {
+            const std::string label = label_ref.get<std::string>();
+            if (!alias_entry(label) && !feature_tombstones.contains(label)) {
+                const int default_plane_id = find_default_datum_plane_surface_id(label);
+                if (default_plane_id >= 0)
+                    return selection(default_plane_id, PRO_SURFACE);
+            }
+        }
+        int fid = feature_id(label_ref);
         ProFeature f = feature(fid);
         ProFeattype type;
         CK(ProFeatureTypeGet(&f, &type));

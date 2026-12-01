@@ -814,18 +814,25 @@ class CreoStartup:
             value["force_ready_at"] = self._force_ready_at
             value["recent_connected_probe"] = self._recent_connected_probe()
             if value.get("connected") and current_state == "ready":
-                try:
-                    cached = bridge.channel_health().get("callback_runtime")
-                    admission = (
-                        cached
-                        if isinstance(cached, dict) and cached
-                        else callback_setup_status(bridge.ROOT / "build")
-                    )
-                    value["callback_advisory"] = callback_advisory(admission)
-                except (OSError, ValueError, RuntimeError):
-                    pass
+                advisory = self._callback_advisory_status()
+                if advisory is not None:
+                    value["callback_advisory"] = advisory
             value.pop("phase_deadline_monotonic", None)
             return value
+
+    @staticmethod
+    def _callback_advisory_status() -> dict | None:
+        try:
+            artifacts = callback_setup_status(bridge.ROOT / "build")
+            cached = bridge.channel_health().get("callback_runtime")
+            admission = (
+                bridge.callback_admission_status(artifacts)
+                if isinstance(cached, dict) and cached
+                else artifacts
+            )
+            return callback_advisory(admission)
+        except (OSError, ValueError, RuntimeError):
+            return None
 
     def start(
         self,
@@ -1201,16 +1208,9 @@ class CreoStartup:
             **self.session_keys(snapshot),
         }
         if native.get("connected"):
-            try:
-                cached = bridge.channel_health().get("callback_runtime")
-                admission = (
-                    cached
-                    if isinstance(cached, dict) and cached
-                    else callback_setup_status(bridge.ROOT / "build")
-                )
-                result["callback_advisory"] = callback_advisory(admission)
-            except (OSError, ValueError, RuntimeError):
-                pass
+            advisory = self._callback_advisory_status()
+            if advisory is not None:
+                result["callback_advisory"] = advisory
         return result
 
     def _run(self, retry: bool, force_new_session: bool = False) -> None:

@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.54.0**（2026-12-01 MINOR，公开工具 116）。交付 [FEAT-096](work-items/FEAT-096.md) 快照近邻曲线边折线与只读工具 `creo_measure_edge_nearest`、[FEAT-030](work-items/FEAT-030.md) 种子文件头版本与同哈希历史披露、[FEAT-103](work-items/FEAT-103.md) 模型列表按状态过滤、[FEAT-104](work-items/FEAT-104.md) 组件按 `label` 移除、[BUG-205](work-items/BUG-205.md) release 41 元素树前置拒绝修正，以及 [BUG-212](work-items/BUG-212.md) `creo_axis_pattern.regen_method`、[BUG-213](work-items/BUG-213.md) 最近点入口严格校验、[BUG-215](work-items/BUG-215.md) 桌面脱离恢复 runner 崩溃修复。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.54.1**（2026-12-01 PATCH，公开工具 116）。交付 [BUG-216](work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](work-items/BUG-219.md) `creo_session_status` 与 `creo_callback_status` 回调就绪状态口径统一；并登记 [BUG-217](work-items/BUG-217.md) 远距起切误报待排查。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **308**（BUG **161**、FEAT **101**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **312**（BUG **165**、FEAT **101**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 仍需修复 | 4 |
+| 仍需修复 | 5 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 115 |
+| 已有修复但待验收 | 118 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -32,6 +32,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-034](work-items/BUG-034.md) | P1 | 仍需修复 | 未排期 | 随附种子明确标记 10.0.0.0，release 42 自动选种及成型重载 9/9；截断副本实测 -16。2026-12-01 当前构建重跑实体种子路线通过（V=16000，重载 true）；曲面放样经主检出常驻回调（panel 代际，`ready`）在 Creo 10 实测通过：800 mm² 开放面组、重载 true，并修复面板放样标签未登记导致下游修剪/加厚 `Unknown feature label` 的缺陷（开发分支；2026-12-01 第四轮工作树 MCP 全链路两轮：第一轮主放样 job `29415366…` 800 mm²、修剪 `dc5bac86…` 400 mm² 通过后加厚连接 -11（见 BUG-214）`passed=false`；重启 Creo 后复跑 run `20261201-173950-f1f568` **`passed=true`**，22 项断言全过——800 mm² / 修剪 400 / 加厚 1600 mm³ / 再剪 400、重载稳定；Creo 9 与 WorkBuddy 黑盒待验）。路线：Creo 9 现场先注册回调用 `creo_loft` 制种或直接建模。待 release 41 原生对照及同版种子。 |
 | [BUG-131](work-items/BUG-131.md) | P1 | 仍需修复 | 未排期 | `revision==0` 新装配出口已在 Creo 10 实机验收（2026-11-27）；仍缺 Creo 10 原 23 组件装配与 `hom_1` 步骤以获取选择器阶段原生栈/轨迹并定位挂死根因。 |
 | [BUG-214](work-items/BUG-214.md) | P1 | 仍需修复 | 未排期 | Creo 10 会话在面板放样→修剪两次正常作业并正常断开后，所有 `ProEngineerConnect` 约 12 s 返回 -11（SDK：会话拒绝连接/应用初始化失败），trail 无连接记录；已排除对话框、最小化、许可席位、残留进程、面板守卫。重启 Creo 后首探即 `toolkit_code=0`，同一全流程 `passed=true`，确认属旧会话内部状态故障；根因不可在不重启前提下观察，项目侧仍缺"会话拒绝连接，需重启 Creo"的明确指引而非盲目 `recheck_required`。 |
+| [BUG-217](work-items/BUG-217.md) | P1 | 仍需修复 | 未排期 | 远距起切 `extrude(mode="cut")` 误报 `no_material_removed`：单实体 `test_bug216_218` 上 `offset=-40, depth=22.22` 通过，而 `offset=-200, depth=182.22` 与 `offset=-254, depth=236.22` 均报 `removed=0.0`，待抽特征树排查根因。 |
 
 <a id="输入或规则待核实"></a>
 
@@ -75,6 +76,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-216](work-items/BUG-216.md) | P1 | 已有修复但待验收 | 0.54.1 | `geometry_selector(point_mm)` 已支持 `edge_near_polylines`/`curve_points` 样条边匹配；Creo 10 实机 `test_bug216_218` 正交纺锤交线 `R177.8` 圆角（job `3d334d2a…`, `saved_file_reloaded_and_verified=true`）通过；待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [BUG-218](work-items/BUG-218.md) | P2 | 已有修复但待验收 | 0.54.1 | `datum_feature` 解析已支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退；Creo 10 实机 `test_bug216_218` 直接用 `RIGHT`+`FRONT` 创建 `y_axis`（job `f1db7e76…`, `saved_file_reloaded_and_verified=true`）通过；待 WorkBuddy 黑盒验收。 |
+| [BUG-219](work-items/BUG-219.md) | P2 | 已有修复但待验收 | 0.54.1 | `creo_startup.py` 已改用 `callback_admission_status` 校验 `binding`，消除重启后陈旧缓存误报 `"ready"`；新增 `tests/unit/test_bug219_callback_advisory.py` 通过；待 WorkBuddy 黑盒验收。 |
 | [BUG-212](work-items/BUG-212.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | `creo_axis_pattern` 文档称可直接传 `regen_method`，工具此前没有该参数（只有 `creo_execute_plan` 能用）。2026-12-01 工具新增 `regen_method`（general/varying/identical，默认 general），单测核对三个取值经 schema 准入；待合入后 WorkBuddy 黑盒验收。
 | [BUG-213](work-items/BUG-213.md) | P1 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 最近点入口把 `{kind:'surface',id:7}` 改写成边 7、`{id:7.9}` 截成边 7，文档签名误写 `point_mm`，工具说明把有限采样说成搜索全部局部极小。2026-12-01 入口改为只提升裸整数/`{id:N}`，其余形状提交前拒绝；`limit/samples/...` 不再 `int()/float()` 强转；说明与 REFERENCE_SYNTAX 同步收紧；待合入后 WorkBuddy 黑盒验收。
 | [BUG-215](work-items/BUG-215.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；合入后验收 | reconciliation.apply 走桌面脱离 runner（`spawn_detached_runner` 返回 `(None, True)`）时取 `process.pid` 抛 AttributeError；改为 `getattr(process, "pid", None)`，新增回归用例，实测（job `9c4749ec…` 返回清单）通过；待合入后验收。 |

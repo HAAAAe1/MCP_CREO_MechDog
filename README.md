@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.54.0
+# MCP_CREO_MechDog 0.54.1
 
-![version](https://img.shields.io/badge/version-0.54.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.54.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.54.0**（MINOR，公开工具 116，新增 1 个工具）。[FEAT-096](docs/work-items/FEAT-096.md)：快照 `near` 曲线边折线近点与未计距 ID，新增只读工具 `creo_measure_edge_nearest`；[FEAT-030](docs/work-items/FEAT-030.md)：种子预检披露文件头版本与同哈希历史，选种至作业快照校验哈希一致；[FEAT-103](docs/work-items/FEAT-103.md)：`creo_list_models` 按状态过滤并与游标绑定；[FEAT-104](docs/work-items/FEAT-104.md)：`creo_remove_component` 支持按 `label` 移除组件；[BUG-205](docs/work-items/BUG-205.md)：修正 release 41 元素树前置拒绝；[BUG-212](docs/work-items/BUG-212.md)：`creo_axis_pattern` 补上 `regen_method`；[BUG-213](docs/work-items/BUG-213.md)：最近点入口严格校验与文档修正；[BUG-215](docs/work-items/BUG-215.md)：reconciliation 桌面脱离恢复 runner 不再因取 `process.pid` 崩溃。[版本说明](docs/release-notes/RELEASE_NOTES_0.54.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.0)
+当前正式版 **0.54.1**（PATCH，公开工具 116）。[BUG-216](docs/work-items/BUG-216.md)：`geometry_selector(point_mm)` 支持样条边（`edge_near_polylines`/`curve_points`）匹配；[BUG-218](docs/work-items/BUG-218.md)：`creo_datum_axis` 等支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退解析；[BUG-219](docs/work-items/BUG-219.md)：统一 `creo_session_status` 与 `creo_callback_status` 的回调就绪状态口径。[版本说明](docs/release-notes/RELEASE_NOTES_0.54.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.1)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
