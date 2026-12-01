@@ -37,6 +37,10 @@
 //: or trusting the requested labels. Reset at every panel operation.
 static J panel_pre_feature_ids = J(nullptr);
 static J panel_pre_quilt_ids = J(nullptr);
+//: BUG-034 (Creo 10, 2026-12-01): the material state before the dialog, so the
+//: panel route can publish has_solid_before from the same before/after
+//: comparison the element tree route reports, never from a guess.
+static bool panel_pre_has_solid = false;
 
 static J panel_id_array(const std::set<int> &ids) {
     J values = J::array();
@@ -90,7 +94,7 @@ static J panel_quilt_ids(ProSolid solid) {
 //: BUG-120 task 3: after the operation regenerated, name its own new feature and
 //: the one new quilt that feature owns. Uniqueness is the proof; an ambiguous
 //: result keeps quilt_id null so the receipt says unverified instead of guessing.
-static void panel_attach_post_operation_geometry(J &staged, const J &post_state) {
+static void panel_attach_post_operation_geometry(const J &op, J &staged, const J &post_state) {
     if (staged.value("creation_route", std::string()) != "resident_panel")
         return;
     const std::set<int> before_features = panel_id_set(panel_pre_feature_ids);
@@ -141,8 +145,24 @@ static void panel_attach_post_operation_geometry(J &staged, const J &post_state)
             staged["feature_quilt"] = quilt_id;
             if (quilt.contains("feature_ids"))
                 staged["feature_quilt_feature_ids"] = quilt["feature_ids"];
+            // BUG-034 (Creo 10, 2026-12-01): the dialog created this feature, so it never
+            // passed through remember(op, f) the way an element tree feature does. Bind
+            // the label once the before/after comparison has named the feature and its
+            // quilt; otherwise a surface_trim/thicken later in this plan, and every later
+            // job that receives these aliases, fails with "Unknown feature label".
+            if (op.contains("label") && op["label"].is_string()) {
+                ProFeature feature = {};
+                CK(ProFeatureInit((ProSolid)board, owners[0].get<int>(), &feature));
+                remember(op, feature, {{"quilt_id", quilt_id}});
+            }
         }
     }
+    // BUG-034: the same before/after material evidence the element tree route reports,
+    // from the pre-dialog snapshot and the post-regeneration inspection.
+    const bool has_solid_after = post_state.value("has_solid", false);
+    staged["has_solid"] = has_solid_after;
+    staged["has_solid_before"] = panel_pre_has_solid;
+    staged["has_solid_after"] = has_solid_after;
     staged["panel_geometry_postop"] = detail;
 }
 
@@ -194,6 +214,40 @@ static void panel_finalize_reloaded_geometry() {
             check["method"] =
                 "quilt_record(area/closed/bbox) + surface_group_receipt(open edges) on the "
                 "saved and reloaded model";
+            // BUG-034 (Creo 10, 2026-12-01): publish the outcome fields the element tree
+            // route reports, measured here on the saved and reloaded model with the same
+            // native probes (quilt_area_native, ProQuiltVolumeEval, ProFeatureTypeGet). A
+            // field stays absent when its probe fails; nothing is defaulted.
+            record["outcome_measurement_source"] = "saved_reloaded";
+            record["surface_area_mm2"] = check["area_mm2"];
+            record["surface_area_status"] = check["area_status"];
+            const J closed = quilt.value("closed", J(nullptr));
+            record["quilt_closed_native"] =
+                closed.is_boolean() ? (closed.get<bool>() ? "closed" : "open") : "unknown";
+            if (record["feature_id"].is_number_integer()) {
+                ProFeature feature = {};
+                if (ProFeatureInit((ProSolid)board, record["feature_id"].get<int>(), &feature) ==
+                    PRO_TK_NO_ERROR) {
+                    // No CK here: the receipt variable `check` shadows the throwing
+                    // check() helper, and this function reports instead of throwing.
+                    ProFeattype feature_type = 0;
+                    const ProError type_code = ProFeatureTypeGet(&feature, &feature_type);
+                    record["feature_type_query_code"] = (int)type_code;
+                    if (type_code == PRO_TK_NO_ERROR) {
+                        record["feature_type"] = (int)feature_type;
+                        record["surface_type"] =
+                            feature_type == PRO_FEAT_DATUM_SURF ? "datum_surface" : "unknown";
+                        J quilt_ids = J::array();
+                        const ProError quilt_visit = ProFeatureGeomitemVisit(
+                            &feature, PRO_QUILT, collect_geom_ids, nullptr, &quilt_ids);
+                        record["quilt_visit_code"] = (int)quilt_visit;
+                        record["quilt_count"] = (int)quilt_ids.size();
+                        record["quilt_ids"] = quilt_ids;
+                    }
+                } else {
+                    record["feature_type_status"] = "feature_init_failed";
+                }
+            }
         } catch (const std::exception &error) {
             check["error"] = error.what();
         } catch (...) {
@@ -300,6 +354,7 @@ inline void generic_surface_loft_panel(const J &op) {
     J precheck_json = J(nullptr);
     panel_pre_feature_ids = J(nullptr);
     panel_pre_quilt_ids = J(nullptr);
+    panel_pre_has_solid = false;
     auto read_position = [&](const J &entry, const char *role, size_t index) {
         mechdog_panel_ref::PanelCurveRequest want;
         bool open_confirmed = false;
@@ -898,6 +953,7 @@ inline void generic_surface_loft_panel(const J &op) {
     // can never be mistaken for this run's product.
     panel_pre_feature_ids = panel_feature_ids((ProSolid)model);
     panel_pre_quilt_ids = panel_quilt_ids((ProSolid)model);
+    panel_pre_has_solid = model_has_solid();
     panel_preopen["phase"] = "submitting_macro";
     stage_preopen();
     // The recorded sequence opens the dialog. The recording's screen-pick pauses are

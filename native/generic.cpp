@@ -8437,7 +8437,8 @@ static void execute_operation_body(const J &op) {
         J post_state = inspection();
         // BUG-120 task 3: a panel loft names the feature and quilt it just created by
         // comparing this model before the dialog with the model after the operation.
-        panel_attach_post_operation_geometry(staged_operation_result, post_state);
+        // BUG-034: the same step binds the op label to that feature for later references.
+        panel_attach_post_operation_geometry(op, staged_operation_result, post_state);
         post_has_solid = post_state["has_solid"].get<bool>();
     } else {
         check_model_health();
