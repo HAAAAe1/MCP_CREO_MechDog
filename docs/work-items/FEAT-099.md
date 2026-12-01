@@ -4,9 +4,9 @@
 
 优先级：P2
 
-状态：已有修复但待验收（离线版本与 Creo 实机验收已通过；剩 WorkBuddy 黑盒与合入 `main` 发布）
+分类：**已有修复但待验收**。0.53.0 交付：开放边方向 / 双边接缝 / 面光顺体检（`surface_quality` 回执，`inspect_page` 分页时输出 `surface_quality_summary`）、Creo 10 实机三组夹具与离线回归；剩 WorkBuddy 黑盒与 Creo 9/12.4。
 
-目标版本：未排期
+目标版本：0.53.0（已交付）；WorkBuddy 黑盒复测未排期
 
 来源与关联：用户任务 1（查边与接缝体检），复用 `native/surface_group.cpp`（[FEAT-039](FEAT-039.md) / [FEAT-065](FEAT-065.md)）与 `native/surface_curvature.cpp`（DEV-074/H08）。
 

@@ -4,9 +4,9 @@
 
 优先级：P2
 
-状态：已有修复但待验收（离线单测与 Creo 实机验收已通过；剩 WorkBuddy 黑盒与合入 `main` 发布）
+分类：**已有修复但待验收**。0.53.0 交付：`creo_curve_from_points` IBL 点列建线与误差回读、`creo_curve_two_projections` 双投影关联曲线及多分支披露、`curve_from_surface_uv` 原型（离线 16 项与 Creo 10 实机 3 组全过）；剩多分支实机、WorkBuddy 黑盒。
 
-目标版本：未排期
+目标版本：0.53.0（已交付）；多分支实机与 WorkBuddy 黑盒未排期
 
 来源与关联：用户任务 2（空间曲线），参考 `native/project_curve.cpp`（[FEAT-039](FEAT-039.md)）与 `ProImportfeat.h`（`ProDatumcurveFromfileCreate`）/ `ProDtmCrv.h`（`PRO_CURVE_TYPE_TWO_PROJ`）。
 

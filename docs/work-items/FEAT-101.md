@@ -4,9 +4,9 @@
 
 优先级：P1
 
-状态：部分交付，剩余待规划（3A/3B 已随 `main` 合并提交 `4bc0b098` 交付；3C 原型未通过、能力保持关闭；3D 独立排期）
+分类：**部分交付，剩余待规划**。0.53.0 交付：3A 网格预检 / 面板方向控制与 3B 导线边 G1（合并提交 `4bc0b098`，实机 31/31 + 51/51）；3C 原型未通过、能力保持关闭；3D 原生树 G2 独立排期。
 
-目标版本：未排期（合入 `main` 只合并，发布另行；不升级版本、不打 tag）
+目标版本：0.53.0（3A/3B 已交付）；3D 未排期
 
 来源与关联：用户任务 3。关联 [BUG-120](BUG-120.md)（`curve_fit_check` 仅报告）、[FEAT-065](FEAT-065.md)（元素树路线 `TAN_COND_TYPE`/`STRETCH` 写入，Creo 12.4 测得）、[FEAT-099](FEAT-099.md)（`creo_inspect_surface_quality` 接缝角度）、[FEAT-100](FEAT-100.md)（`creo_curve_from_points` 造不对称样条与点序反转导线）。实施计划：`.trae/documents/feat-101-loft-smoothness.md`。
 

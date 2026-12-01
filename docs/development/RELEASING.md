@@ -15,7 +15,9 @@
 
 ## 版本约定
 
-当前版本为 0.52.0（2026-11-30 MINOR，公开工具 112）。交付 [FEAT-096](../work-items/FEAT-096.md) 近邻查询距离来源/最近点/跳过计数披露，以及 [FEAT-097](../work-items/FEAT-097.md) `geometry_selector` 按两侧邻面取交线选边（`on_faces` + `length_range_mm` + `expected_count`）。[版本说明](../release-notes/RELEASE_NOTES_0.52.0.md) · [发布记录](../validation/RELEASE-0.52.0.md)
+当前版本为 0.53.0（2026-12-01 MINOR，公开工具 115）。交付 [FEAT-099](../work-items/FEAT-099.md) 面质量体检（`creo_inspect_surface_quality`）、[FEAT-100](../work-items/FEAT-100.md) 空间曲线（`creo_curve_from_points` / `creo_curve_two_projections`）、[FEAT-101](../work-items/FEAT-101.md) 放样预检/面板方向报告（3A/3B）、[BUG-210](../work-items/BUG-210.md) 面板退出括号重复注册修复，以及 [FEAT-102](../work-items/FEAT-102.md) 修剪/合并按点保留区域（步骤 1、2、3a 与 3b API）。[版本说明](../release-notes/RELEASE_NOTES_0.53.0.md) · [发布记录](../validation/RELEASE-0.53.0.md)
+
+此前的 0.52.0（2026-11-30 MINOR，公开工具 112）。交付 [FEAT-096](../work-items/FEAT-096.md) 近邻查询距离来源/最近点/跳过计数披露，以及 [FEAT-097](../work-items/FEAT-097.md) `geometry_selector` 按两侧邻面取交线选边（`on_faces` + `length_range_mm` + `expected_count`）。[版本说明](../release-notes/RELEASE_NOTES_0.52.0.md) · [发布记录](../validation/RELEASE-0.52.0.md)
 
 此前的 0.51.1（2026-11-29 PATCH，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)/[BUG-196](../work-items/BUG-196.md)/[BUG-201](../work-items/BUG-201.md)/[DEV-115](../work-items/DEV-115.md) 审查 P1 收尾，以及 [BUG-204](../work-items/BUG-204.md)、[BUG-207](../work-items/BUG-207.md)、[BUG-187](../work-items/BUG-187.md)、[BUG-153](../work-items/BUG-153.md)、[BUG-208](../work-items/BUG-208.md)、[BUG-205](../work-items/BUG-205.md)、[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡。[版本说明](../release-notes/RELEASE_NOTES_0.51.1.md) · [发布记录](../validation/RELEASE-0.51.1.md)
 

@@ -4,9 +4,9 @@
 
 优先级：P1
 
-状态：部分交付，剩余待规划（对象 1、2 已交付并实机验收；对象 3 的 API 形状已交付，交切结果受内核限制被阻断，见“步骤 3b 阻断证据”）
+分类：**部分交付，剩余待规划**。0.53.0 交付：步骤 1 平面刀具 `keep_near_point`（实机 13/13）、步骤 2 `projection_kept` 验证与回执、步骤 3a 曲面刀具（16/16）与步骤 3b `quilt_merge` 交切 API 准入（15/15，交切结果被 Creo 10 内核阻断时拒绝）；交切结果实机仍开放。
 
-目标版本：未排期（合入 `main` 只合并，发布另行；不升级版本、不打 tag）
+目标版本：0.53.0（步骤 1、2、3a 与 3b API 已交付）；交切结果实机未排期
 
 来源与关联：用户任务 4。关联 [FEAT-039](FEAT-039.md)（`creo_surface_trim` / `creo_quilt_merge` 首版与 `keep_side` 语义）、[FEAT-101](FEAT-101.md)（同一台账口径：分步交付、本机 Creo 10 实机、合入只合并）。主入口：`native/surface_trim.cpp`（`generic_surface_trim`）与 `native/quilt_merge.cpp`（`generic_quilt_merge`）。
 
