@@ -45,6 +45,35 @@ static double selector_segment_distance(const V &point, const V &first, const V 
                     V{point[0] - nearest[0], point[1] - nearest[1], point[2] - nearest[2]}));
 }
 
+// BUG-216: curve edges (e.g. spline edges) carry sampled polylines in
+// state["edge_near_polylines"][id] (or edge["curve_points"] in unit fixtures).
+static const J *selector_edge_polyline(const J &state, const J &edge) {
+    if (edge.contains("curve_points") && edge["curve_points"].is_array() &&
+        edge["curve_points"].size() >= 2) {
+        return &edge["curve_points"];
+    }
+    if (edge.contains("id") && edge["id"].is_number_integer() &&
+        state.contains("edge_near_polylines") && state["edge_near_polylines"].is_object()) {
+        const std::string key = std::to_string(edge["id"].get<int>());
+        const auto &polylines = state["edge_near_polylines"];
+        if (polylines.contains(key) && polylines[key].is_array() && polylines[key].size() >= 2)
+            return &polylines[key];
+    }
+    return nullptr;
+}
+
+static double selector_polyline_distance(const V &point, const J &points, double mm_scale) {
+    double best = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i + 1 < points.size(); i++) {
+        const V first = scale(vec(points[i]), mm_scale);
+        const V second = scale(vec(points[i + 1]), mm_scale);
+        const double dist = selector_segment_distance(point, first, second);
+        if (std::isfinite(dist) && dist < best)
+            best = dist;
+    }
+    return best;
+}
+
 static std::string selector_id_list(const std::vector<int> &ids) {
     std::string text;
     for (int id : ids)
@@ -223,8 +252,24 @@ static J selector_nearest_edges(const J &selector, const J &state, double mm_sca
         for (const auto &edge : state.value("edges", J::array())) {
             if (!selector_edge_on_face(selector, edge))
                 continue;
-            if (!edge.contains("start") || !edge.contains("end"))
+            const J *polyline = nullptr;
+            if ((!edge.contains("start") || !edge.contains("end")) &&
+                (endpoints_form || !(polyline = selector_edge_polyline(state, edge)))) {
                 continue;
+            }
+            if (polyline != nullptr) {
+                const V first = scale(vec(polyline->front()), mm_scale);
+                const V second = scale(vec(polyline->back()), mm_scale);
+                const double point_error = selector_polyline_distance(point, *polyline, mm_scale);
+                J record = {
+                    {"id", edge["id"]},
+                    {"endpoints_mm", J::array({J::array({first[0], first[1], first[2]}),
+                                               J::array({second[0], second[1], second[2]})})},
+                    {"point_error_mm", point_error},
+                    {"error_mm", point_error}};
+                rows.push_back({point_error, edge["id"].get<int>(), record});
+                continue;
+            }
             const V first = scale(vec(edge["start"]), mm_scale);
             const V second = scale(vec(edge["end"]), mm_scale);
             double endpoint_error = 0;
@@ -651,6 +696,19 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                 matched_normals.push_back(arc_normal);
                 matched.push_back(
                     {{"id", edge["id"]}, {"anchor_error_mm", error}, {"radius_mm", arc_radius}});
+            } else if (!selector.contains("endpoints_mm")) {
+                if (const J *polyline = selector_edge_polyline(state, edge)) {
+                    // BUG-216: single point_mm also matches spline/curve edges using
+                    // their sampled curve polyline.
+                    candidates++;
+                    const double error =
+                        selector_polyline_distance(expected[0], *polyline, mm_scale);
+                    if (!std::isfinite(error) || error > tolerance)
+                        continue;
+                    matches.push_back(edge["id"].get<int>());
+                    all_matches_are_arcs = false;
+                    matched.push_back({{"id", edge["id"]}, {"anchor_error_mm", error}});
+                }
             }
         }
     }
