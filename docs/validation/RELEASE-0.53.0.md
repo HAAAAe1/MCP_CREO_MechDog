@@ -17,7 +17,7 @@
 - 本机候选工作树全量单测：`tools/test_unit.py` 共 **4,745** 项，0 失败、0 错误、6 跳过（`run_id=f3c8e9076f644e90bb9d1dc67e41f871`，`commit=76a6b515f52c092876b6c45bcd2edee190b1aa9c`，`dirty=true`——版本/文档/种子记录提交前取证，`source_fingerprint=4b7dcffc2b79f60e6297d013a37e491a97eac872a2ae1034ca7b44c43a6fd272` 只哈希 `.py/.h/.hpp/.cpp`，提交后保持一致）。首次运行因 `docs/seed_package.json` 尚未回填 0.53.0 种子摘要导致 11 项种子记录门禁用例失败（4,745 项 / 9 失败 2 错误）；按流程构建种子包、回填摘要后重跑即全部通过，本次为最后一份证据。
 - `tools/dev_check.py --skip-unit`：退出码 0（Ruff 0.17.0 lint 0 / unformatted 0，clang-format 23.1.3，78 C++ + 641 Python 文件；`test_update_check`、`test_model_reconciliation`、`test_mcp --offline` 3/3 离线验收通过；`native_validation=not_run`，实机证据见验收范围；`checked_source_sha256=8fc4262595c39aefbe7d30e0436aa3d5c03286cfbd20663087e707434c9956ee`）。
 - DEV-075 独立门禁（源码包解压，与工作树结论分开记录）：对正式附件 `MCP_CREO_MechDog-0.53.0-source.zip`（SHA256 `ba722d69778d91907a8505ac52b9709aab851720b2768b5aa7a57049d4adce91`）重新解压至独立目录（2,618 文件，无 `.git/`，`git_status="unavailable"`、`source_scope="distributed_source"`），新建隔离 venv 并在解压目录内按 `requirements-dev.txt` 安装锁定依赖与解压根目录 editable 安装（已核对 `creo_mechdog.__file__` 位于解压目录），运行 `tools/test_unit.py`：**4,737** 项，0 失败、0 错误、17 跳过（`run_id=cc48316ab1434a91acf16ff6b48caf9a`，`source_fingerprint=c08aa1984b260779f9c936feb0962474407e1e05803c433f22aaa1f5f572d809`）。较工作树少的 8 项来自 `test_bug142_result_delivery` 整类因本机编译器配置缺失在 `setUpClass` 跳过；较工作树多出的 11 个跳过均为环境跳过（无 `config.json`/本机编译器配置 8 项、无 `.git` 2 项、源码包不含 `.pro` 录制原件 1 项）。前两次尝试——用仓库 venv 运行、以及在仓库根目录执行 `pip install -r requirements-dev.txt`（`-e .` 按当前目录解析）——都使 editable 指向主检出，被 `require_entry_checkout` 同检出守卫按设计拒绝（3,448 项 / 12 失败 102 错误；日志 `build/release_0.53.0/xcheck_unit_repo_venv_failed.log`、`xcheck_unit_cwd_editable_failed.log`），属于运行方式错误而非源码包缺陷。
-- 托管 Windows CI：main 推送后触发，结果发布后核对段回填。
+- 托管 Windows CI：`main` 提交 `d9b6e5d13048b1c847b136c9cb6792c98abd9bbe` 的 [运行 46549416572](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/46549416572) 通过。
 
 ## 逐 ID 状态核对
 
@@ -40,7 +40,7 @@
 - `MCP_CREO_MechDog-0.53.0-seed-library.zip`
 - `MCP_CREO_MechDog-0.53.0-seed-library.zip.sha256`
 
-种子包 SHA256 为 `d47ac3e695167ef7dd0c761e4a8f6cec574a65308d8f8931405ecc70ce156a8c`（24 文件 / 9 种子，重建两次稳定）。源码包摘要记录在同名 `.zip.sha256` sidecar，种子包摘要记录在其同名 sidecar；两个 sidecar 分别与对应 ZIP 一致。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.53.0)
+种子包 SHA256 为 `d47ac3e695167ef7dd0c761e4a8f6cec574a65308d8f8931405ecc70ce156a8c`（24 文件 / 9 种子，重建两次稳定）。源码包摘要记录在同名 `.zip.sha256` sidecar，种子包摘要记录在其同名 sidecar；两个 sidecar 分别与对应 ZIP 一致。远端校验已通过（`tools/check_release_assets.py --tag v0.53.0` 退出码 0：四附件下载重算与 sidecar 一致、body 自证通过；详见 POSTCHECK「v0.53.0 发布后核对」）。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.53.0)
 
 ## 相对上一正式包核对（上一版本：0.52.0）
 

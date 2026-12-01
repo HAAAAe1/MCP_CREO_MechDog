@@ -15,7 +15,22 @@
 
 ### v0.53.0 发布后核对
 
-（发布后执行，当前未验证。）
+（2026-12-01）
+
+- 发布记录：Release `464135111`（非 draft、非 prerelease），发布时间 `2026-12-01T01:00:16Z`，核对时间 `2026-12-01T01:09:00Z`（`2026-12-01T09:09:00+08:00`），附注标签 `v0.53.0`（标签对象 `18aed82e75dbc466c4dd66ebc7d5edeff0e47d0e` -> 主干提交 `d9b6e5d13048b1c847b136c9cb6792c98abd9bbe`）。
+- 远端核对：`$env:PYTHONUTF8="1"; .\.venv\Scripts\python.exe tools\check_release_assets.py --tag v0.53.0` 退出码 0（`four assets downloaded and verified; both sidecars match; release body self-proof verified`，远端 body 与四附件均由 GitHub 拉取后重算）；GitHub API 四个 `state=uploaded` 附件的 `digest` 与下载重算逐一一致。
+- Release body 更正：首次发布的 body 沿用版本说明「实机报告」一行，带有 7 个证据 JSON 的 SHA256，`--body-file` 自证按 DEV-097 判定「不对应任何 sidecar」而退出码 1（四附件本身未报摘要不符）；随后仅编辑 body 去掉这 7 个非附件摘要并改为指向仓库 `docs/validation/RELEASE-0.53.0.md`（附件未重传、未改动），复核通过。仓库内版本说明保留证据摘要。
+- 托管 Windows CI（`main` 提交 `d9b6e5d13048b1c847b136c9cb6792c98abd9bbe`）：[运行 46549416572](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/46549416572) 通过。
+- DEV-075 独立门禁：源码 ZIP 解包至独立目录（无 `.git/`，`git_status="unavailable"`）在新建隔离 venv（解压目录内按 `requirements-dev.txt` 安装锁定依赖与 editable）下通过 `tools/test_unit.py`（4,737 项，17 跳过，0 失败，0 错误，`run_id=cc48316ab1434a91acf16ff6b48caf9a`、`source_fingerprint=c08aa1984b260779f9c936feb0962474407e1e05803c433f22aaa1f5f572d809`）；结论与工作树 4,745 项分开记录。前两次因 editable 指向主检出被同检出守卫拒绝（运行方式错误，详见发布记录）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.53.0-seed-library.zip` | 493442 | `d47ac3e695167ef7dd0c761e4a8f6cec574a65308d8f8931405ecc70ce156a8c` |
+| `MCP_CREO_MechDog-0.53.0-seed-library.zip.sha256` | 107 | `a90cfa931a51e0da1aa3ab9d362a0b75bedd42d936c9a33a7b09d2bf69c8e41c` |
+| `MCP_CREO_MechDog-0.53.0-source.zip` | 11878862 | `ba722d69778d91907a8505ac52b9709aab851720b2768b5aa7a57049d4adce91` |
+| `MCP_CREO_MechDog-0.53.0-source.zip.sha256` | 101 | `71b645086741c8ce063d2f2a4a86af56b9efa80e585c9fc51f0f6e486736f5d1` |
+
+- 未测范围：Creo 9 / 12.4 本机实机与 WorkBuddy 黑盒未测；FEAT-101 3C/3D 未交付（3C 原型未通过、能力保持关闭）；FEAT-102 步骤 3b 交切结果被 Creo 10 内核阻断；FEAT-100 多分支曲线实机未验；BUG-210 双回调刻意重现未执行。
 
 ## v0.52.0（2026-11-30，打包时点）
 
