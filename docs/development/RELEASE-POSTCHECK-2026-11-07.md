@@ -2,6 +2,17 @@
 
 本文件补记 [DEV-075](../work-items/DEV-075.md) 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.54.0（2026-12-01，打包时点）
+
+交付 [FEAT-096](../work-items/FEAT-096.md) 第二轮快照折线与只读工具 `creo_measure_edge_nearest`、[FEAT-030](../work-items/FEAT-030.md) 种子预检文件头版本与同哈希历史、[FEAT-103](../work-items/FEAT-103.md) 受管模型列表按状态过滤、[FEAT-104](../work-items/FEAT-104.md) 装配组件按 `label` 移除、[BUG-205](../work-items/BUG-205.md) release 41 元素树准入前置判断修复，以及 [BUG-212](../work-items/BUG-212.md) `regen_method` 参数、[BUG-213](../work-items/BUG-213.md) 最近点入口严格校验、[BUG-215](../work-items/BUG-215.md) 桌面脱离恢复 runner 崩溃修复。[版本说明](../release-notes/RELEASE_NOTES_0.54.0.md) · [发布记录](../validation/RELEASE-0.54.0.md)
+
+- `MCP_CREO_MechDog-0.54.0-source.zip`
+- `MCP_CREO_MechDog-0.54.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.54.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.54.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `f69b7048e686b39d91e4c628215d0f6970cce8b10c971374741ca6849669910a`（24 文件 / 9 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.0)
+
 ## v0.53.0（2026-12-01，打包时点）
 
 交付 [FEAT-099](../work-items/FEAT-099.md) 面质量体检（`creo_inspect_surface_quality`）、[FEAT-100](../work-items/FEAT-100.md) 空间曲线（`creo_curve_from_points` / `creo_curve_two_projections`）、[FEAT-101](../work-items/FEAT-101.md) 放样预检/面板方向报告（3A/3B）、[BUG-210](../work-items/BUG-210.md) 面板退出括号重复注册修复，以及 [FEAT-102](../work-items/FEAT-102.md) 修剪/合并按点保留区域（步骤 1、2、3a 与 3b API）。[版本说明](../release-notes/RELEASE_NOTES_0.53.0.md) · [发布记录](../validation/RELEASE-0.53.0.md)
