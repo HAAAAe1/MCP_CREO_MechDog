@@ -28,7 +28,7 @@
 ## 提交、合入 main 与 Release（项目全局）
 
 - 开发使用 `codex/<条目>-<主题>` 短分支，提交标题指明条目 ID 与变更。能力变化同步更新文档。
-- 合入或直接提交 `main`（含文档、工程配置）必须同流程发布新版本 GitHub Release，并核对远端提交、标签、附件及 SHA256。版本以 `version.py` 为准；准备、验收及收尾见[发布流程](docs/development/RELEASING.md)。
+- 合入或直接提交 `main` 的代码、工程配置与门禁消费的元数据（版本标识、`docs/releases/*.json`、种子记录、主台账状态/目标版本单元格、工作卡首页状态行、README 当前版本段）必须同流程发布新版本 GitHub Release，并核对远端提交、标签、附件及 SHA256；纯叙述文档满足[文档直通](docs/development/RELEASING.md)条件（仅 `.md`、`docs:` 前缀、不动版本标识、提交后 `check_release_records --post-release` 与 `check_backlog_counts` 通过）的可直接提交 `main`，不发版。版本以 `version.py` 为准；准备、验收及收尾见[发布流程](docs/development/RELEASING.md)。
 
 ## 配置、许可与本机实机常设授权
 
