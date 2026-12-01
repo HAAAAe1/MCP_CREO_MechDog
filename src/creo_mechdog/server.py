@@ -1109,6 +1109,8 @@ async def creo_new_loft_part(
     result. This preserves
     a native parametric Blend; it is seed reuse, not direct element-tree creation.
     The native mode is checked after creation, edits and saved-file reload.
+    seed_preflight reports any explicit Creo file version stamp and SHA256-bound prior
+    load observations. The accepted snapshot must match the bytes checked at preflight.
     A failed native load keeps the original API, error code and stage plus the seed
     identity, SHA256 and the session release; the error alone never names the cause.
     External Creo 9 reported the tested seeds failing with -16 and Creo 10
@@ -1450,6 +1452,7 @@ async def creo_axis_pattern(
     axis: PatternAxis,
     count: int = 2,
     increment_deg: float = 180,
+    regen_method: Literal["general", "varying", "identical"] = "general",
 ) -> dict[str, Any]:
     """Create a native angular pattern of a feature or MCP feature group.
 
@@ -1459,6 +1462,14 @@ async def creo_axis_pattern(
     and is normalized to datum_axis_feature. A datum_plane or surface cannot
     substitute for an axis. Axis must precede the leader; use an independent
     datum axis and creo_reorder_features if necessary.
+
+    regen_method is the pattern's native regeneration option (BUG-211):
+    'general' (default; the historical behaviour, instances may intersect each
+    other and other features), 'varying' (instances may vary in size but may
+    not intersect each other) or 'identical' (instances identical to the
+    leader, the fastest option). It only changes that option: a leader whose
+    pattern the kernel refuses (measured on Creo 10: a round as leader) still
+    fails with Toolkit code -25 and rolls back under all three values.
     """
     return await invoke(
         general.submit,
@@ -1470,6 +1481,7 @@ async def creo_axis_pattern(
                 axis=axis,
                 count=count,
                 increment_deg=increment_deg,
+                regen_method=regen_method,
             )
         ],
         model_id,
@@ -2816,12 +2828,18 @@ async def creo_component_constraints(
     )
 )
 async def creo_remove_component(
-    model_id: str, expected_revision: int, component: str | int
+    model_id: str,
+    expected_revision: int,
+    component: str | int | None = None,
+    label: str | None = None,
 ) -> dict[str, Any]:
-    """Remove a component feature from this MCP assembly, preserving its source model and native file."""
+    """Remove a component feature while preserving its source model and native file.
+
+    Pass either label (from assemble_component) or component (label or native feature ID).
+    """
     return await invoke(
         general.submit,
-        [{"op": "remove_component", "component": component}],
+        [{"op": "remove_component", "component": component, "label": label}],
         model_id,
         None,
         expected_revision,
@@ -3129,6 +3147,70 @@ async def creo_measure_surface_curvature(
 
 
 @mcp.tool(annotations=READ)
+async def creo_measure_edge_nearest(
+    model_id: str,
+    point: Annotated[list[float], Field(min_length=3, max_length=3)],
+    edges: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=64)] | None = None,
+    limit: int = 8,
+    max_distance_mm: float | None = None,
+    samples: int = 64,
+    local_minima_limit: int = 4,
+) -> dict[str, Any]:
+    """Measure the exact nearest point on edges for one point (read-only).
+
+    creo_inspect_model(near=...) ranks edges from the stored 64-point polyline
+    and never connects to Creo; this tool is the explicit single-channel job
+    that measures the live kernel curve. Use it to confirm a spline edge the
+    polyline picked, to resolve two near-equal candidates, or when the distance
+    must be exact rather than an upper bound. point is [x, y, z] in mm (the
+    parameter is named point). edges is an optional list (max 64) whose items
+    are {kind:'edge',id:N}; a bare integer N or {id:N} is lifted to that shape,
+    and anything else (another kind, a fractional, string or boolean id, extra
+    keys, a repeated id) is refused before a job exists instead of being
+    rewritten into a different edge reference. Omitted, every edge of the
+    active bodies is measured (native budget 1024, edge_budget_exhausted tells
+    when that cap hit). limit (1..64) bounds the emitted edges, not the scan;
+    max_distance_mm drops farther edges. samples (8..512, default 64) is the
+    coarse bracket density before refinement. local_minima_limit (1..16) bounds
+    the listed minima per edge.
+
+    The search is exact only inside the basins it finds. Each edge is evaluated
+    at samples+1 uniformly spaced parameters and every sampled local minimum
+    of the distance gets its own refined bracket, so a closer point whose
+    narrow basin lies between two descending samples of a complex spline is
+    missed; local_minima lists the minima that were found (at most
+    local_minima_limit per edge), not a guarantee that none was skipped. Raise
+    samples for wiggly edges, and compare polyline_distance_mm, the endpoints
+    and neighbouring edges before acting on a ranking.
+
+    Edges come back sorted by exact distance_mm. Each carries nearest_point_mm,
+    the normalized parameter and the method that produced it: golden_section,
+    newton_polish (kernel derivatives) or kernel_param_eval (ProEdgeParamEval
+    beat the search). local_minima lists every distinct stationary point found,
+    so a point inside a U-shaped spline or between two edges shows both
+    candidates with their distances instead of one silently chosen answer.
+    endpoints carry parameter 0 and 1 with their distances, which is where a
+    query beyond the end of an edge lands. polyline_distance_mm is what the
+    snapshot would have answered and polyline_overestimate_mm is the gap.
+    kernel_param_eval keeps the kernel's own code/parameter/distance separate
+    so a disagreement with the refined search stays visible. A failed edge is
+    listed under failed with its reason and code, never as a zero distance; an
+    unknown unit scale keeps every mm value null. The query changes nothing and
+    does not advance the revision.
+    """
+    return await invoke(
+        general.measure_edge_nearest,
+        model_id,
+        point,
+        edges,
+        limit,
+        max_distance_mm,
+        samples,
+        local_minima_limit,
+    )
+
+
+@mcp.tool(annotations=READ)
 async def creo_inspect_surface_quality(
     model_id: str,
     edges: Annotated[list[dict[str, Any]], Field(min_length=2, max_length=2)] | None = None,
@@ -3225,7 +3307,10 @@ async def creo_inspect_model(
     Sections: features, dimensions, surfaces, edges, quilts, bodies, datum_planes, datum_axes,
     parameters, aliases, components, feature_geometry, sketch_dimensions.
     When section is 'edges' or 'surfaces', pass near=[x,y,z] (and optional max_distance_mm)
-    to retrieve the nearest items sorted by distance_mm in one call.
+    to retrieve the nearest items sorted by distance_mm in one call. For curved solid edges,
+    distance_source='curve_polyline' denotes an approximation from saved edge samples.
+    Use creo_refresh_model(write_back_snapshot=True) to acquire samples for older snapshots.
+    near_filter lists up to 512 skipped_edge_ids and indicates whether the list is truncated.
     Drawings also support sheets/views/notes/tables/models/shown_dimensions;
     metadata preserves additional inspection fields.
     Feature sections omit nested collections, available separately. Pages are
@@ -3301,15 +3386,17 @@ async def creo_list_models(
     limit: int = 10,
     detail: Literal["compact", "full"] = "compact",
     cursor: str | None = None,
+    status: str | None = None,
 ) -> dict[str, Any]:
-    """List owned models, compact by default. Repeat next_cursor with the same detail.
+    """List owned models, compact by default. Optional status matches exactly (e.g. 'failed'
+    or 'ready'). Repeat next_cursor with the same detail and status.
 
     limit remains 1–50; 32 KiB budget can return fewer models. complete describes
     the list page, while each full model may have its own inspection next_cursor.
     Use inspect_model(detail=full, section=...) for model detail. Model changes
     invalidate the list cursor; snapshots are saved states, not live queries.
     """
-    return await invoke(general.list_models, limit, detail, cursor)
+    return await invoke(general.list_models, limit, detail, cursor, status)
 
 
 @mcp.tool(annotations=CREATE)
@@ -3902,9 +3989,10 @@ async def creo_surface_loft(
     redefine with the creation tree and ProSolidRegenerate; on a release where the
     kernel leaves the feature incomplete after all three, the job fails with
     SURFACE_LOFT_ACCEPT_INCOMPLETE instead of calling an empty feature a success
-    (measured on Creo 10.0.0.0; use the resident_panel route there). Refused
-    together with boundary_conditions or a template, because those are written
-    through the tree.
+    (reported on releases 41 and 42). On those releases, element_tree requests are
+    refused before a job unless the worker has recorded successful kernel completion.
+    The resident_panel route requires a certified profile for the host release and
+    a ready callback. This option also requires omitting boundary_conditions and template.
     """
     operation: dict[str, Any] = dict(
         op="surface_loft", label=label, sections=sections, interpolation=interpolation

@@ -36,7 +36,19 @@ AREA_TOLERANCE_MM2 = 0.5
 VOLUME_TOLERANCE_MM3 = 0.5
 
 
-def loft_plan(keep_side: str | None = None) -> list[dict[str, Any]]:
+def loft_plan(
+    keep_side: str | None = None, creation_route: str | None = None
+) -> list[dict[str, Any]]:
+    # BUG-120/D1: Creo 10 refuses ProFeatureElemtreeExtract (-18), so the panel
+    # route replays the recorded boundary-blend UI through the resident callback.
+    # That route resolves sections from {label, open_confirmed} instead of bare
+    # sketch labels; the element_tree plan stays byte-identical when no route is given.
+    panel = creation_route == "resident_panel"
+    sections: list[Any] = (
+        [{"label": "loft_a", "open_confirmed": True}, {"label": "loft_b", "open_confirmed": True}]
+        if panel
+        else ["loft_a", "loft_b"]
+    )
     plan: list[dict[str, Any]] = [
         {
             "op": "sketch",
@@ -55,8 +67,15 @@ def loft_plan(keep_side: str | None = None) -> list[dict[str, Any]]:
                 {"type": "line", "name": "section_b", "start": [0.0, 0.0], "end": [40.0, 0.0]}
             ],
         },
-        {"op": "surface_loft", "label": "loft_surface", "sections": ["loft_a", "loft_b"]},
     ]
+    loft: dict[str, Any] = {
+        "op": "surface_loft",
+        "label": "loft_surface",
+        "sections": sections,
+    }
+    if creation_route is not None:
+        loft["creation_route"] = creation_route
+    plan.append(loft)
     if keep_side:
         plan.extend(
             [
@@ -89,7 +108,7 @@ THICKEN_PLAN: list[dict[str, Any]] = [
 ]
 
 
-def case_offline() -> dict:
+def case_offline(creation_route: str | None = None) -> dict:
     from creo_mechdog.capabilities import REGISTERED_OPERATIONS, UNAVAILABLE_OPERATIONS
     from creo_mechdog.schema import validate_operations
 
@@ -98,7 +117,7 @@ def case_offline() -> dict:
     def check(name: str, ok: bool, detail: dict | None = None) -> None:
         checks.append({"check": name, "ok": bool(ok), **({"detail": detail} if detail else {})})
 
-    valid = loft_plan()
+    valid = loft_plan(creation_route=creation_route)
     try:
         validate_operations(valid)
         check("schema_accepts_two_section_surface_loft", True)
@@ -271,10 +290,11 @@ async def model_section(client, model_id: str, name: str, limit: int = 200) -> l
     return (page.get("data") or {}).get(name) or []
 
 
-async def case_live() -> dict:
+async def case_live(creation_route: str | None = None) -> dict:
     from mcp import Client
     from mcp.client.stdio import StdioServerParameters
 
+    route_name = creation_route or "element_tree"
     checks: list[dict[str, Any]] = []
     jobs: list[dict[str, Any]] = []
 
@@ -324,8 +344,23 @@ async def case_live() -> dict:
                 "jobs": jobs,
             }
 
-        # 1) The boundary blend itself, on a fresh model.
-        build = await submit(client, loft_plan())
+        # 1) The boundary blend itself, on a fresh model. The panel route only
+        # exists while the resident callback is loaded and identity-verified.
+        if creation_route == "resident_panel":
+            callback = await call_tool(client, "creo_callback_status", {})
+            readiness = callback.get("readiness")
+            check("callback_ready", readiness == "ready", {"readiness": readiness})
+            if readiness != "ready":
+                return {
+                    "mode": "live",
+                    "creation_route": route_name,
+                    "passed": False,
+                    "native_surface_loft": "gated",
+                    "note": "the resident callback is not ready; no geometry was submitted",
+                    "checks": checks,
+                    "jobs": jobs,
+                }
+        build = await submit(client, loft_plan(creation_route=creation_route))
         remember(build)
         check(
             "loft_job_succeeded",
@@ -335,6 +370,7 @@ async def case_live() -> dict:
         if build.get("status") != "succeeded":
             return {
                 "mode": "live",
+                "creation_route": route_name,
                 "passed": False,
                 "native_surface_loft": "failed",
                 "checks": checks,
@@ -390,7 +426,12 @@ async def case_live() -> dict:
 
         # 2) trim at x=20 (side one) while the model still holds only the open
         # quilt; a thicken would consume the quilt for a later trim.
-        trim_one = await submit(client, loft_plan(keep_side="one")[3:], model_id, revision)
+        trim_one = await submit(
+            client,
+            loft_plan(keep_side="one", creation_route=creation_route)[3:],
+            model_id,
+            revision,
+        )
         remember(trim_one)
         trimmed = operation_of(trim_one, "surface_trim")
         area_after = trimmed.get("area_after_mm2")
@@ -407,7 +448,7 @@ async def case_live() -> dict:
 
         # 3) A fresh model: build the loft, then thicken the 800 mm2 open quilt
         # by 2 mm -> 1600 mm3.
-        thicken_model = await submit(client, loft_plan())
+        thicken_model = await submit(client, loft_plan(creation_route=creation_route))
         remember(thicken_model)
         check(
             "thicken_base_loft_succeeded",
@@ -436,7 +477,7 @@ async def case_live() -> dict:
             )
 
         # 4) The other side of the same x=20 cut, on its own model.
-        second = await submit(client, loft_plan(keep_side="two"))
+        second = await submit(client, loft_plan(keep_side="two", creation_route=creation_route))
         remember(second)
         second_trim = operation_of(second, "surface_trim")
         second_area = second_trim.get("area_after_mm2")
@@ -462,6 +503,7 @@ async def case_live() -> dict:
     passed = all(item["ok"] for item in checks)
     return {
         "mode": "live",
+        "creation_route": route_name,
         "passed": passed,
         "native_surface_loft": "verified" if passed else "failed",
         "checks": checks,
@@ -473,13 +515,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--confirm-session-usable", action="store_true")
+    parser.add_argument(
+        "--creation-route",
+        choices=["element_tree", "resident_panel"],
+        default=None,
+        help="element_tree keeps the historical oracle; resident_panel replays the boundary blend through the resident callback (Creo 10)",
+    )
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.live and not args.confirm_session_usable:
         print("live runs require --confirm-session-usable", file=sys.stderr)
         return 2
 
-    report = asyncio.run(case_live()) if args.live else case_offline()
+    report = (
+        asyncio.run(case_live(args.creation_route))
+        if args.live
+        else case_offline(args.creation_route)
+    )
     run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     output = args.output or ROOT / "build" / "surface_loft" / run_id / "report.json"
     if output.exists():

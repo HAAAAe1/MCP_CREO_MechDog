@@ -554,6 +554,10 @@ static constexpr int INSPECT_MAX_FEATURES = 200000;
 static constexpr int INSPECT_MAX_SURFACES = 500000;
 static constexpr int INSPECT_MAX_HALF_EDGES = 5000000;
 static constexpr int INSPECT_PROGRESS_STRIDE = 100;
+static constexpr int NEAR_CURVE_SEGMENTS = 64;
+static constexpr int NEAR_CURVE_EDGE_BUDGET = 1024;
+static int near_curve_edges_sampled = 0;
+static J edge_near_polylines = J::object();
 static std::chrono::steady_clock::time_point inspect_started_at = std::chrono::steady_clock::now();
 static int inspect_features_seen = 0;
 static int inspect_surfaces_seen = 0;
@@ -740,6 +744,26 @@ static ProError inspect_edge(ProEdge edge, ProError status, ProAppData) {
             }
         }
         ProGeomitemdataFree(&data);
+    }
+    // The index contains complete finite polylines only. Keep it separate from
+    // edge topology so older checkpoints remain comparable during recovery.
+    if (inspect_mm_scale_known && !item.contains("start") && !item.contains("arc") &&
+        near_curve_edges_sampled < NEAR_CURVE_EDGE_BUDGET) {
+        ++near_curve_edges_sampled;
+        J points = J::array();
+        for (int i = 0; i <= NEAR_CURVE_SEGMENTS; ++i) {
+            ProVector point = {};
+            const double parameter = static_cast<double>(i) / NEAR_CURVE_SEGMENTS;
+            if (ProEdgeXyzdataEval(edge, parameter, point, nullptr, nullptr, nullptr) !=
+                PRO_TK_NO_ERROR)
+                break;
+            if (!std::all_of(std::begin(point), std::end(point),
+                             [](double value) { return std::isfinite(value); }))
+                break;
+            points.push_back(xyz(point));
+        }
+        if (points.size() == NEAR_CURVE_SEGMENTS + 1)
+            edge_near_polylines[std::to_string(id)] = std::move(points);
     }
     ProEdge ea = nullptr, eb = nullptr;
     ProSurface sa = nullptr, sb = nullptr;
@@ -1394,6 +1418,8 @@ static J inspection(bool require_healthy) {
     inspect_features_seen = 0;
     inspect_surfaces_seen = 0;
     inspect_half_edges_seen = 0;
+    near_curve_edges_sampled = 0;
+    edge_near_polylines = J::object();
     inspect_last_feature_id = -1;
     inspect_last_surface_id = -1;
     {
@@ -1584,6 +1610,8 @@ static J inspection(bool require_healthy) {
                 {"volume_mm3", nullptr},
                 {"total_surface_area_mm2", nullptr},
                 {"bounding_box_mm", nullptr}};
+    if (!edge_near_polylines.empty())
+        result["edge_near_polylines"] = std::move(edge_near_polylines);
     J axes = J::array();
     for (const auto &f : gfeatures)
         if (f.contains("datum_axes")) {
@@ -7740,6 +7768,7 @@ static J choice_inspection(const J &holder, const char *key);
 #include "surface_curvature.cpp"
 #include "surface_quality.cpp"
 #include "spatial_curve.cpp"
+#include "edge_nearest.cpp"
 #include "surface_loft_panel.h"
 // BUG-120/D2: the curve-reference rules and their Toolkit adapter. Generic.cpp is
 // the only compile unit with the Toolkit headers, so the adapter rides here.
@@ -8392,11 +8421,13 @@ static void execute_operation_body(const J &op) {
         stage_operation_result({{"op", kind}, {"file", utf8(output)}});
     } else if (kind == "mass_properties") {
         stage_operation_result({{"op", kind}, {"mass_properties", mass_properties_json(op)}});
+    } else if (kind == "edge_nearest") {
+        stage_operation_result({{"op", kind}, {"edge_nearest", generic_edge_nearest(op)}});
     } else if (kind != "regenerate" && kind != "save")
         throw std::runtime_error("Operation is not implemented: " + kind);
     if (kind != "export" && kind != "dump_tree" && kind != "udf_inspect" &&
         kind != "mass_properties" && kind != "surface_group_measure" &&
-        kind != "surface_curvature" && kind != "surface_quality_inspect")
+        kind != "surface_curvature" && kind != "surface_quality_inspect" && kind != "edge_nearest")
         CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
     const bool needs_full_post_state =
         has_staged_operation_result &&
@@ -8406,7 +8437,8 @@ static void execute_operation_body(const J &op) {
         J post_state = inspection();
         // BUG-120 task 3: a panel loft names the feature and quilt it just created by
         // comparing this model before the dialog with the model after the operation.
-        panel_attach_post_operation_geometry(staged_operation_result, post_state);
+        // BUG-034: the same step binds the op label to that feature for later references.
+        panel_attach_post_operation_geometry(op, staged_operation_result, post_state);
         post_has_solid = post_state["has_solid"].get<bool>();
     } else {
         check_model_health();

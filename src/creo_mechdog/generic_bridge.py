@@ -54,6 +54,7 @@ INSPECTION_ONLY_OPERATIONS = (
     "surface_group_measure",
     "surface_curvature",
     "surface_quality_inspect",
+    "edge_nearest",
 )
 
 
@@ -83,9 +84,16 @@ def model_info(model_id: str) -> dict:
     return model_registry.read_control(model_path(model_id))
 
 
-def list_models(limit: int = 10, detail: str = "compact", cursor: str | None = None) -> dict:
+def list_models(
+    limit: int = 10,
+    detail: str = "compact",
+    cursor: str | None = None,
+    status: str | None = None,
+) -> dict:
     if not 1 <= limit <= 50:
         raise ValueError("limit must be 1–50")
+    if status is not None and (not isinstance(status, str) or not status.strip()):
+        raise ValueError("status must be a non-empty model status")
     paths = sorted(MODELS.glob("*/model.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     models = []
     for path in paths:
@@ -103,8 +111,9 @@ def list_models(limit: int = 10, detail: str = "compact", cursor: str | None = N
                 "status": "registry_entry_unreadable",
                 "registry_error": str(error),
             }
-        models.append(model_summary(model))
-    return list_page(models, model_info, detail, limit, cursor)
+        if status is None or model.get("status") == status:
+            models.append(model_summary(model))
+    return list_page(models, model_info, detail, limit, cursor, status=status)
 
 
 MASS_PROPERTIES_TIMEOUT_SECONDS = 120.0
@@ -501,6 +510,90 @@ def inspect_surface_quality(
     raise RuntimeError(f"Surface quality inspection returned no reading: job {job_id}")
 
 
+def _edge_nearest_reference(ref: object, index: int) -> dict:
+    """Lift a bare edge id or {"id": n} to {kind:'edge',id:n}; refuse the rest.
+
+    submit() validates the operation strictly, but it only sees what this entry
+    hands it: rewriting {kind:'surface',id:7} or a fractional id into an edge
+    reference here would make the job measure a different edge than the caller
+    named (FEAT-096/097 interface review).
+    """
+    label = f"edges[{index}]"
+    if isinstance(ref, bool) or not isinstance(ref, (int, dict)):
+        raise ValueError(f"edge_nearest {label} must be {{kind:'edge',id:N}}")
+    if isinstance(ref, int):
+        ref = {"id": ref}
+    if ref.get("kind", "edge") != "edge" or "id" not in ref or set(ref) - {"kind", "id"}:
+        raise ValueError(f"edge_nearest {label} must be {{kind:'edge',id:N}}")
+    value = ref["id"]
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2147483647:
+        raise ValueError(f"edge_nearest {label}.id must be a nonnegative 32-bit integer")
+    return {"kind": "edge", "id": value}
+
+
+def measure_edge_nearest(
+    model_id: str,
+    point: list[float],
+    edges: list[dict] | None = None,
+    limit: int = 8,
+    max_distance_mm: float | None = None,
+    samples: int = 64,
+    local_minima_limit: int = 4,
+) -> dict:
+    """FEAT-096/097: exact nearest edge point for one query point (read-only).
+
+    Runs as a read-only job through the single Toolkit channel; the snapshot
+    ``near`` query itself stays a pure registry read. The receipt is the native
+    payload under ``edge_nearest`` (status, query, scanned/measured totals and
+    the ranked edges with every local minimum); nothing is recomputed here.
+    ``edges`` takes {kind:'edge',id:N} (a bare N or {id:N} is lifted to it);
+    any other shape is refused here, never rewritten into an edge reference.
+    """
+    operation: dict = {
+        "op": "edge_nearest",
+        "point": list(point),
+        "limit": limit,
+        "samples": samples,
+        "local_minima_limit": local_minima_limit,
+    }
+    if edges is not None:
+        # Bare edge ids and {"id": n} are lifted to {kind:'edge',id:n}; every
+        # other shape fails here. The knobs pass through unchanged so the
+        # schema's pre-coercion validators, not int()/float(), decide.
+        operation["edges"] = [
+            _edge_nearest_reference(ref, index) for index, ref in enumerate(edges)
+        ]
+    if max_distance_mm is not None:
+        operation["max_distance_mm"] = max_distance_mm
+    accepted = submit([operation], model_id=model_id, readonly=True)
+    job_id = accepted["job_id"]
+    deadline = time.monotonic() + MASS_PROPERTIES_TIMEOUT_SECONDS
+    record: dict = {}
+    while True:
+        path = bridge.job_path(job_id) / "job.json"
+        if path.exists():
+            record = bridge.read_json(path)
+            if record.get("status") in _MASS_PROPERTIES_TERMINAL:
+                break
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"Edge nearest-point measurement did not finish: job {job_id}")
+        time.sleep(0.25)
+    if record.get("status") != "succeeded":
+        message = record.get("message") or f"Edge nearest-point measurement failed: job {job_id}"
+        raise RuntimeError(str(message))
+    for entry in (record.get("result") or {}).get("operations") or []:
+        if isinstance(entry, dict) and entry.get("op") == "edge_nearest":
+            payload: dict = {
+                "job_id": job_id,
+                "model_id": model_id,
+                "revision": record.get("revision"),
+                "readonly": True,
+            }
+            payload.update(entry.get("edge_nearest") or {})
+            return payload
+    raise RuntimeError(f"Edge nearest-point measurement returned no reading: job {job_id}")
+
+
 def inspect_model(
     model_id: str,
     detail: str = "compact",
@@ -609,11 +702,13 @@ def new_loft_part(
         raise ValueError(
             "Supply both seed_file and seed_feature_id, or omit both for automatic selection"
         )
+    expected_seed_sha = None
     if seed_file is None:
         from creo_mechdog import seeds
 
         selected = seeds.select_seed(len(sections), interpolation)
         seed_file, seed_feature_id = selected["seed_file"], selected["seed_feature_id"]
+        expected_seed_sha = selected["sha256"]
     if (
         isinstance(seed_feature_id, bool)
         or not isinstance(seed_feature_id, int)
@@ -644,6 +739,13 @@ def new_loft_part(
             "Seed preflight rejected before any job was submitted: "
             + "; ".join(preflight["reasons"])
         )
+    checked_sha = preflight["seed"]["sha256"]
+    if checked_sha is None:
+        raise ValueError("Seed bytes could not be read during preflight. No job was created.")
+    if expected_seed_sha is not None and checked_sha != expected_seed_sha:
+        raise ValueError("Seed bytes changed after automatic selection. No job was created.")
+    binding["snapshot_sha256"] = checked_sha
+    binding["creo_file_version"] = preflight["seed_file_diagnostic"]["creo_file_version"]
     result = submit(sections, model_name=model_name, assertions=assertions, loft_seed=binding)
     if isinstance(result, dict):
         return {**result, "seed_preflight": preflight}
@@ -1825,6 +1927,17 @@ def submit(
                         "UDF file_path must be an absolute path to an existing .gph or .gph.N file"
                     )
                 udf_files[index] = source.resolve()
+        if loft_seed:
+            source = Path(loft_seed["source_file"])
+            try:
+                seed_payload = source.read_bytes()
+            except OSError as exc:
+                raise ValueError(
+                    "Seed could not be read after preflight. No job was created."
+                ) from exc
+            digest = hashlib.sha256(seed_payload).hexdigest()
+            if loft_seed.get("snapshot_sha256") not in (None, digest):
+                raise ValueError("Seed bytes changed after preflight. No job was created.")
         if new:
             (path / "output").mkdir(parents=True)
         job_id = uuid.uuid4().hex
@@ -1832,12 +1945,10 @@ def submit(
         directory.mkdir(parents=True)
         (directory / "output").mkdir()
         if loft_seed:
-            source = Path(loft_seed["source_file"])
             inputs = directory / "input" / "loft_seed"
             inputs.mkdir(parents=True)
             template = inputs / source.name.lower()
-            shutil.copyfile(source, template)
-            digest = hashlib.sha256(template.read_bytes()).hexdigest()
+            template.write_bytes(seed_payload)
             # The seed identity travels with the request so a native load failure
             # can name the seed and its bytes (FEAT-030/BUG-034).
             entry = None

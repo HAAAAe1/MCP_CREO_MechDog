@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,6 +7,11 @@ from creo_mechdog import generic_bridge
 
 
 class LoftSeedValidation(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.seed = directory / "seed.prt.1"
+        self.seed.write_bytes(b"isolated seed validation fixture")
+
     def sections(self):
         return [
             {
@@ -39,32 +45,26 @@ class LoftSeedValidation(unittest.TestCase):
             submit.assert_not_called()
 
     def test_seed_file_and_labels_validated_before_submission(self):
-        seed = Path(__file__).resolve().parent / "seed.prt.1"
-        with patch.object(Path, "is_file", return_value=True):
-            with patch.object(generic_bridge, "submit", return_value={"queued": True}) as submit:
-                for label in ["bottom", "../bad"]:
-                    with self.assertRaises(ValueError):
-                        generic_bridge.new_loft_part(str(seed), 60, self.sections(), label)
-                for fid in [-1, True, 2147483648]:
-                    with self.assertRaises(ValueError):
-                        generic_bridge.new_loft_part(str(seed), fid, self.sections())
+        seed = self.seed
+        with patch.object(generic_bridge, "submit", return_value={"queued": True}) as submit:
+            for label in ["bottom", "../bad"]:
                 with self.assertRaises(ValueError):
-                    generic_bridge.new_loft_part(
-                        str(seed.with_suffix(".step")), 60, self.sections()
-                    )
-                submit.assert_not_called()
-                receipt = generic_bridge.new_loft_part(str(seed), 60, self.sections())
-                self.assertTrue(receipt["queued"])
-                self.assertEqual(receipt["seed_preflight"]["verdict"], "unverified")
-                self.assertEqual(
-                    submit.call_args.kwargs["loft_seed"]["sections"], ["bottom", "top"]
-                )
-                self.assertIsNone(submit.call_args.kwargs.get("model_id"))
+                    generic_bridge.new_loft_part(str(seed), 60, self.sections(), label)
+            for fid in [-1, True, 2147483648]:
+                with self.assertRaises(ValueError):
+                    generic_bridge.new_loft_part(str(seed), fid, self.sections())
+            with self.assertRaises(ValueError):
+                generic_bridge.new_loft_part(str(seed.with_suffix(".step")), 60, self.sections())
+            submit.assert_not_called()
+            receipt = generic_bridge.new_loft_part(str(seed), 60, self.sections())
+            self.assertTrue(receipt["queued"])
+            self.assertEqual(receipt["seed_preflight"]["verdict"], "unverified")
+            self.assertEqual(submit.call_args.kwargs["loft_seed"]["sections"], ["bottom", "top"])
+            self.assertIsNone(submit.call_args.kwargs.get("model_id"))
 
     def test_interpolation_is_explicit_and_validated(self):
-        seed = Path(__file__).resolve().parent / "seed.prt.1"
+        seed = self.seed
         with (
-            patch.object(Path, "is_file", return_value=True),
             patch.object(generic_bridge, "submit") as submit,
         ):
             for invalid in ["spline", "SMOOTH", None, False]:
@@ -77,14 +77,13 @@ class LoftSeedValidation(unittest.TestCase):
             self.assertEqual(submit.call_args.kwargs["loft_seed"]["interpolation"], "smooth")
 
     def test_multisection_order_preserved_for_seed_binding(self):
-        seed = Path(__file__).resolve().parent / "seed.prt.1"
+        seed = self.seed
         for count in [3, 5, 20]:
             sections = [
                 {**self.sections()[0], "label": f"section_{i}", "offset": i * 10}
                 for i in range(count)
             ]
             with (
-                patch.object(Path, "is_file", return_value=True),
                 patch.object(generic_bridge, "submit", return_value={"queued": True}) as submit,
             ):
                 receipt = generic_bridge.new_loft_part(str(seed), 60, sections)

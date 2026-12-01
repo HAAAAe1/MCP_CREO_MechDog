@@ -17,6 +17,7 @@ from creo_mechdog.release_integrity import (
 from creo_mechdog.seed_compatibility import (
     AVAILABLE_SCOPE,
     COMPATIBILITY_EVIDENCE,
+    SEED_HEADER_BYTES,
     metadata,
 )
 from creo_mechdog.seed_distribution import seed_file_bytes
@@ -99,10 +100,11 @@ def _checked_seed(root: Path, entry: dict) -> dict:
             "Seed file is missing; install the packaged seed_library or register its directory"
         )
         return result
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    payload = path.read_bytes()
+    digest = hashlib.sha256(payload).hexdigest()
     result["actual_sha256"] = digest
     # Provenance and history follow the bytes on disk, not the manifest claim.
-    result.update(metadata(entry, actual_sha256=digest, seed_path=path))
+    result.update(metadata(entry, actual_sha256=digest, seed_prefix=payload[:SEED_HEADER_BYTES]))
     result["available"] = digest == entry["sha256"]
     result["reason"] = (
         "Hash matches the verified seed manifest"

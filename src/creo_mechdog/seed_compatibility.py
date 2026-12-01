@@ -41,6 +41,9 @@ COMPATIBILITY_EVIDENCE = (
 # (FEAT-030/BUG-034).
 UGC_HEADER_PATTERN = re.compile(r"^#UGC:\d+\s+PART\s+(\d+)")
 
+SEED_HEADER_BYTES = 4096
+CREO_FILE_VERSION_PATTERN = re.compile(r"^#Creo +.* ([0-9]+(?:[.][0-9]+){3}) *$")
+
 LOCAL_PROVENANCE_DIRECTORY = "build/seed_provenance"
 _DIGEST_PATTERN = r"[a-f0-9]{64}"
 _LOAD_API = "ProMdlFiletypeLoad"
@@ -50,10 +53,12 @@ def _is_digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(_DIGEST_PATTERN, value) is not None
 
 
-def ugc_header_clue(path: Path | None) -> dict:
+def ugc_header_clue(path: Path | None, *, prefix: bytes | None = None) -> dict:
     """The raw UGC header token as a diagnostic clue, never as a product version."""
     clue = {
         "ugc_header_line": None,
+        "creo_file_version": None,
+        "creo_file_version_source": None,
         "ugc_part_version_token": None,
         "ugc_interpretation": "unverified_clue",
         "ugc_note": (
@@ -61,18 +66,29 @@ def ugc_header_clue(path: Path | None) -> dict:
             "sets seed_build_version"
         ),
     }
-    if path is None:
+    if prefix is None:
+        if path is None:
+            return clue
+        try:
+            with Path(path).open("rb") as stream:
+                prefix = stream.read(SEED_HEADER_BYTES)
+        except OSError:
+            return clue
+    lines = prefix[:SEED_HEADER_BYTES].decode("ascii", errors="replace").splitlines()
+    if not lines:
         return clue
-    try:
-        with Path(path).open("rb") as stream:
-            head = stream.read(256)
-    except OSError:
-        return clue
-    line = head.split(b"\n", 1)[0].decode("ascii", errors="replace").strip()[:160]
+    line = lines[0].strip()[:160]
     clue["ugc_header_line"] = line or None
     match = UGC_HEADER_PATTERN.match(line)
     if match:
         clue["ugc_part_version_token"] = int(match.group(1))
+        for index, header_line in enumerate(lines[:-1]):
+            if header_line == "#-END_OF_UGC_HEADER":
+                version = CREO_FILE_VERSION_PATTERN.fullmatch(lines[index + 1])
+                if version:
+                    clue["creo_file_version"] = version.group(1)
+                    clue["creo_file_version_source"] = "explicit_creo_header"
+                break
     return clue
 
 
@@ -222,6 +238,7 @@ def metadata(
     *,
     actual_sha256: str | None = None,
     seed_path: Path | None = None,
+    seed_prefix: bytes | None = None,
 ) -> dict:
     """Seed provenance and historical load evidence for one manifest entry.
 
@@ -233,13 +250,13 @@ def metadata(
     provenance = build_version_evidence(digest, entry)
     return {
         **provenance,
-        "seed_file_diagnostic": ugc_header_clue(seed_path),
+        "seed_file_diagnostic": ugc_header_clue(seed_path, prefix=seed_prefix),
         "native_compatibility": {
             "status": "not_verified_for_current_session",
             "scope": AVAILABLE_SCOPE,
             "current_session_loadable": None,
             "observations_note": (
-                "historical loads recorded for this exact seed SHA256 in other sessions; none "
+                "historical loads recorded for this exact seed SHA256; none "
                 "of them proves the current session can load this seed"
             ),
             "observations": _observations(digest),
@@ -258,6 +275,8 @@ def load_failure_diagnosis(request: dict, result: dict, observation: dict) -> di
     digest = observation.get("seed_sha256")
     provenance = build_version_evidence(digest)
     current_release = result.get("creo_release_numeric")
+    error_code = observation.get("toolkit_code")
+    api = result.get("failed_toolkit_call") or _LOAD_API
     recorded_release = provenance.get("seed_build_version_release_numeric")
     indication = None
     if (
@@ -280,14 +299,18 @@ def load_failure_diagnosis(request: dict, result: dict, observation: dict) -> di
     return {
         "seed_load_succeeded": False,
         "modeling_succeeded": observation.get("modeling_succeeded") is True,
-        "toolkit_api": result.get("failed_toolkit_call") or _LOAD_API,
-        "toolkit_code": observation.get("toolkit_code"),
+        "toolkit_api": api,
+        "toolkit_code": error_code,
+        "toolkit_error_name": "PRO_TK_INVALID_FILE"
+        if api == _LOAD_API and error_code == -16
+        else None,
         "failed_stage": result.get("failed_stage"),
         "native_message": result.get("message"),
         "seed_name": seed.get("seed_name"),
         "seed_sha256": digest,
         "seed_manifest_sha256": seed.get("seed_manifest_sha256"),
         "seed_source": seed.get("seed_source"),
+        "creo_file_version": seed.get("creo_file_version"),
         "creo_release_numeric": current_release,
         "creo_release_query_code": result.get("creo_release_query_code"),
         "session_fingerprint": result.get("session_fingerprint"),
@@ -327,6 +350,8 @@ def load_failure_message(result: dict) -> str:
         if release is not None
         else "session release_numeric=unknown"
     )
+    if diagnosis.get("creo_file_version"):
+        parts.append(f"seed file header Creo {diagnosis['creo_file_version']}")
     indication = diagnosis.get("version_incompatibility")
     if isinstance(indication, dict) and indication.get("detail"):
         parts.append(str(indication["detail"]))

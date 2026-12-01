@@ -140,7 +140,11 @@ static void generic_axis_pattern(const J &op) {
     ProSelection selected = resolve(op["axis"]);
     ProElement root = node(nullptr, PRO_E_PATTERN_ROOT);
     integer(root, PRO_E_GENPAT_TYPE, PRO_GENPAT_AXIS_DRIVEN);
-    integer(root, PRO_E_GENPAT_REGEN_METHOD, PRO_PAT_GENERAL);
+    const std::string regen = op.value("regen_method", std::string("general"));
+    const int regen_method = regen == "identical" ? PRO_PAT_IDENTICAL
+                             : regen == "varying" ? PRO_PAT_VARYING
+                                                  : PRO_PAT_GENERAL;
+    integer(root, PRO_E_GENPAT_REGEN_METHOD, regen_method);
     ProElement settings = node(root, PRO_E_GENPAT_AXIS);
     ref(settings, PRO_E_GENPAT_AXIS_REF, selected);
     ProSelectionFree(&selected);

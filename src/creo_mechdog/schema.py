@@ -47,6 +47,7 @@ from creo_mechdog.surface_ops import (
     CurveFromPointsOp,
     CurveFromSurfaceUvOp,
     CurveTwoProjectionsOp,
+    EdgeNearestOp,
     ProjectCurveOp,
     QuiltMergeOp,
     SurfaceBoundaryFillOp,
@@ -785,6 +786,8 @@ class AxisPatternOp(StrictModel):
     axis: PatternAxis
     count: Annotated[int, Field(ge=2, le=360)] = 2
     increment_deg: Annotated[float, Field(gt=-360, le=360)] = 180
+    # Creo's pattern regeneration option; "general" is the historical behavior.
+    regen_method: Literal["general", "varying", "identical"] = "general"
 
     @model_validator(mode="after")
     def nonzero_angle(self):
@@ -2580,7 +2583,16 @@ class ComponentConstraintsOp(StrictModel):
 
 class RemoveComponentOp(StrictModel):
     op: Literal["remove_component"]
-    component: str | int
+    component: str | int | None = None
+    component_label: Label | None = Field(default=None, alias="label", exclude=True)
+
+    @model_validator(mode="after")
+    def resolve_component_reference(self):
+        if (self.component is None) == (self.component_label is None):
+            raise ValueError("Provide exactly one of component or label")
+        if self.component is None:
+            self.component = self.component_label
+        return self
 
 
 # FEAT-052 recolor shape validation. It lives here (not in appearance.py)
@@ -3535,6 +3547,7 @@ Operation = Annotated[
         SurfaceCurvatureOp,
         SurfaceQualityInspectOp,
         SurfaceGroupMeasureOp,
+        EdgeNearestOp,
         QuiltMergeOp,
         CurveFromPointsOp,
         CurveFromSurfaceUvOp,

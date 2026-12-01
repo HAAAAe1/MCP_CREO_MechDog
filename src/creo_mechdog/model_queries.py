@@ -12,6 +12,8 @@ from typing import Any
 from creo_mechdog.f08_contract import is_cut_scope_body_id
 
 RESPONSE_BUDGET = 32 * 1024
+NEAR_SKIPPED_EDGE_ID_LIMIT = 512
+_EDGE_NEAR_POLYLINES = "edge_near_polylines"
 COUNT_KEYS = ("features", "surfaces", "edges", "quilts", "bodies", "components")
 # BUG-014 (0.49.0 feedback): an assembly's inspection carries empty part-level
 # arrays because those counts describe a single solid body, not the assembly.
@@ -577,7 +579,7 @@ def _body_records(records: list[Any]) -> list[Any]:
 def section_records(model: dict[str, Any], section: str) -> list[Any] | None:
     state = full_inspection_of_model(model)
     if section == "metadata":
-        excluded = set(SECTIONS) | set(inspection_summary(state)) | {"counts"}
+        excluded = set(SECTIONS) | set(inspection_summary(state)) | {"counts", _EDGE_NEAR_POLYLINES}
         return [{"name": key, "value": val} for key, val in state.items() if key not in excluded]
     if section in ("aliases", "parameters"):
         if section == "aliases":
@@ -735,29 +737,43 @@ def _arc_projection(
 
 
 def _record_distance(
-    section: str, record: dict[str, Any], target: list[float]
+    section: str,
+    record: dict[str, Any],
+    target: list[float],
+    edge_polyline: Any = None,
+    edge_scale_mm: float = 1.0,
 ) -> dict[str, Any] | None:
-    """Distance, source and nearest point from target to a record.
-
-    Returns None when the record carries no geometry that can be measured (for
-    example, a spline edge that is neither a line segment nor an arc), so the
-    caller can report it as skipped instead of silently dropping it. Surface
-    distance is computed against the bounding box and is therefore coarse.
-    """
+    """Return a distance and nearest point, or None for unmeasured geometry."""
     p = (target[0], target[1], target[2])
     if section == "edges":
+        native_p = (p[0] / edge_scale_mm, p[1] / edge_scale_mm, p[2] / edge_scale_mm)
         start = _point_vec(record.get("start"))
         end = _point_vec(record.get("end"))
-        if start is not None and end is not None:
-            dist, closest = _segment_projection(p, start, end)
-            return {"distance": dist, "source": "segment", "nearest_point": closest}
         arc = record.get("arc")
-        if isinstance(arc, dict):
-            dist, closest = _arc_projection(p, arc)
-            if dist is None:
+        if start is not None and end is not None:
+            dist, closest = _segment_projection(native_p, start, end)
+            source = "segment"
+        elif isinstance(arc, dict):
+            dist, closest = _arc_projection(native_p, arc)
+            source = "arc"
+        elif isinstance(edge_polyline, list) and len(edge_polyline) >= 2:
+            points = [_point_vec(point) for point in edge_polyline]
+            if any(point is None for point in points):
                 return None
-            return {"distance": dist, "source": "arc", "nearest_point": closest}
-        return None
+            dist, closest = min(
+                (_segment_projection(native_p, a, b) for a, b in zip(points, points[1:])),
+                key=lambda projection: projection[0],
+            )
+            source = "curve_polyline"
+        else:
+            return None
+        if dist is None or closest is None:
+            return None
+        return {
+            "distance": dist * edge_scale_mm,
+            "source": source,
+            "nearest_point": tuple(coord * edge_scale_mm for coord in closest),
+        }
     if section == "surfaces":
         bbox = record.get("bbox")
         if isinstance(bbox, (list, tuple)) and len(bbox) == 2:
@@ -859,6 +875,10 @@ def inspect_page(
         payload = whole.get("inspection")
         if isinstance(payload, dict):
             payload = qualify_bounding_box(payload)
+            if _EDGE_NEAR_POLYLINES in payload:
+                payload = {
+                    key: value for key, value in payload.items() if key != _EDGE_NEAR_POLYLINES
+                }
             # BUG-014 (0.51.0 review P1-1): the whole `full` read-back used to
             # serve the raw stored inspection, so an assembly's empty part-level
             # arrays still read as a measured zero while the compact view of the
@@ -899,21 +919,45 @@ def inspect_page(
             return whole
     names = [section] if section is not None else list(SECTIONS)
     if near_point is not None and section is not None:
-        raw_items = section_records(model, section) or []
+        polylines: dict[str, Any] = {}
+        edge_scale_mm = 1.0
+        if section == "edges":
+            snapshot = full_inspection_of_model(model)
+            raw_items = snapshot.get("edges")
+            if not isinstance(raw_items, list):
+                raw_items = []
+            length_unit = snapshot.get("length_unit")
+            scale = length_unit.get("scale_to_mm") if isinstance(length_unit, dict) else None
+            if type(scale) in (int, float) and math.isfinite(scale) and scale > 0:
+                edge_scale_mm = scale
+                index = snapshot.get(_EDGE_NEAR_POLYLINES)
+                if isinstance(index, dict):
+                    polylines = index
+        else:
+            raw_items = section_records(model, section) or []
         scored: list[tuple[float, int, dict[str, Any]]] = []
         skipped_total = 0
+        skipped_edge_ids: list[int] = []
+        skipped_edge_ids_truncated = False
         for index, record in enumerate(raw_items):
             if not isinstance(record, dict):
                 skipped_total += 1
                 continue
-            result = _record_distance(section, record, near_point)
+            rec_id = record.get("id")
+            result = _record_distance(
+                section, record, near_point, polylines.get(str(rec_id)), edge_scale_mm
+            )
             if result is None:
                 skipped_total += 1
+                if section == "edges" and type(rec_id) is int:
+                    if len(skipped_edge_ids) < NEAR_SKIPPED_EDGE_ID_LIMIT:
+                        skipped_edge_ids.append(rec_id)
+                    else:
+                        skipped_edge_ids_truncated = True
                 continue
             dist = result["distance"]
             if near_limit is not None and dist > near_limit:
                 continue
-            rec_id = record.get("id")
             sort_id = rec_id if isinstance(rec_id, int) else index
             nearest = result["nearest_point"]
             enriched = {
@@ -937,6 +981,11 @@ def inspect_page(
             "measured_total": len(raw_items) - skipped_total,
             "skipped_total": skipped_total,
         }
+        if section == "edges":
+            response["near_filter"].update(
+                skipped_edge_ids=skipped_edge_ids,
+                skipped_edge_ids_truncated=skipped_edge_ids_truncated,
+            )
     else:
         records = [
             (name, record) for name in names for record in (section_records(model, name) or [])
@@ -1000,21 +1049,29 @@ def list_page(
     detail: str = "compact",
     limit: int = 10,
     cursor: str | None = None,
+    *,
+    status: str | None = None,
 ) -> dict[str, Any]:
     if detail not in ("compact", "full") or not 1 <= limit <= 50:
         raise ValueError("detail must be compact/full and limit must be 1–50")
     identity = {"detail": detail, "snapshot_hash": fingerprint(models)}
+    if status is not None:
+        identity["status"] = status
     token = decode_cursor(cursor)
+    if token and token.get("status") != status:
+        raise ValueError("Model list status filter changed; restart listing without cursor")
     if token and any(token.get(key) != value for key, value in identity.items()):
         raise ValueError("Model list changed; restart listing without cursor")
     start = token["offset"] if token else 0
     if start > len(models):
         raise ValueError("Invalid query cursor offset")
     response = {"models": [], "detail": detail, "complete": False, "next_cursor": None}
+    if status is not None:
+        response["status_filter"] = status
     end = start
     while end < len(models) and end - start < limit:
         model = models[end]
-        if detail == "full":
+        if detail == "full" and model.get("status") != "registry_entry_unreadable":
             current = loader(model["model_id"])
             if model_summary(current) != model:
                 raise ValueError("Model list changed; restart listing without cursor")

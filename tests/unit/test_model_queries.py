@@ -1,8 +1,13 @@
 """BUG-013/014 budgets, snapshot binding, unknown counts and lossless pages."""
 
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
+from creo_mechdog import generic_bridge, schema
 from creo_mechdog.model_queries import (
     RESPONSE_BUDGET,
     decode_cursor,
@@ -204,6 +209,85 @@ class ModelQueryTests(unittest.TestCase):
             list_page(changed, loader, limit=2, cursor=first["next_cursor"])
         full = list_page(summaries, loader, detail="full", limit=1)
         self.assertIn("features", full["models"][0]["inspection"])
+
+
+class FeedbackNearAndModelFilterTests(unittest.TestCase):
+    def test_curve_distance_and_line_sorting_share_millimeter_coordinates(self):
+        source = model()
+        source["inspection"].update(
+            edges=[
+                {"id": 1, "start": [0, 0, 0], "end": [2, 0, 0]},
+                {"id": 2, "type": 4},
+                {"id": 3, "type": 4},
+            ],
+            length_unit={"scale_to_mm_known": True, "scale_to_mm": 25.4},
+            edge_near_polylines={
+                "2": [[0, 0, 0], [1, 1, 0], [2, 0, 0]],
+                "3": [[0, 0, 0], None, [2, 0, 0]],
+            },
+        )
+        found = inspect_page(source, "full", "edges", near=[12.7, 12.7, 0])
+        first, second = found["data"]["edges"]
+        self.assertEqual(first["id"], 2)
+        self.assertEqual(first["distance_source"], "curve_polyline")
+        self.assertEqual(first["distance_mm"], 0.0)
+        self.assertEqual(first["nearest_point"], [12.7, 12.7, 0.0])
+        self.assertEqual(second["distance_mm"], 12.7)
+        self.assertEqual(found["near_filter"]["skipped_edge_ids"], [3])
+        self.assertNotIn("edge_near_polylines", inspect_page(source, "full")["inspection"])
+        meta = inspect_page(source, "full", "metadata")["data"]["metadata"]
+        self.assertNotIn("edge_near_polylines", {row["name"] for row in meta})
+
+    def test_status_filter_pages_match_only_requested_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model_ids = [str(i) * 32 for i in range(1, 5)]
+            for mid, status in zip(model_ids, ("ready", "failed", "failed", None)):
+                directory = root / mid
+                directory.mkdir()
+                data = {**model(), "model_id": mid, "status": status}
+                text = json.dumps(data) if status is not None else "unreadable"
+                (directory / "model.json").write_text(text, encoding="utf-8")
+            with patch.object(generic_bridge, "MODELS", root):
+                first = generic_bridge.list_models(limit=1, status="failed")
+                cursor = first["next_cursor"]
+                second = generic_bridge.list_models(limit=1, cursor=cursor, status="failed")
+                result = first["models"] + second["models"]
+                self.assertEqual({item["model_id"] for item in result}, set(model_ids[1:3]))
+                self.assertTrue(second["complete"])
+                for status in (None, "ready"):
+                    with self.assertRaisesRegex(ValueError, "status filter changed"):
+                        generic_bridge.list_models(cursor=cursor, status=status)
+                unfiltered = generic_bridge.list_models(limit=1)
+                with self.assertRaisesRegex(ValueError, "status filter changed"):
+                    generic_bridge.list_models(cursor=unfiltered["next_cursor"], status="failed")
+                self.assertEqual(generic_bridge.list_models(status="new")["models"], [])
+                with self.assertRaisesRegex(ValueError, "non-empty"):
+                    generic_bridge.list_models(status=" ")
+                broken = generic_bridge.list_models(
+                    status="registry_entry_unreadable", detail="full"
+                )
+                self.assertEqual(broken["models"][0]["model_id"], model_ids[3])
+
+
+class RemoveComponentReferenceTests(unittest.TestCase):
+    def test_plan_labels_normalize_without_becoming_created_feature_labels(self):
+        raw = [
+            {"op": "remove_component", "label": "mount_a"},
+            {"op": "remove_component", "component": 33},
+        ]
+        expected = [
+            {"op": "remove_component", "component": "mount_a"},
+            {"op": "remove_component", "component": 33},
+        ]
+        self.assertEqual(schema.validate_operations(raw), expected)
+        typed = schema.OPERATIONS.validate_python(raw)
+        self.assertEqual(schema.dump_plan_operations(typed), expected)
+
+    def test_remove_requires_one_valid_reference(self):
+        for refs in ({}, {"label": "mount", "component": 33}, {"label": "bad label"}):
+            with self.subTest(refs=refs), self.assertRaises(ValueError):
+                schema.validate_operations([{"op": "remove_component", **refs}])
 
 
 class QueryClientTests(unittest.IsolatedAsyncioTestCase):

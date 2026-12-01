@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import bridge
-from creo_mechdog import capabilities
+from creo_mechdog import capabilities, capability_pages
 from creo_mechdog import generic_bridge as general
 from tests.unit import test_toolkit_channel as channel_tests
 
@@ -111,6 +111,11 @@ class KernelAdmissionRules(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resident_panel"):
                 capabilities.require_kernel_completion([op], creo10)
 
+    def test_release41_positive_observation_still_allows_element_tree(self):
+        capabilities.require_kernel_completion(
+            [loft()], identity(release_numeric=41, kernel_completion="supported")
+        )
+
     def test_an_unflagged_operation_in_the_same_plan_keeps_the_refusal(self):
         with self.assertRaisesRegex(ValueError, "refused before a job"):
             capabilities.require_kernel_completion(
@@ -137,6 +142,31 @@ class ProjectionAdmitsTheRefusal(unittest.TestCase):
         self.assertTrue(entry["available"])
         self.assertEqual(entry["runtime_admission"]["status"], "refused_before_job")
         self.assertEqual(entry["runtime_admission"]["extract_code"], -18)
+
+    def test_release41_is_unavailable_even_with_a_ready_callback_without_a_certified_profile(self):
+        current = identity(release_numeric=41, kernel_completion="unknown", evidence=None)
+        current["features"]["surface_loft_panel"] = {"available": True, "state": "compiled"}
+        for readiness in ("not_loaded", "ready"):
+            with self.subTest(readiness=readiness):
+                payload = {
+                    "families": capabilities.project_worker_availability(
+                        {"surface_loft": {"available": True, "enabled": True}},
+                        current,
+                        callback_runtime={"readiness": readiness},
+                    )
+                }
+                full = payload["families"]["surface_loft"]
+                tree = full["routes"]["element_tree"]
+                panel = full["routes"]["resident_panel"]
+                self.assertFalse(tree["runtime_ready"])
+                self.assertEqual(tree["runtime_admission"]["release_numeric"], 41)
+                self.assertFalse(panel["runtime_ready"])
+                self.assertEqual(panel["callback_readiness"], readiness)
+                compact = capability_pages._section_summary(payload)["surface_loft"]
+                self.assertFalse(compact["runtime_callable"])
+                self.assertEqual(
+                    compact["runtime_status"], "registered_but_unavailable_on_this_release"
+                )
 
     def test_a_supported_observation_publishes_no_admission_block(self):
         families = {"surface_loft": {"available": True, "enabled": True}}
@@ -200,6 +230,21 @@ class SubmissionRefusesBeforeTheChannel(unittest.TestCase):
                 general.submit([loft()])
             lock.assert_not_called()
         self.assertNotIn("kernel_completion", raw["features"]["surface_loft"])
+        self.assertFalse((self.root / "jobs").exists())
+
+    def test_release41_refuses_both_tree_requests_before_the_channel(self):
+        raw = {**self.parsed_identity(), "release_numeric": 41}
+        with (
+            patch.object(bridge, "worker_build_identity", return_value=raw),
+            patch.object(bridge, "toolkit_lock") as lock,
+            patch.object(bridge.subprocess, "Popen") as popen,
+        ):
+            for op in (loft(), {**loft(), "accept_unverified_completion": True}):
+                with self.subTest(op=op):
+                    with self.assertRaisesRegex(ValueError, "release_numeric=41"):
+                        general.submit([op])
+            lock.assert_not_called()
+            popen.assert_not_called()
         self.assertFalse((self.root / "jobs").exists())
 
     def test_foreign_worker_observation_does_not_block(self):

@@ -69,3 +69,6 @@ v0.3.1 源码内含 `seed_library/`，安装器自动验证并注册九个项目
 种子库中的项目原创测试几何、脚本、清单及说明采用 MIT，库内保留 `LICENSE`。授权只适用于项目自身贡献，不提供 Creo、Toolkit 或其他第三方材料的权利。没有打包 PTC 安装程序、SDK、二进制或许可，也不是 PTC 官方样例库。
 
 本次源码 ZIP 包含九个种子，也应将仓库 `seed_library/` 一同更新，才能让 GitHub 自动 Source code ZIP 包含它们。独立旧种子附件可继续提供，不必更改其内容或 SHA256。发布步骤见 [PUBLISH_GITHUB.md](PUBLISH_GITHUB.md)，跨电脑与跨 Agent 使用见 [MIGRATION.md](MIGRATION.md)。
+
+
+种子列表、验证及放样提交的 `seed_preflight` 可通过 `seed_file_diagnostic.creo_file_version` 读取该 SHA256 对应文件中明确写出的 Creo 版本标记，并通过 `native_compatibility.observations` 查看加载历史。随附种子当前标记为 `10.0.0.0`。版本标记提供排查线索，当前会话是否可加载以实际作业为准。自动选种、预检与作业快照的字节须一致。期间文件变化会在创建作业前拒绝，可重新核对文件后提交。

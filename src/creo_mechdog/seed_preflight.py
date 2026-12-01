@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from creo_mechdog import seeds
+from creo_mechdog import seed_compatibility, seeds
 
 
 def preflight(
@@ -22,8 +22,11 @@ def preflight(
 ) -> dict:
     """Return a queryable preflight verdict for one seed/section combination."""
     source = Path(seed_file).expanduser()
+    prefix = b""
     try:
-        digest: str | None = hashlib.sha256(source.read_bytes()).hexdigest()
+        payload = source.read_bytes()
+        digest: str | None = hashlib.sha256(payload).hexdigest()
+        prefix = payload[: seed_compatibility.SEED_HEADER_BYTES]
         read_error: str | None = None
     except OSError as error:
         digest, read_error = None, str(error)
@@ -86,6 +89,7 @@ def preflight(
         "section_count": section_count,
         "interpolation": interpolation,
         "seed": seed,
+        **seed_compatibility.metadata(entry or {}, actual_sha256=digest or "", seed_prefix=prefix),
         "reasons": reasons,
         "next_steps": next_steps,
         "available_scope": seeds.AVAILABLE_SCOPE,

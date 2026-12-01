@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import bridge
-from creo_mechdog import generic_bridge, seeds
+from creo_mechdog import generic_bridge, seed_preflight, seeds
+from tests.unit.test_toolkit_channel import ToolkitChannel
 from version import VERSION
 
 
@@ -88,6 +89,30 @@ class SeedPreflightContract(unittest.TestCase):
         self.assertFalse(preflight["callback_required"])
         self.assertIsNone(preflight["session_loadable"])
 
+    def test_explicit_version_stamp_and_history_are_separate_from_compatibility_verdict(self):
+        self.seed_file.write_bytes(
+            self.payload + b"\n#-END_OF_UGC_HEADER\n#Creo TM 10.0 PTC 10.0.0.0\n"
+        )
+        preflight = seed_preflight.preflight(2, "straight", str(self.seed_file), 9)
+        diagnostic = preflight["seed_file_diagnostic"]
+        self.assertEqual(diagnostic["creo_file_version"], "10.0.0.0")
+        self.assertEqual(diagnostic["creo_file_version_source"], "explicit_creo_header")
+        self.assertIsNone(preflight["seed_build_version"])
+        self.assertIsNone(preflight["session_loadable"])
+        self.assertEqual(preflight["native_compatibility"]["observations"], [])
+        self.assertEqual(preflight["verdict"], "unverified")
+
+    def test_auto_selection_refuses_bytes_replaced_before_preflight(self):
+        selected = seeds.select_seed(2, "straight")
+        self.seed_file.write_bytes(b"different seed bytes")
+        with (
+            patch.object(seeds, "select_seed", return_value=selected),
+            patch.object(generic_bridge, "submit") as submit,
+        ):
+            with self.assertRaisesRegex(ValueError, "changed after automatic selection"):
+                generic_bridge.new_loft_part(None, None, _sections(2))
+            submit.assert_not_called()
+
     def test_list_seeds_advertises_the_callback_free_route(self):
         listed = seeds.list_seeds()
         route = listed["callback_free_route"]
@@ -105,3 +130,27 @@ class SeedPreflightContract(unittest.TestCase):
         self.assertIsNone(result["session_loadable"])
         self.assertIsNone(result["seed"]["sha256"])
         self.assertIn("could not be read", result["reasons"][0])
+
+
+class SeedSnapshotAdmission(unittest.TestCase):
+    setUp = ToolkitChannel.setUp
+
+    def test_source_change_after_preflight_is_refused_before_job_creation(self):
+        seed = self.root / "changed.prt"
+        seed.write_bytes(b"original seed bytes")
+        real_preflight = seed_preflight.preflight
+
+        def replace_after_check(*args, **kwargs):
+            report = real_preflight(*args, **kwargs)
+            seed.write_bytes(b"different seed bytes")
+            return report
+
+        with (
+            patch.object(seeds, "manifest_entry_by_digest", return_value=None),
+            patch.object(seed_preflight, "preflight", side_effect=replace_after_check),
+            patch.object(bridge.subprocess, "Popen"),
+        ):
+            with self.assertRaisesRegex(ValueError, "changed after preflight"):
+                generic_bridge.new_loft_part(str(seed), 9, _sections(2))
+        self.assertFalse(any((self.root / "models").glob("*/output")))
+        self.assertFalse(any((self.root / "jobs").glob("*/request.json")))

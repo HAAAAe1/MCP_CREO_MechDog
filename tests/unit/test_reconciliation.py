@@ -433,6 +433,31 @@ class Reconciliation(unittest.TestCase):
         self.assertIn("finalization failure", result["channel_finalization_error"])
         self.assertIsNone(general.model_info(self.mid)["recovery_pending"])
 
+    def test_desktop_detached_recovery_runner_publishes_channel_claim_without_popen_handle(self):
+        # BUG-215: the Explorer-mediated launch returns no Popen handle; apply must
+        # still reserve the channel and return the manifest instead of crashing.
+        evidence = rec.inspect(self.mid)
+        args = (
+            self.mid,
+            "restore_baseline",
+            1,
+            self.original,
+            evidence["evidence_token"],
+            "detached_runner_key",
+        )
+        with (
+            patch.object(bridge, "spawn_detached_runner", return_value=(None, True)) as spawn,
+            patch.object(bridge, "write_channel_claim") as claim,
+        ):
+            manifest = rec.apply(*args)
+        spawn.assert_called_once()
+        self.assertEqual(spawn.call_args.args[0][2], "run-job")
+        claim.assert_called_once_with(
+            manifest["job_id"], model_id=self.mid, operation="reconcile_model", runner_pid=None
+        )
+        self.assertTrue(manifest["runner_detached_from_job"])
+        self.assertNotIn("runner_pid", manifest)
+
     def test_runner_launch_and_channel_finalization_failures_publish_original_failure(self):
         evidence = rec.inspect(self.mid)
         args = (

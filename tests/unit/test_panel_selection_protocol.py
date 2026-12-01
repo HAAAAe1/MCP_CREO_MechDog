@@ -471,6 +471,30 @@ class PanelSectionContract(unittest.TestCase):
         self.assertIn('"SURFACE_LOFT_PRECHECK_REJECTED: "', text)
         self.assertIn('detail["precheck"] = precheck_json', text)
 
+    def test_the_panel_feature_is_bound_to_its_label_and_publishes_its_measurement(self):
+        # BUG-034 (Creo 10): a dialog-created feature never passes through the element
+        # tree's remember(op, f), so a surface_trim/thicken later in the same plan,
+        # and every later job that receives the aliases, failed with
+        # "Unknown feature label". The before/after comparison must bind the label.
+        text = self.RUN.read_text(encoding="utf-8")
+        self.assertIn(
+            "panel_attach_post_operation_geometry(const J &op, J &staged, const J &post_state)",
+            text,
+        )
+        self.assertIn('remember(op, feature, {{"quilt_id", quilt_id}})', text)
+        dispatch = (ROOT / "native/generic.cpp").read_text(encoding="utf-8")
+        self.assertIn(
+            "panel_attach_post_operation_geometry(op, staged_operation_result, post_state)",
+            dispatch,
+        )
+        # The same record carries the outcome fields the element tree route reports,
+        # measured on the saved and reloaded model, never defaulted.
+        self.assertIn('record["outcome_measurement_source"] = "saved_reloaded"', text)
+        self.assertIn('record["surface_area_mm2"] = check["area_mm2"]', text)
+        self.assertIn('record["quilt_closed_native"]', text)
+        self.assertIn('staged["has_solid_before"] = panel_pre_has_solid', text)
+        self.assertIn("panel_pre_has_solid = model_has_solid()", text)
+
 
 class CallbackProbeGeneration(unittest.TestCase):
     """D6: the live callback probe must know both generations of the payload DLL."""

@@ -74,6 +74,7 @@ REGISTERED_OPERATIONS = (
     "surface_group_measure",
     "surface_curvature",
     "surface_quality_inspect",
+    "edge_nearest",
     "quilt_merge",
     "project_curve",
     "curve_from_points",
@@ -276,38 +277,48 @@ def require_worker_availability(operations: list[dict], identity: object) -> Non
         )
 
 
-def require_kernel_completion(operations: list[dict], identity: object) -> None:
-    """BUG-122 / BUG-205: refuse element_tree surface_loft before a job when unsupported.
+# BUG-205: both reports reproduced -18 followed by a blend with zero geometry.
+_ELEMENT_TREE_UNSUPPORTED_RELEASES = {
+    41: (
+        "Creo 9",
+        "creo9_element_tree_extract_unsupported",
+        "Check creo_capabilities for a resident_panel profile certified for release 41 and "
+        "confirm creo_callback_status readiness='ready', or use a host that can complete "
+        "the element_tree route.",
+    ),
+    42: (
+        "Creo 10",
+        "creo10_element_tree_extract_unsupported",
+        "Use creation_route='resident_panel' after confirming creo_callback_status readiness='ready'.",
+    ),
+}
 
-    On Creo 10 (release_numeric=42), ProFeatureElemtreeExtract (-18) and
-    redefine regeneration leave the feature incomplete with zero geometry even
-    when accept_unverified_completion=True, so element_tree is refused before
-    a job whenever kernel_completion != "supported". On other releases, the
-    worker-SHA-keyed extract refusal keeps accept_unverified_completion bypass.
-    """
-    if not _tree_route_operations(operations):
+
+def require_kernel_completion(operations: list[dict], identity: object) -> None:
+    """Refuse element_tree surface_loft before a job when the host cannot complete it."""
+    tree_operations = _tree_route_operations(operations)
+    if not tree_operations:
         return
     from creo_mechdog import panel_profiles
 
     feature = _verified_worker_feature(identity, "surface_loft")
     host_rel = panel_profiles.host_release(identity)
     if (
-        host_rel == 42
+        host_rel in _ELEMENT_TREE_UNSUPPORTED_RELEASES
         and isinstance(identity, dict)
         and identity.get("identity_status") == "verified"
         and (feature is None or feature.get("kernel_completion") != "supported")
     ):
+        release_name, _, next_step = _ELEMENT_TREE_UNSUPPORTED_RELEASES[host_rel]
         raise ValueError(
-            "surface_loft creation_route='element_tree' is refused before a job on Creo 10 "
-            "(release_numeric=42): this Creo release refuses ProFeatureElemtreeExtract (-18) "
-            "and leaves the blend incomplete with zero geometry (SURFACE_LOFT_ACCEPT_INCOMPLETE) "
-            "even with accept_unverified_completion=true. No native job was queued. Use "
-            "creation_route='resident_panel' after confirming creo_callback_status readiness='ready'."
+            "surface_loft creation_route='element_tree' is refused before a job on "
+            f"{release_name} (release_numeric={host_rel}): this Creo release refuses "
+            "ProFeatureElemtreeExtract (-18) and leaves the blend incomplete with zero geometry "
+            "(SURFACE_LOFT_ACCEPT_INCOMPLETE) even with accept_unverified_completion=true. "
+            f"No native job was queued. {next_step}"
         )
-    # BUG-135: on non-Creo-10 hosts, a request that explicitly accepts geometry-only
-    # verification is not blocked by an earlier extract refusal; the receipt still
-    # reports kernel_completion="unsupported" so the kept feature is never read as proven.
-    if all(op.get("accept_unverified_completion") for op in _tree_route_operations(operations)):
+    # On other hosts an explicit geometry-only request may bypass an earlier extract refusal.
+    if all(op.get("accept_unverified_completion") for op in tree_operations):
         return
     if feature is None or feature.get("kernel_completion") != "unsupported":
         return
@@ -588,6 +599,7 @@ def project_worker_availability(
         if key in observation:
             entry["worker_build_identity"][key] = observation[key]
     host_rel = panel_profiles.host_release(identity)
+    known_failure = _ELEMENT_TREE_UNSUPPORTED_RELEASES.get(host_rel)
     tree_admission: dict = {"status": "unknown"}
     tree_ready = bool(available)
     if available:
@@ -615,22 +627,23 @@ def project_worker_availability(
                 "observed_at": observation.get("observed_at"),
                 "effect": (
                     "creo_surface_loft is refused before a native job on this worker; no "
-                    "incomplete feature is created; a new worker build clears the record"
+                    "incomplete feature is created. "
+                    + (
+                        known_failure[2]
+                        if known_failure
+                        else "A new worker build clears the record."
+                    )
                 ),
             }
             entry["runtime_admission"] = tree_admission
             tree_ready = False
-        elif host_rel == 42 and observation["kernel_completion"] != "supported":
-            # BUG-193 / BUG-135: Creo 10 (release 42) refuses ProFeatureElemtreeExtract (-18)
-            # and leaves element_tree blends incomplete even with accept_unverified_completion.
+        elif known_failure and observation["kernel_completion"] != "supported":
+            release_name, reason, next_step = known_failure
             tree_admission = {
                 "status": "known_release_extract_unsupported",
-                "reason": "creo10_element_tree_extract_unsupported",
-                "release_numeric": 42,
-                "effect": (
-                    "Creo 10 (release 42) refuses element_tree extraction (-18); use "
-                    "creation_route='resident_panel' after starting the resident callback"
-                ),
+                "reason": reason,
+                "release_numeric": host_rel,
+                "effect": f"{release_name} refuses element_tree extraction (-18). {next_step}",
             }
             tree_ready = False
     else:
@@ -1026,6 +1039,24 @@ def families() -> dict:
                 "concurrency": "No added concurrency: independent requests still get the declared "
                 "busy error (BUG-009)",
             },
+        },
+        "edge_nearest": {
+            "enabled": True,
+            "tool": "creo_measure_edge_nearest",
+            "scope": (
+                "Read-only exact nearest point on edges for one mm point: golden-section and "
+                "Newton refinement on the kernel curve, compared with ProEdgeParamEval; every "
+                "local minimum listed"
+            ),
+            "snapshot_query": (
+                "creo_inspect_model(near=...) stays a pure registry read of the stored 64-point "
+                "polyline and never connects to Creo; this job is the explicit exact follow-up"
+            ),
+            "edge_selection": [
+                "explicit {kind:'edge',id:N} list (max 64)",
+                "all edges of the active bodies (native budget 1024)",
+            ],
+            "units": "point and all results in mm; unknown unit scale keeps every mm value null",
         },
         "job_reporting": {
             "failed_stage": "Terminal failed jobs prefer the native failed_stage when reported; otherwise retain the last known stage",
