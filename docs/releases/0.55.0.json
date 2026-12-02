@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "version": "0.55.0",
+  "previous_version": "0.54.2",
+  "previous_release_tag": "v0.54.2",
+  "previous_release_commit": "b22e50c4fb661e3533fe1dacc6eb066c688f3132",
+  "remote_verification": "pending",
+  "delivery_ids": [
+    "FEAT-086",
+    "FEAT-029",
+    "FEAT-106",
+    "FEAT-107",
+    "FEAT-108",
+    "FEAT-109",
+    "FEAT-110"
+  ],
+  "frozen_on": "2026-12-02"
+}

@@ -1374,6 +1374,18 @@ def worker_build_identity(*, refresh: bool = False) -> dict:
     return dict(identity)
 
 
+def connection_failure_invalidates(health: dict, verified_at: str | None) -> bool:
+    """An older probe may finish writing its failure after a later successful check."""
+    if health.get("connected") is not False:
+        return False
+    observed_at = health.get("observation_started_at") or health.get("checked_at")
+    try:
+        return datetime.fromisoformat(observed_at) >= datetime.fromisoformat(verified_at)
+    except (TypeError, ValueError):
+        # Without comparable timestamps the earlier readiness cannot be confirmed.
+        return True
+
+
 def channel_failure_source(health: dict) -> str:
     """Name the observation that revoked readiness so a refusal can be attributed."""
     parts = [f"connection_state={health.get('connection_state')}"]
@@ -1924,6 +1936,7 @@ def _callback_context(build: Path, artifacts: dict) -> tuple[str, dict | None]:
         if Path(p["image"]).name.lower() == "xtop.exe"
     )
     target = selected_session(config())
+    single_local_host = len(hosts) == 1 and not target and hosts[0][3]
     lifecycle = []
     current = None
     loader = Path(artifacts["loader_file"])
@@ -1936,7 +1949,7 @@ def _callback_context(build: Path, artifacts: dict) -> tuple[str, dict | None]:
         except (FileNotFoundError, NotADirectoryError):
             continue
         lifecycle.append((directory.name, stamp, hashlib.sha256(data).hexdigest()))
-        if directory == loader.parent and len(hosts) == 1 and not target and hosts[0][3]:
+        if directory == loader.parent and single_local_host:
             pid, created, _, _ = hosts[0]
             record = json.loads(data)
             # Windows creation time is in 100 ns ticks from 1601. A recycled PID
@@ -1949,7 +1962,7 @@ def _callback_context(build: Path, artifacts: dict) -> tuple[str, dict | None]:
                 current = record
     worker = (build / "creo_worker.exe").stat()
     binding = (target, hosts, artifacts, lifecycle, worker.st_size, worker.st_mtime_ns)
-    if not lifecycle and hosts:
+    if not lifecycle and single_local_host:
         current = {}
     return hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest(), current
 
@@ -1972,8 +1985,24 @@ def callback_admission_status(artifacts: dict | None = None) -> dict:
         binding, record = _callback_context(build, artifacts)
     except (OSError, ValueError, KeyError, TypeError):
         return unknown
-    cached = channel_health().get("callback_runtime")
+    health = channel_health()
+    cached = health.get("callback_runtime")
     if isinstance(cached, dict) and cached.get("binding") == binding:
+        if connection_failure_invalidates(health, cached.get("checked_at")):
+            state = health.get("connection_state")
+            ambiguous = state == "ambiguous" or health.get("toolkit_code") == -36
+            return {
+                **unknown,
+                "reason": "session_selection_required"
+                if ambiguous
+                else "session_connection_unverified",
+                "connection_state": state,
+                "next_action": (
+                    "creo_startup_status(retry=true, session_id=...) then creo_callback_status"
+                    if ambiguous
+                    else "query creo_session_status then creo_callback_status"
+                ),
+            }
         return {**unknown, **cached}
     if record is None:
         return unknown

@@ -616,6 +616,13 @@ def callback_guidance(payload: dict) -> dict:
                 "Several Creo sessions match: select the intended one with "
                 "creo_startup_status(retry=true, session_id=...) before querying again.",
             )
+    elif reason == "service_source_changed":
+        next_action = "restart_mcp_service"
+        steps = [
+            "The MCP server process is running older source files than the deployed code on disk.",
+            "Restart this MCP service (reconnect the MCP client) to load the current code, then re-query creo_callback_status.",
+            "Preserve any unknown jobs/models across the restart; only after restarting check whether the Creo Auxiliary Application needs Start.",
+        ]
     elif reason == "startup_in_progress":
         steps = [
             "Wait for Creo startup coordination to finish (poll creo_startup_status).",
@@ -697,9 +704,13 @@ def callback_advisory(admission: dict | None) -> dict:
         "check_tool": "creo_callback_status",
     }
     if not ready:
+        advisory["next_action"] = (
+            admission.get("next_action") if isinstance(admission, dict) else None
+        ) or "query creo_callback_status"
         advisory["note"] = (
-            "Creo Toolkit session is connected, but the resident Blend callback is not verified "
-            "ready. Direct creo_loft and resident_panel creo_surface_loft require starting the "
-            "registered application in Creo Auxiliary Applications and confirming creo_callback_status."
+            "The selected session has no active callback from this deployment. Start the application "
+            "in Creo Auxiliary Applications and confirm readiness with creo_callback_status."
+            if readiness == "not_loaded"
+            else "Verify the callback in the selected session with creo_callback_status."
         )
     return advisory

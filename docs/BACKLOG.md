@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.54.2**（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造与 `execute_plan` 引导完善；继续保留 [BUG-217](work-items/BUG-217.md) 远距起切误报待排查。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.55.0**（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](work-items/FEAT-106.md)–[FEAT-110](work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part` 紧凑回执、B 样条切除采样、`ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、`creo_recolor_part` 及 12 枚验证放样种子）与 [FEAT-086](work-items/FEAT-086.md)/[FEAT-029](work-items/FEAT-029.md) 放样离线预检与就绪诊断；新增登记 [BUG-220](work-items/BUG-220.md) 与 [FEAT-111](work-items/FEAT-111.md)。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
@@ -8,17 +8,17 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **313**（BUG **165**、FEAT **102**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **320**（BUG **166**、FEAT **108**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 仍需修复 | 5 |
+| 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 119 |
+| 已有修复但待验收 | 124 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
-| 部分交付，剩余待验收 | 62 |
+| 部分交付，剩余待验收 | 63 |
 | 部分交付，剩余待规划 | 20 |
 | 待规划 | 53 |
 
@@ -33,6 +33,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-131](work-items/BUG-131.md) | P1 | 仍需修复 | 未排期 | `revision==0` 新装配出口已在 Creo 10 实机验收（2026-11-27）；仍缺 Creo 10 原 23 组件装配与 `hom_1` 步骤以获取选择器阶段原生栈/轨迹并定位挂死根因。 |
 | [BUG-214](work-items/BUG-214.md) | P1 | 仍需修复 | 未排期 | Creo 10 会话在面板放样→修剪两次正常作业并正常断开后，所有 `ProEngineerConnect` 约 12 s 返回 -11（SDK：会话拒绝连接/应用初始化失败），trail 无连接记录；已排除对话框、最小化、许可席位、残留进程、面板守卫。重启 Creo 后首探即 `toolkit_code=0`，同一全流程 `passed=true`，确认属旧会话内部状态故障；根因不可在不重启前提下观察，项目侧仍缺"会话拒绝连接，需重启 Creo"的明确指引而非盲目 `recheck_required`。 |
 | [BUG-217](work-items/BUG-217.md) | P1 | 仍需修复 | 未排期 | 远距起切 `extrude(mode="cut")` 误报 `no_material_removed`：2026-12-02 在 `qd_p01_body` 复现 `offset=-254, depth=236.22` 报 `removed=0.0`，而独立圆柱 `bug217_repro` 同参数切除成功；待针对特定多轮廓/放样体抽特征树排查根因。 |
+| [BUG-220](work-items/BUG-220.md) | P1 | 仍需修复 | 未排期 | 多圆弧+直线外轮廓草绘（`mast_v2` `wing_sk` 12 段 A44 轮廓 + `snap_endpoints=true`）触发 `GEOMETRY_DEVIATION_REJECTED (81.999 mm)` 后在 `sketch:wing_sk` 挂起 175+ s 未干净退出（job `9d5eadcc…`）；需排查拒收后的清理/返回链与非正交圆弧 `snap_endpoints` 偏移。 |
 
 <a id="输入或规则待核实"></a>
 
@@ -79,6 +80,11 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-216](work-items/BUG-216.md) | P1 | 已有修复但待验收 | 0.54.1 | `geometry_selector(point_mm)` 已支持 `edge_near_polylines`/`curve_points` 样条边匹配；Creo 10 实机 `test_bug216_218` 正交纺锤交线 `R177.8` 圆角（job `3d334d2a…`, `saved_file_reloaded_and_verified=true`）通过；待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
 | [BUG-218](work-items/BUG-218.md) | P2 | 已有修复但待验收 | 0.54.1 | `datum_feature` 解析已支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退；Creo 10 实机 `test_bug216_218` 直接用 `RIGHT`+`FRONT` 创建 `y_axis`（job `f1db7e76…`, `saved_file_reloaded_and_verified=true`）通过；待 WorkBuddy 黑盒验收。 |
 | [FEAT-105](work-items/FEAT-105.md) | P1 | 已有修复但待验收 | 0.54.2 | 草图 `Arc` 支持端点坐标构造（`center + start + end + dir`），并明确 `reorder_features` 已纳入 `execute_plan` 与 `mirror` SDK 边界；Creo 10 实机与单测通过，待 Creo 9/12.4 与 WorkBuddy 验收。 |
+| [FEAT-106](work-items/FEAT-106.md) | P1 | 已有修复但待验收 | 0.55.0 | 草图新增 `rounded_rectangle`/`slot` 快捷原语、`creo_new_loft_part` 支持 `response_detail="compact"`、`ExtrudeOp` 新增 `b_spline_cut_approximation_segments`、回调 `service_source_changed` 明确区分重启 MCP；Creo 10 专项与简易护卫舰全流程实测通过，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-107](work-items/FEAT-107.md) | P1 | 已有修复但待验收 | 0.55.0 | `ExtrudeOp`/`creo_extrude` 新增原生 `draft_angle`（`PRO_E_EXT_COMP_DRFT_ANG`）并回读 `draft_enabled`/`effective_draft_angle_deg`；Creo 10 专项及护卫舰驾驶室 +15°/桅杆 -15°&-7.5°/艉部附件 +5°&-12° 实测通过并保存重载，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-108](work-items/FEAT-108.md) | P1 | 已有修复但待验收 | 0.55.0 | `ExtrudeOp` 新增 `mirror_plane`（`XY`/`XZ`/`YZ`）计划层对称镜像展开，绕过 `ProMirror.h` 不支持 `PRO_FEATURE` 限制；Creo 10 专项与护卫舰 11 组对称特征实测通过并保存重载，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-109](work-items/FEAT-109.md) | P2 | 已有修复但待验收 | 0.55.0 | 新增单零件分色工具 `creo_recolor_part`（按 `part`/`body`/`feature`/`surface` 写 `ProMdlVisibleSideAppearancepropsSet` 并回读校验，公开工具 116→117）；Creo 10 专项 29 面与护卫舰 `bulb_bow_v2` 涂红回读重载通过，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-110](work-items/FEAT-110.md) | P1 | 已有修复但待验收 | 0.55.0 | 扩充内置放样种子库至 12 枚（新增 `five_straight`、`seven_smooth`、`eight_smooth`，覆盖直纹 2–6 与光滑 2–8 截面）；Creo 10 实机制种、SHA256 校验与免回调 `creo_new_loft_part` 重绑重载全过，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
 | [BUG-219](work-items/BUG-219.md) | P2 | 已有修复但待验收 | 0.54.1 | `creo_startup.py` 已改用 `callback_admission_status` 校验 `binding`，消除重启后陈旧缓存误报 `"ready"`；新增 `tests/unit/test_bug219_callback_advisory.py` 通过；待 WorkBuddy 黑盒验收。 |
 | [BUG-212](work-items/BUG-212.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | `creo_axis_pattern` 文档称可直接传 `regen_method`，工具此前没有该参数（只有 `creo_execute_plan` 能用）。2026-12-01 工具新增 `regen_method`（general/varying/identical，默认 general），单测核对三个取值经 schema 准入；待合入后 WorkBuddy 黑盒验收。
 | [BUG-213](work-items/BUG-213.md) | P1 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 最近点入口把 `{kind:'surface',id:7}` 改写成边 7、`{id:7.9}` 截成边 7，文档签名误写 `point_mm`，工具说明把有限采样说成搜索全部局部极小。2026-12-01 入口改为只提升裸整数/`{id:N}`，其余形状提交前拒绝；`limit/samples/...` 不再 `int()/float()` 强转；说明与 REFERENCE_SYNTAX 同步收紧；待合入后 WorkBuddy 黑盒验收。
@@ -238,6 +244,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-086](work-items/FEAT-086.md) | P1 | 部分交付，剩余待验收 | 0.55.0（离线预检与就绪诊断子项）；原生曲线链实机未排期 | 0.55.0 交付 `creo_surface_loft(mode="preflight_references")` 离线端点预检与混合草绘兼容，并关联 FEAT-029 就绪诊断；Creo 10 `bulb_bow_v2` 7 条曲线 ID 预检通过（7/7）。剩余：原生曲线链拾取、改型与保存重载及 Creo 9/12.4 实机。 |
 | [DEV-002](work-items/DEV-002.md) | P2 | 部分交付，剩余待验收 | 0.45.2（第四、五批） | Python 服务包化、新旧 MCP 入口、离线协议和独立安装验收完成。第三批 T5 实机及其余测试布局仍开放。 |
 | [DEV-077](work-items/DEV-077.md) | P1 | R01—R04 已随 0.19.2 交付；实机/黑盒/远端余项待接手 | 0.19.2 | 0.18.2四份反馈对比归档、RELEASING/POSTCHECK回填、台账计数门禁、质量属性诊断与阶段计时回退；R01可配rotation_tolerance、R02质量属性提示/get_job 300s/known_limitations/plan_examples已在0.19.1交付；0.19.2新增草图closure_tolerance/snap_endpoints/偏差断言、mirror feature引用与回执、session_health降级策略、quilt_merge消耗回执；余项见DEV-077-HANDOFF R01—R08。 |
 | [DEV-100](work-items/DEV-100.md) | P1 | 部分交付，剩余待验收 | 0.44.0（子项已交付）；剩余未排期 | 0.44.0 已交付 BUG-186/FEAT-084/FEAT-085/草图闭合与旋转轴弧度等子项；剩余项及跨环境验收按各子卡跟踪。 |
@@ -285,7 +292,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-020](work-items/FEAT-020.md) | P2 | 部分交付，剩余待验收 | 未排期 | 更新预算/force 已实现；真实断网/限流及失败期间继续建模待验。 |
 | [FEAT-022](work-items/FEAT-022.md) | P2 | 部分交付，剩余待验收 | 未排期 | 真实连接器升级前后核对路径、启动身份和工具版本；本地部署指纹已实现。 |
 | [FEAT-023](work-items/FEAT-023.md) | P2 | 部分交付 0.32.0（精简回执与组件列表分页已实施；实机与真实 stdio 字节未验） | 0.32.0（子项已交付） | 剩余 jobs 日志、复杂请求/union 错误体量及规范化回执实机；capabilities 分页已闭环。 |
-| [FEAT-029](work-items/FEAT-029.md) | P1 | 部分交付，剩余待验收 | 未排期 | 剩余跨代兼容升级/回退、多目录与公开验收，自动注册/签名另评估。 |
+| [FEAT-029](work-items/FEAT-029.md) | P1 | 部分交付，剩余待验收 | 0.55.0（放样前会话就绪诊断子项）；跨代升级/多目录未排期 | 0.55.0 补充放样前会话就绪诊断与断连失效撤销；剩余跨代兼容升级/回退、多目录与公开验收，自动注册/签名另评估。 |
 | [FEAT-030](work-items/FEAT-030.md) | P2 | 部分交付，剩余待验收 | 0.54.0（预检部分已交付）；Creo 9 加载未排期 | 15+2 种子本机矩阵已验；预检新增文件头版本和同哈希历史，选种至作业快照须哈希一致。剩 Creo 9 原生加载/重生。 |
 | [FEAT-031](work-items/FEAT-031.md) | P2 | 部分交付，剩余待验收 | 未排期 | 两件装配导出/隔离回导已验；嵌套、外部引用与跨机重建边界仍开放。 |
 | [FEAT-036](work-items/FEAT-036.md) | P2 | 部分交付，剩余待验收 | 未排期 | delete/suppress/resume 主线已验；组/阵列头随动仍未闭环。 |
@@ -383,11 +390,13 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-061](work-items/FEAT-061.md) | P2 | 待规划 | 未排期 | 单层受管装配配置切换/抑制恢复；保留身份、约束和位姿，尚未实施。 |
 | [FEAT-062](work-items/FEAT-062.md) | P2 | 待规划 | 未排期 | 独立零件 rename/derive；统一名称冲突、身份与检查点恢复，尚未实施。 |
 | [FEAT-064](work-items/FEAT-064.md) | P3 | 待规划 | 未排期 | 受管世代清理 inspect/apply；冻结证据/幂等与引用保护后实施，不自动删除。 |
-| [FEAT-086](work-items/FEAT-086.md) | P1 | 待规划 | 未排期 | surface_loft 截面/导线接受 `curve_chain`；先查 SDK 合成接口，不可行则交付明确拒绝。 |
 | [FEAT-087](work-items/FEAT-087.md) | P1 | 待规划 | 未排期 | 按重建镜像特征的一等操作，公开反射帧规则；保留 `PRO_FEATURE` 挂死拒绝。 |
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
+| [FEAT-111](work-items/FEAT-111.md) | P2 | 待规划 | 未排期 | 增强 `creo_surface_loft(mode="preflight_references")` 支持按草绘 `label` 声明端点快照与 `resident_panel` 表单联动；补充 `ExtrudeOp.draft_angle` 圆角退化诊断提示与 `creo_export_model(view_matrix)` 行/列向量示例说明。 |
 
 ## 近期动态
+
+2026-12-02（0.55.0 MINOR，公开工具 117，内置种子 12 枚）：交付 [FEAT-106](work-items/FEAT-106.md)（草图 `rounded_rectangle`/`slot` 原语、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、回调 `service_source_changed` 诊断分层）、[FEAT-107](work-items/FEAT-107.md)（`ExtrudeOp`/`creo_extrude` 原生 `draft_angle`）、[FEAT-108](work-items/FEAT-108.md)（`ExtrudeOp.mirror_plane` 计划层对称展开）、[FEAT-109](work-items/FEAT-109.md)（单零件分色 `creo_recolor_part`，公开工具 116→117）、[FEAT-110](work-items/FEAT-110.md)（新增 `five_straight`/`seven_smooth`/`eight_smooth` 验证放样种子，内置种子 9→12），并集成交付 [FEAT-086](work-items/FEAT-086.md)/[FEAT-029](work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）；Creo 10.0.0.0 实机完成专项回归及 85.6 m 简易护卫舰全流程复测（13 零件 + 装配体 `simple_frigate_v2_asm`，含球鼻艏 7 条精确 B 样条+尖点 A 档原法实测 54.905 m³）；同轮新增登记 [BUG-220](work-items/BUG-220.md) 与 [FEAT-111](work-items/FEAT-111.md)。[版本说明](release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](validation/RELEASE-0.55.0.md)
 
 2026-12-01（0.53.0 MINOR，公开工具 115）：交付 [FEAT-099](work-items/FEAT-099.md) 面质量体检（`creo_inspect_surface_quality`，开放边 `midpoint_mm`/`normal`/`inward_direction`，双边接缝与面光顺回执）、[FEAT-100](work-items/FEAT-100.md) 空间曲线（`creo_curve_from_points` IBL 点列建线与误差回读、`creo_curve_two_projections` 双投影关联曲线与多分支披露）、[FEAT-101](work-items/FEAT-101.md) 3A 建面前网格预检 / 3B 面板方向报告（`guide_tangent` 保持关闭）、[BUG-210](work-items/BUG-210.md) 面板退出括号只注册一次与标记替换 UTF-8 安全输出，以及 [FEAT-102](work-items/FEAT-102.md) 修剪/合并按点保留区域（步骤 1 平面刀具 `keep_near_point`、步骤 2 `projection_kept` 验证、步骤 3a 曲面刀具、步骤 3b `quilt_merge mode="intersect"` API 准入）；实机范围限本机 Creo 10.0.0.0，FEAT-102 步骤 3b 交切结果被内核阻断，Creo 9/12.4 与 WorkBuddy 黑盒单列未测。[版本说明](release-notes/RELEASE_NOTES_0.53.0.md) · [发布记录](validation/RELEASE-0.53.0.md) 同日发布复盘（关联 DEV-075、DEV-097）：[RELEASING.md](development/RELEASING.md) 第 5 步补充解压单测运行方式（独立 venv 须在解压目录内执行 pip 并核对包路径；仓库 venv 的 editable 指向主检出会被守卫拒绝），第 7 步补充 Release body 只允许出现附件 SHA256、证据摘要留在仓库记录；同日新增「文档直通」规则（`AGENTS.md`、`RELEASING.md`、`GOVERNANCE_HISTORY.md`：纯叙述文档以 `docs:` 提交可直接进 `main`，不发版），本条修订即按直通合入 `main`。
 

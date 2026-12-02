@@ -128,7 +128,7 @@ class SurfaceTrimOp(StrictModel):
         return self
 
 
-def _normalize_feature_refs(values: Any, what: str) -> Any:
+def normalize_loft_feature_refs(values: Any, what: str) -> Any:
     """FEAT-009/H02: accepted section/guide references, normalized once.
 
     Same public-client tolerance as LoftOp: digit-only strings are integer
@@ -210,7 +210,7 @@ def loft_input_problem(
     """FEAT-065/M3: describe why one section/guide entry is unusable.
 
     Strings and integers are sketch references (already normalized by
-    ``_normalize_feature_refs``) and are left to the native sketch resolver.
+    ``normalize_loft_feature_refs``) and are left to the native sketch resolver.
     A reference object must be one of the documented forms, carry only its own
     keys and, for a point, sit where a convergence end is allowed.
     """
@@ -451,6 +451,18 @@ class SurfaceLoftOp(StrictModel):
     # the dumped plan of every earlier request byte-identical.
     accept_unverified_completion: bool | None = None
 
+    @field_validator("sections", "guides", mode="after")
+    @classmethod
+    def curve_chains_require_offline_preflight(cls, values, info):
+        for index, value in enumerate(values):
+            if isinstance(value, dict) and value.get("kind") == "curve_chain":
+                raise ValueError(
+                    f"surface_loft {info.field_name}[{index}] is a multi-curve chain. "
+                    "Use creo_surface_loft mode='preflight_references' to check its endpoints; "
+                    "native creation with curve_chain is not verified on either route."
+                )
+        return values
+
     @model_validator(mode="after")
     def resident_panel_is_a_curve_subset(self):
         # BUG-120/D1 stage A: the panel route replays the recorded boundary-blend
@@ -611,12 +623,12 @@ class SurfaceLoftOp(StrictModel):
     @field_validator("sections", mode="before")
     @classmethod
     def normalize_section_ids(cls, values: Any) -> Any:
-        return _normalize_feature_refs(values, "section")
+        return normalize_loft_feature_refs(values, "section")
 
     @field_validator("guides", mode="before")
     @classmethod
     def normalize_guide_ids(cls, values: Any) -> Any:
-        return _normalize_feature_refs(values, "guide")
+        return normalize_loft_feature_refs(values, "guide")
 
     @model_validator(mode="after")
     def distinct_sections(self):

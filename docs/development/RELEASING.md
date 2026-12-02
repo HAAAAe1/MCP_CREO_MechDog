@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.54.2（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)
+当前版本为 0.55.0（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](../release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](../validation/RELEASE-0.55.0.md)
+
+此前的 0.54.2（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)
 
 此前的 0.54.1（2026-12-01 PATCH，公开工具 116）。交付 [BUG-216](../work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](../work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](../work-items/BUG-219.md) 回调就绪状态口径统一。[版本说明](../release-notes/RELEASE_NOTES_0.54.1.md) · [发布记录](../validation/RELEASE-0.54.1.md)
 

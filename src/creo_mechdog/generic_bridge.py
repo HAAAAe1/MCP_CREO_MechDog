@@ -657,6 +657,7 @@ def new_loft_part(
     model_name: str | None = None,
     assertions: dict | None = None,
     interpolation: str = "straight",
+    response_detail: str = "full",
 ) -> dict:
     """Create a new part by rebinding a native Blend seed with matching section count."""
     sections = validate_operations(sections)
@@ -746,8 +747,28 @@ def new_loft_part(
         raise ValueError("Seed bytes changed after automatic selection. No job was created.")
     binding["snapshot_sha256"] = checked_sha
     binding["creo_file_version"] = preflight["seed_file_diagnostic"]["creo_file_version"]
-    result = submit(sections, model_name=model_name, assertions=assertions, loft_seed=binding)
+    result = submit(
+        sections,
+        model_name=model_name,
+        assertions=assertions,
+        loft_seed=binding,
+        response_detail=response_detail,
+    )
     if isinstance(result, dict):
+        if response_detail == "compact":
+            seed_info = preflight.get("seed") or {}
+            compact_preflight = {
+                "verdict": preflight.get("verdict"),
+                "section_count": preflight.get("section_count"),
+                "interpolation": preflight.get("interpolation"),
+                "callback_required": preflight.get("callback_required"),
+                "seed": {
+                    "name": seed_info.get("name"),
+                    "seed_feature_id": seed_info.get("seed_feature_id"),
+                    "sha256": seed_info.get("sha256"),
+                },
+            }
+            return {**result, "seed_preflight": compact_preflight}
         return {**result, "seed_preflight": preflight}
     return result
 
@@ -1548,6 +1569,10 @@ def submit(
     # and replaced by a derived single-loop sketch before admission, so the
     # worker never receives an operation it cannot interpret.
     operations, region_adaptation = adapt_region_extrudes(operations)
+    from creo_mechdog.plan_mirror import adapt_bspline_cut_extrudes, adapt_mirrored_extrudes
+
+    operations, bspline_cut_adaptation = adapt_bspline_cut_extrudes(operations)
+    operations, mirror_adaptation = adapt_mirrored_extrudes(operations)
     operations = validate_operations(operations)
     require_available(operations)
     # BUG-124/C1: the documented importer creates the model itself. A plan that
@@ -1749,6 +1774,8 @@ def submit(
                     raise ValueError("PDF export requires a drawing")
             if op["op"] in assembly_ops and actual_type != "assembly":
                 raise ValueError("Assembly operations require an MCP assembly model")
+            if op["op"] == "recolor_part" and actual_type not in {"part", "sheetmetal"}:
+                raise ValueError("recolor_part requires an MCP part or sheetmetal model")
             if op["op"].startswith("sheetmetal_") and actual_type != "sheetmetal":
                 raise ValueError("Sheetmetal operations require an MCP sheetmetal model")
             if actual_type == "assembly" and op["op"] not in assembly_ops | {
@@ -1999,6 +2026,10 @@ def submit(
             request["loft_seed"] = loft_seed
         if region_adaptation:
             request["region_adaptation"] = region_adaptation
+        if bspline_cut_adaptation:
+            request["b_spline_cut_adaptation"] = bspline_cut_adaptation
+        if mirror_adaptation:
+            request["mirror_adaptation"] = mirror_adaptation
         if panel_admission:
             # BUG-120/D1: which frozen profile and which mode (certified or
             # candidate) this job was admitted with. The native side ignores it; it
@@ -2043,6 +2074,10 @@ def submit(
             manifest["construction"] = "native_multisection_blend_seed_rebinding"
         if region_adaptation:
             manifest["region_adaptation"] = region_adaptation
+        if bspline_cut_adaptation:
+            manifest["b_spline_cut_adaptation"] = bspline_cut_adaptation
+        if mirror_adaptation:
+            manifest["mirror_adaptation"] = mirror_adaptation
         if panel_admission:
             # BUG-120/D4.4: the session guard is written before the worker that may
             # open UI exists. The nonce is generated here, stored in the request and

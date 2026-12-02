@@ -733,11 +733,8 @@ class CreoStartup:
             # Only an observation made after the verification may revoke it. A
             # record written later but observed earlier (a job that failed before
             # a subsequent retry succeeded) is stale (BUG-204).
-            observed_at = health.get("observation_started_at") or health.get("checked_at", "")
-            if (
-                value.get("connected")
-                and health.get("connected") is False
-                and observed_at >= (verified_at or "")
+            if value.get("connected") and bridge.connection_failure_invalidates(
+                health, verified_at
             ):
                 value.update(
                     state="timeout",
@@ -813,7 +810,7 @@ class CreoStartup:
             value["force_ready"] = self._force_ready
             value["force_ready_at"] = self._force_ready_at
             value["recent_connected_probe"] = self._recent_connected_probe()
-            if value.get("connected") and current_state == "ready":
+            if value.get("current_connected") and current_state == "ready":
                 advisory = self._callback_advisory_status()
                 if advisory is not None:
                     value["callback_advisory"] = advisory
@@ -824,13 +821,7 @@ class CreoStartup:
     def _callback_advisory_status() -> dict | None:
         try:
             artifacts = callback_setup_status(bridge.ROOT / "build")
-            cached = bridge.channel_health().get("callback_runtime")
-            admission = (
-                bridge.callback_admission_status(artifacts)
-                if isinstance(cached, dict) and cached
-                else artifacts
-            )
-            return callback_advisory(admission)
+            return callback_advisory(bridge.callback_admission_status(artifacts))
         except (OSError, ValueError, RuntimeError):
             return None
 

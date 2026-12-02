@@ -1,6 +1,6 @@
 {
   "name": "MCP_CREO_MechDog reference seed library",
-  "compatible_server_version": "0.54.2",
+  "compatible_server_version": "0.55.0",
   "tested_creo": "10.0.0.0",
   "source_package_includes_this_library": true,
   "target_computer_runtime_validation_required": true,
@@ -94,6 +94,36 @@
       "relative_path": "seeds/six_smooth/db_03b22a6b52.prt.2",
       "units": "mm",
       "validation_report": "validation/validation_six_smooth.json"
+    },
+    {
+      "name": "five_straight",
+      "section_count": 5,
+      "interpolation": "straight",
+      "seed_feature_id": 93,
+      "sha256": "96bc120e9819e0e3ad79d2b632ec06bb2d5df1446e6fa927f8ff2504921ad916",
+      "relative_path": "seeds/five_straight/mechdog_five_straight_reference.prt.1",
+      "units": "mm",
+      "validation_report": "validation/validation_five_straight.json"
+    },
+    {
+      "name": "seven_smooth",
+      "section_count": 7,
+      "interpolation": "smooth",
+      "seed_feature_id": 115,
+      "sha256": "7d99fc7be288a5ffb265e03896b5d6264332026b99cbe5307207475d2af908fd",
+      "relative_path": "seeds/seven_smooth/mechdog_seven_smooth_reference.prt.1",
+      "units": "mm",
+      "validation_report": "validation/validation_seven_smooth.json"
+    },
+    {
+      "name": "eight_smooth",
+      "section_count": 8,
+      "interpolation": "smooth",
+      "seed_feature_id": 126,
+      "sha256": "26a34d709c1a2d97d345a1f4ef1cc2cb1481b2eec369885df0e1c4b0520dd721",
+      "relative_path": "seeds/eight_smooth/mechdog_eight_smooth_reference.prt.1",
+      "units": "mm",
+      "validation_report": "validation/validation_eight_smooth.json"
     }
   ],
   "project_contributions_license": "MIT",

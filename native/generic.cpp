@@ -5423,6 +5423,12 @@ static J extrude_or_revolve(const J &op, bool revolve) {
                                            : PRO_EXT_DEPTH_TO_BLIND);
         if (!through_all)
             real(to, PRO_E_EXT_DEPTH_TO_VALUE, op.value("depth", 1.0));
+        if (!through_all && op.contains("draft_angle") && op["draft_angle"].is_number()) {
+            double draft_deg = op["draft_angle"].get<double>();
+            ProElement drft = node(root, PRO_E_EXT_COMP_DRFT_ANG);
+            integer(drft, PRO_E_EXT_DRFT_ANG, PRO_EXT_DRFT_ANG_DRAFT);
+            real(drft, PRO_E_EXT_DRFT_ANG_VAL, draft_deg);
+        }
     }
     auto capture_failed_section = [&]() {
         J section = {{"available", false}};
@@ -6227,6 +6233,26 @@ static J extrude_depth_report(ProFeature &f, const J &op) {
                 if (block["effective_depth_mm"].is_number())
                     block["effective_total_depth_mm"] =
                         block["effective_depth_mm"].get<double>() + from_val;
+            }
+        }
+        if (op.contains("draft_angle") && op["draft_angle"].is_number()) {
+            block["requested_draft_angle_deg"] = op["draft_angle"].get<double>();
+            ProError drft_code = PRO_TK_NO_ERROR;
+            ProElement drft_opt =
+                get_optional(tree, {PRO_E_EXT_COMP_DRFT_ANG, PRO_E_EXT_DRFT_ANG}, &drft_code);
+            int drft_enabled = PRO_EXT_DRFT_ANG_NO_DRAFT;
+            if (drft_code == PRO_TK_NO_ERROR && drft_opt &&
+                !ProElementIntegerGet(drft_opt, nullptr, &drft_enabled) &&
+                drft_enabled == PRO_EXT_DRFT_ANG_DRAFT) {
+                block["draft_enabled"] = true;
+                ProElement drft_val = get_optional(
+                    tree, {PRO_E_EXT_COMP_DRFT_ANG, PRO_E_EXT_DRFT_ANG_VAL}, &drft_code);
+                double eff_deg = 0.0;
+                if (drft_code == PRO_TK_NO_ERROR && drft_val &&
+                    !ProElementDoubleGet(drft_val, nullptr, &eff_deg))
+                    block["effective_draft_angle_deg"] = eff_deg;
+            } else {
+                block["draft_enabled"] = false;
             }
         }
     } else
@@ -8192,6 +8218,8 @@ static void execute_operation_body(const J &op) {
         modify_component(op);
     else if (kind == "recolor_assembly")
         recolor_assembly(op);
+    else if (kind == "recolor_part")
+        recolor_part(op);
     else if (kind == "datum_plane") {
         const J &plane_reference = op.at("reference");
         std::string plane_ref_kind = plane_reference.is_object() &&

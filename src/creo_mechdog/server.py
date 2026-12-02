@@ -37,6 +37,7 @@ from creo_mechdog.capability_pages import capabilities_response
 from creo_mechdog.capability_summary import release_status, support_status
 from creo_mechdog.file_adoption import adopt_file
 from creo_mechdog.generation_reclaim import reclaim_generations
+from creo_mechdog.loft_chain_preflight import preflight as preflight_loft_references
 from creo_mechdog.open_file import open_file as submit_open_file
 from creo_mechdog.paths import SOURCE_PATHS
 from creo_mechdog.product_rules import build_product_plan
@@ -142,6 +143,7 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/schema.py",
     "src/creo_mechdog/sketch_regions.py",
     "src/creo_mechdog/surface_ops.py",
+    "src/creo_mechdog/loft_chain_preflight.py",
     "src/creo_mechdog/sheetmetal_candidates.py",
     "src/creo_mechdog/flange_profile.py",
     "src/creo_mechdog/modeling_recipes.py",
@@ -1092,13 +1094,14 @@ async def creo_new_loft_part(
     model_name: str | None = None,
     assertions: dict[str, Any] | None = None,
     interpolation: Literal["straight", "smooth"] = "straight",
+    response_detail: Literal["full", "compact"] = "full",
 ) -> dict[str, Any]:
     """Create a NEW part (target_scope='new_part_only') with a native ordinary Blend by rebinding a saved seed.
 
     Omit seed_file and seed_feature_id to automatically select a hash-verified
     bundled seed matching section count and interpolation. Verified bundled
-    combinations are straight (2, 3, 4, 6 sections) and smooth (2, 3, 4, 5, 6
-    sections); notably 5-section straight is NOT bundled. Alternatively supply
+    combinations are straight (2, 3, 4, 5, 6 sections) and smooth (2, 3, 4, 5, 6, 7, 8
+    sections). Alternatively supply
     both explicit values for a local .prt/.prt.N containing one solid Blend with exactly the same
     number of independent XY sketch sections (2-20), created and selected low Z first,
     plus its native feature ID. interpolation must match the saved seed's
@@ -1129,6 +1132,7 @@ async def creo_new_loft_part(
         model_name,
         assertions,
         interpolation,
+        response_detail,
     )
 
 
@@ -1677,6 +1681,7 @@ async def creo_extrude(
     thin: float | None = None,
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
+    draft_angle: float | None = None,
 ) -> dict[str, Any]:
     """Create native extrusion from a sketch label/ID. Supports protrusion, pocket, through cut, symmetric, two-sided asymmetric, surface and thin modes.
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
@@ -1728,6 +1733,8 @@ async def creo_extrude(
         op["depth_type"] = depth_type
     if thin is not None:
         op["thin"] = thin
+    if draft_angle is not None:
+        op["draft_angle"] = draft_angle
     return await invoke(general.submit, [op], model_id, None, expected_revision)
 
 
@@ -2933,6 +2940,34 @@ async def creo_recolor_assembly(
 
 
 @mcp.tool(annotations=CREATE)
+async def creo_recolor_part(
+    model_id: str,
+    expected_revision: int,
+    assignments: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Paint surfaces of a single MCP-managed part or sheetmetal model by part, body, feature or surface (FEAT-109).
+
+    Each item in assignments is ``{"target": {...}, "rgb": [r, g, b]}`` where
+    ``rgb`` channels are finite numbers in ``0.0..1.0`` and ``target`` is one of:
+    - ``{"kind": "part"}``: all active solid surfaces of the part;
+    - ``{"kind": "body", "id": N}``: all surfaces of body ``N`` (positive or ``-5778``);
+    - ``{"kind": "feature", "label": "..."}`` or ``{"kind": "feature", "id": N}``: all surfaces owned by that feature;
+    - ``{"kind": "surface", "id": N}``: one specific surface ID.
+
+    Colors are written via ``ProSurfaceSideAppearancepropsSet`` and verified by
+    readback via ``ProSurfaceSideAppearancepropsGet`` both before save and after
+    save/reload within ``1e-6`` tolerance.
+    """
+    return await invoke(
+        general.submit,
+        [{"op": "recolor_part", "assignments": assignments}],
+        model_id,
+        None,
+        expected_revision,
+    )
+
+
+@mcp.tool(annotations=CREATE)
 async def creo_set_sketch_dimensions(
     model_id: str, expected_revision: int, sketch: str | int, values: dict[str, float]
 ) -> dict[str, Any]:
@@ -3899,8 +3934,21 @@ async def creo_surface_loft(
             )
         ),
     ] = False,
+    mode: Literal["create", "preflight_references"] = "create",
+    reference_snapshot: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description="Offline endpoint records in mm: model_id, revision, geometry, optional tolerance_mm."
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Create a native boundary-blend surface quilt through section sketches.
+
+    mode='preflight_references' checks only the proposed sections/guides against
+    supplied endpoint records. Pass reference_snapshot with the same model_id
+    and revision as the request. This offline mode never starts Creo or submits
+    a job. Its passed field describes endpoint evidence only; it does not check
+    the live revision, section/guide intersections, or native creation.
 
     Requires a Toolkit SDK whose ProElemId.h declares the PRO_E_BNBLN_* boundary-blend
     element ids. Missing support returns
@@ -4000,6 +4048,24 @@ async def creo_surface_loft(
     The resident_panel route requires a certified profile for the host release and
     a ready callback. This option also requires omitting boundary_conditions and template.
     """
+    if mode != "create" or reference_snapshot is not None:
+        if mode != "preflight_references" or reference_snapshot is None:
+            raise ToolError("Use mode='preflight_references' together with reference_snapshot.")
+        if (
+            reference_snapshot.get("model_id") != model_id
+            or reference_snapshot.get("revision") != expected_revision
+        ):
+            raise ToolError(
+                "reference_snapshot must match the requested model_id and expected_revision."
+            )
+        if "sections" in reference_snapshot or "guides" in reference_snapshot:
+            raise ToolError(
+                "Pass sections and guides as tool arguments, outside reference_snapshot."
+            )
+        return await invoke(
+            preflight_loft_references,
+            {**reference_snapshot, "sections": sections, "guides": guides or []},
+        )
     operation: dict[str, Any] = dict(
         op="surface_loft", label=label, sections=sections, interpolation=interpolation
     )

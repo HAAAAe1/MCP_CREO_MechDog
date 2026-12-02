@@ -75,6 +75,30 @@ class LoftRuntimeReadinessTests(unittest.TestCase):
         self.assertTrue(projected["loft"]["runtime_ready"])
         self.assertEqual(projected["loft"]["runtime_admission"]["status"], "ready")
 
+    def test_panel_profile_and_callback_recovery_are_independent(self):
+        for release, matches in ((41, False), (42, True)):
+            with self.subTest(release=release):
+                identity = {**_creo10_identity(), "release_numeric": release}
+                next_action = (
+                    "creo_startup_status(retry=true, session_id=...) then creo_callback_status"
+                )
+                sl = capabilities.project_worker_availability(
+                    capabilities.families(),
+                    identity,
+                    callback_runtime={
+                        "readiness": "unknown",
+                        "reason": "session_selection_required",
+                        "next_action": next_action,
+                    },
+                )["surface_loft"]
+                panel = sl["routes"]["resident_panel"]
+                self.assertEqual(panel["profile"]["matches_host_release"], matches)
+                self.assertFalse(panel["runtime_ready"])
+                self.assertEqual(panel["callback_next_action"], next_action)
+                self.assertEqual(sl["runtime_admission"]["resident_panel_profile_matches"], matches)
+                if matches:
+                    self.assertIn("session_id", panel["reason"])
+
     def test_compact_capabilities_exposes_runtime_ready_and_unavailable_operations_clarity(self):
         payload = server._capabilities_payload([])
         self.assertIn("registered_but_unavailable_operations", payload)
@@ -187,6 +211,57 @@ class LockFreeCallbackAdmission(unittest.TestCase):
         path.write_text("{")
         self.assertEqual(bridge.callback_admission_status()["readiness"], "unknown")
         self.assertEqual(bridge.callback_admission_status({}), {})
+
+    def test_cold_connected_session_reports_local_state_without_a_live_probe(self):
+        artifacts, _, _ = self.prepare()
+        with (
+            patch.object(creo_startup, "callback_setup_status", return_value=artifacts),
+            patch.object(bridge, "toolkit_lock", side_effect=AssertionError("took Toolkit lock")),
+            patch.object(bridge, "callback_status", side_effect=AssertionError("probed Creo")),
+        ):
+            advisory = creo_startup.CreoStartup._callback_advisory_status()
+        self.assertEqual(advisory["readiness"], "not_loaded")
+        self.assertEqual(advisory["next_action"], "start_or_register_application_manually")
+        self.assertFalse(advisory["ready_for_direct_loft"])
+
+    def test_empty_local_inventory_cannot_prove_an_unidentified_callback_is_unloaded(self):
+        _, _, hosts = self.prepare()
+        second = {**hosts[0], "pid": 21}
+        single = list(hosts)
+        for processes, target in ((single + [second], ""), (single, "remote"), ([], "")):
+            with self.subTest(processes=processes, target=target):
+                hosts[:] = processes
+                with patch.object(bridge, "selected_session", return_value=target):
+                    admission = bridge.callback_admission_status()
+                self.assertEqual(admission["readiness"], "unknown")
+                self.assertNotIn("admit_to_worker", admission)
+
+    def test_latest_failed_connection_invalidates_ready_even_with_the_same_binding(self):
+        artifacts, _, _ = self.prepare()
+        binding, _ = bridge._callback_context(self.root / "build", artifacts)
+        callback = {"binding": binding, "readiness": "ready", "checked_at": "2026-12-02T10:00:00Z"}
+        for observed_at, connection_state, expected in (
+            ("2026-12-02T09:59:00Z", "unreachable", "ready"),
+            ("2026-12-02T11:59:00+02:00", "unreachable", "ready"),
+            ("2026-12-02T09:01:00-01:00", "unreachable", "unknown"),
+            ("2026-12-02T10:01:00Z", "ambiguous", "unknown"),
+            ("2026-12-02T10:02:00Z", "unreachable", "unknown"),
+        ):
+            with self.subTest(observed_at=observed_at, state=connection_state):
+                bridge.record_channel_health(
+                    False,
+                    observed_at=observed_at,
+                    connection_state=connection_state,
+                    callback_runtime=callback,
+                )
+                admission = bridge.callback_admission_status()
+                self.assertEqual(admission["readiness"], expected)
+                if expected == "unknown":
+                    self.assertEqual(admission["connection_state"], connection_state)
+                    self.assertIn(
+                        "session_id" if connection_state == "ambiguous" else "creo_session_status",
+                        admission["next_action"],
+                    )
 
 
 if __name__ == "__main__":
