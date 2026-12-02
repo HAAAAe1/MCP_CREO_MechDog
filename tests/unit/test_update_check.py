@@ -369,7 +369,7 @@ class UpdateCacheTests(unittest.IsolatedAsyncioTestCase):
             # 110 adds creo_get_mass_properties_batch (FEAT-073/T10).
             # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the
             # two creo_curve_* spatial curve tools (FEAT-100).
-            self.assertEqual(len(tools), 116)
+            self.assertEqual(len(tools), 117)
             self.assertTrue(tool.annotations.read_only_hint)
             self.assertTrue(tool.annotations.open_world_hint)
             self.assertFalse(tool.annotations.destructive_hint)

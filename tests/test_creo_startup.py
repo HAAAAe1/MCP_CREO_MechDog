@@ -179,12 +179,16 @@ class CreoStartupTests(unittest.TestCase):
 
     def test_process_appearing_before_launch_prevents_launch(self):
         self.probe.return_value = READY
-        self.inventory.side_effect = [
-            {"processes": [], "uncertain": False},
-            {"processes": [], "uncertain": False},
-            self.existing(),
-            self.existing(),
-        ]
+        calls = 0
+
+        def _inventory(*_args, **_kwargs):
+            nonlocal calls
+            calls += 1
+            if calls <= 2:
+                return {"processes": [], "uncertain": False}
+            return self.existing()
+
+        self.inventory.side_effect = _inventory
         self.assertEqual(self.drive()["state"], "ready")
         self.launch.assert_not_called()
 

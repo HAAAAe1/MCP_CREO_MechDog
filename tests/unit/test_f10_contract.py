@@ -141,11 +141,11 @@ class F10DraftInferenceFalsified(unittest.TestCase):
         self.assertIn("loft", route["route"])
 
     def test_a_tapered_extrude_is_not_reachable_today(self):
-        # The current extrude element tree writes no draft element, so the F10
-        # gap is a missing one-step taper entry, not an unusable draft tool.
+        # FEAT-107 implemented PRO_EXT_DRFT on extrude; PRO_E_STD_DRAFT_ANGLE1
+        # remains unused (Creo 10 extrude uses PRO_E_EXT_DRFT_ANG).
         source = native_source("generic.cpp")
         self.assertNotIn("PRO_E_STD_DRAFT_ANGLE1", source)
-        self.assertNotIn("PRO_EXT_DRFT", source)
+        self.assertIn("PRO_EXT_DRFT", source)
         self.assertIn("static J extrude_or_revolve", source)
 
 
@@ -304,16 +304,21 @@ class F10NoPublicSignatureChange(unittest.TestCase):
         self.assertIsNotNone(server)
 
     def test_extrude_op_still_has_no_taper_fields(self):
+        # FEAT-107 exposed draft_angle; other F10 candidate fields remain unexposed.
         properties = schema.ExtrudeOp.model_json_schema()["properties"]
+        self.assertIn("draft_angle", properties)
         for field in f10_contract.FIELDS:
-            self.assertNotIn(field, properties)
+            if field != "draft_angle":
+                self.assertNotIn(field, properties)
 
     def test_public_extrude_tool_still_has_no_taper_options(self):
         if server is None:  # pragma: no cover
             self.fail("server import unavailable")
         parameters = inspect.signature(server.creo_extrude).parameters
+        self.assertIn("draft_angle", parameters)
         for field in f10_contract.FIELDS:
-            self.assertNotIn(field, parameters)
+            if field != "draft_angle":
+                self.assertNotIn(field, parameters)
 
     def test_existing_draft_tool_semantics_are_untouched(self):
         if server is None:  # pragma: no cover

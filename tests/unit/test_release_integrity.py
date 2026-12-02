@@ -81,7 +81,7 @@ class SeedArchiveValidationTests(SeedArchiveFixture):
         summary = release_integrity.validate_release_inputs(self.root, self.archive)
         self.assertEqual(summary["version"], VERSION)
         self.assertEqual(summary["seed_archive_sha256"], self.digest)
-        self.assertEqual(summary["seed_count"], 9)
+        self.assertEqual(summary["seed_count"], 12)
         self.assertEqual(summary["readme_title_version"], VERSION)
         self.assertEqual(summary["readme_current_version"], VERSION)
 
@@ -238,7 +238,7 @@ class SeedArchiveInstallTests(SeedArchiveFixture):
         with patch.object(bridge, "ROOT", install_root):
             result = seeds.install_seed_library(archive_file=str(self.archive))
         self.assertTrue(result["installed"])
-        self.assertEqual(result["available_count"], 9)
+        self.assertEqual(result["available_count"], 12)
         self.assertTrue((install_root / "seed_library/seed_manifest.json").is_file())
 
     def test_tampered_archive_is_refused_before_writing_the_target(self):
@@ -270,7 +270,7 @@ class SeedArchiveInstallTests(SeedArchiveFixture):
         with patch.object(bridge, "ROOT", install_root):
             result = seeds.install_seed_library()
         self.assertTrue(result["installed"])
-        self.assertEqual(result["available_count"], 9)
+        self.assertEqual(result["available_count"], 12)
 
 
 _PACKAGING_IGNORE = shutil.ignore_patterns(
@@ -563,7 +563,7 @@ class SeedPackagerAllowlistTests(unittest.TestCase):
             path.relative_to(ROOT / "seed_library").as_posix()
             for path in release_integrity.seed_library_files(ROOT)
         }
-        self.assertEqual(len(members), 24)
+        self.assertEqual(len(members), 30)
         self.assertIn("seed_manifest.json", members)
         self.assertIn("LICENSE", members)
         self.assertIn("resolve_seed.py", members)

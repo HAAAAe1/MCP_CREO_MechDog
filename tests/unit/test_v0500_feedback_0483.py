@@ -171,26 +171,25 @@ class Bug206SeedMatrixTests(unittest.TestCase):
                 (2, "straight"),
                 (3, "straight"),
                 (4, "straight"),
+                (5, "straight"),
                 (6, "straight"),
                 (2, "smooth"),
                 (3, "smooth"),
                 (4, "smooth"),
                 (5, "smooth"),
                 (6, "smooth"),
+                (7, "smooth"),
+                (8, "smooth"),
             },
         )
-        self.assertIn(
-            {"section_count": 5, "interpolation": "straight"},
-            listing["missing_bundled_combinations"],
-        )
+        self.assertEqual(listing["missing_bundled_combinations"], [])
 
     def test_select_seed_refusal_for_5_straight_names_verified_combos_and_creo_loft(self):
         with self.assertRaises(ValueError) as caught:
-            seeds.select_seed(5, "straight")
+            seeds.select_seed(7, "straight")
         text = str(caught.exception)
-        self.assertIn("2/3/4/6 straight", text)
-        self.assertIn("2/3/4/5/6 smooth", text)
-        self.assertIn("5/straight is not bundled", text)
+        self.assertIn("2/3/4/5/6 straight", text)
+        self.assertIn("2/3/4/5/6/7/8 smooth", text)
         self.assertIn("creo_install_seed_library", text)
 
 
