@@ -1213,6 +1213,9 @@ async def creo_execute_plan(
     round/chamfer use `size` (mm); as a standalone-tool alias they also accept
     radius (round) or distance (chamfer), but providing the alias together with
     size is rejected instead of silently preferring one.
+    reorder_features is supported inside operations alongside datum_axis and
+    axis_pattern. mirror supports geometry/whole-part references only (ProMirror.h
+    disallows feature references).
 
     plan_file is an alternative to operations: an absolute local JSON file holding
     just the operations array. The file is read once (UTF-8, optional BOM), its
@@ -1461,7 +1464,8 @@ async def creo_axis_pattern(
     {kind:'datum_feature',label:'axis_label'} in this parameter means an axis
     and is normalized to datum_axis_feature. A datum_plane or surface cannot
     substitute for an axis. Axis must precede the leader; use an independent
-    datum axis and creo_reorder_features if necessary.
+    datum axis and creo_reorder_features (or put datum_axis, reorder_features and
+    axis_pattern in one creo_execute_plan) if necessary.
 
     regen_method is the pattern's native regeneration option (BUG-211):
     'general' (default; the historical behaviour, instances may intersect each
@@ -1602,7 +1606,9 @@ async def creo_create_sketch(
     selected support normal, so read back normal/u_axis/v_axis instead of assuming the
     principal-plane table above.
     Arc angles are degrees CCW; arcs also accept signed sweep_deg instead of end_angle
-    to express >180 deg major arcs directly.
+    to express >180 deg major arcs directly, or endpoint coordinates start=[u1,v1] and
+    end=[u2,v2] around center (with optional dir=+1/-1, omitting start_angle/end_angle)
+    so radius and angles are derived without rounding drift.
     Rectangle/polyline expand to named lines e.g. box_0, box_1. spline fits an
     interpolating curve through points; b_spline writes an exact NURBS with degree,
     clamped knots, control_points and optional weights (creation-only, no in-place

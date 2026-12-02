@@ -261,12 +261,18 @@ def _strict_arc_dir(value: Any) -> int:
 
 class Arc(Circle):
     type: Literal["arc"]
-    start_angle: float
+    radius: Dimension | None = None
+    start_angle: float | None = None
     end_angle: float | None = None
     # BUG-177: optional signed sweep in degrees (-360 < sweep_deg < 360, non-zero)
     # as an alternative to end_angle so major arcs (>180 deg) are unambiguous.
     # Normalized to end_angle + dir and excluded from native serialization.
     sweep_deg: Annotated[float | None, Field(default=None, exclude=True)] = None
+    # FEAT-105: optional 2D endpoints [u, v] around center; normalized to
+    # radius/start_angle/end_angle and excluded from native serialization so
+    # callers do not have to hand-compute 10-digit angles to satisfy 1e-4 mm closure.
+    start: Annotated[Point2 | None, Field(default=None, exclude=True)] = None
+    end: Annotated[Point2 | None, Field(default=None, exclude=True)] = None
     # FEAT-034/T02: +1 sweeps counterclockwise from start_angle to end_angle in
     # the sketch-local frame (the legacy start/end meaning); -1 sweeps
     # clockwise. The default keeps every legacy request's geometry unchanged.
@@ -274,27 +280,71 @@ class Arc(Circle):
 
     @model_validator(mode="after")
     def span(self):
-        if not math.isfinite(self.start_angle):
-            raise ValueError("Arc angles must be finite degrees")
-        if self.sweep_deg is not None:
-            if self.end_angle is not None:
-                raise ValueError("Provide either end_angle or sweep_deg for an arc, not both")
-            if isinstance(self.sweep_deg, bool) or not math.isfinite(self.sweep_deg):
-                raise ValueError("Arc sweep_deg must be a finite number of degrees")
-            if abs(self.sweep_deg) < 1e-10 or abs(self.sweep_deg) >= 360.0 - 1e-10:
+        if self.start is not None or self.end is not None:
+            if self.start is None or self.end is None:
+                raise ValueError("Provide both start and end for an endpoint-defined arc")
+            if (
+                self.start_angle is not None
+                or self.end_angle is not None
+                or self.sweep_deg is not None
+            ):
                 raise ValueError(
-                    "Arc sweep_deg must satisfy 0 < |sweep_deg| < 360 degrees; "
-                    "use circle for a complete circle"
+                    "Provide either start/end or start_angle/end_angle/sweep_deg for an arc, not both"
                 )
-            implied_dir = 1 if self.sweep_deg > 0 else -1
-            if "dir" in self.model_fields_set and self.dir != implied_dir:
+            r_start = math.dist(self.center, self.start)
+            r_end = math.dist(self.center, self.end)
+            if r_start <= 1e-8 or r_end <= 1e-8:
+                raise ValueError("Arc start and end points must be distinct from center")
+            if math.dist(self.start, self.end) <= 1e-8:
                 raise ValueError(
-                    "Arc dir conflicts with the sign of sweep_deg; omit dir or match the sign"
+                    "Arc start and end points coincide; use circle for a complete circle"
                 )
-            self.dir = implied_dir
-            self.end_angle = self.start_angle + self.sweep_deg
-        elif self.end_angle is None:
-            raise ValueError("Arc requires end_angle or sweep_deg")
+            if abs(r_start - r_end) > 0.05:
+                raise ValueError(
+                    f"Arc start and end points must lie on the same circle around center "
+                    f"(radius mismatch {abs(r_start - r_end):.6g} mm > 0.05 mm)"
+                )
+            if self.radius is not None:
+                if abs(self.radius - r_start) > 0.05 or abs(self.radius - r_end) > 0.05:
+                    raise ValueError(
+                        "Arc radius conflicts with distance from center to start/end (> 0.05 mm)"
+                    )
+            else:
+                if r_start > 1_000_000:
+                    raise ValueError("Arc radius must be <= 1000000 mm")
+                self.radius = r_start
+            self.start_angle = math.degrees(
+                math.atan2(self.start[1] - self.center[1], self.start[0] - self.center[0])
+            )
+            self.end_angle = math.degrees(
+                math.atan2(self.end[1] - self.center[1], self.end[0] - self.center[0])
+            )
+        else:
+            if self.radius is None:
+                raise ValueError("Arc requires radius when start/end are not provided")
+            if self.start_angle is None:
+                raise ValueError("Arc requires start_angle when start/end are not provided")
+            if not math.isfinite(self.start_angle):
+                raise ValueError("Arc angles must be finite degrees")
+            if self.sweep_deg is not None:
+                if self.end_angle is not None:
+                    raise ValueError("Provide either end_angle or sweep_deg for an arc, not both")
+                if isinstance(self.sweep_deg, bool) or not math.isfinite(self.sweep_deg):
+                    raise ValueError("Arc sweep_deg must be a finite number of degrees")
+                if abs(self.sweep_deg) < 1e-10 or abs(self.sweep_deg) >= 360.0 - 1e-10:
+                    raise ValueError(
+                        "Arc sweep_deg must satisfy 0 < |sweep_deg| < 360 degrees; "
+                        "use circle for a complete circle"
+                    )
+                implied_dir = 1 if self.sweep_deg > 0 else -1
+                if "dir" in self.model_fields_set and self.dir != implied_dir:
+                    raise ValueError(
+                        "Arc dir conflicts with the sign of sweep_deg; omit dir or match the sign"
+                    )
+                self.dir = implied_dir
+                self.end_angle = self.start_angle + self.sweep_deg
+            elif self.end_angle is None:
+                raise ValueError("Arc requires end_angle or sweep_deg")
         if not math.isfinite(self.end_angle):
             raise ValueError("Arc angles must be finite degrees")
         sweep = (

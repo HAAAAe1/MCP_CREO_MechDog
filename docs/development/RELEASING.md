@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.54.1（2026-12-01 PATCH，公开工具 116）。交付 [BUG-216](../work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](../work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](../work-items/BUG-219.md) 回调就绪状态口径统一。[版本说明](../release-notes/RELEASE_NOTES_0.54.1.md) · [发布记录](../validation/RELEASE-0.54.1.md)
+当前版本为 0.54.2（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)
+
+此前的 0.54.1（2026-12-01 PATCH，公开工具 116）。交付 [BUG-216](../work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](../work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](../work-items/BUG-219.md) 回调就绪状态口径统一。[版本说明](../release-notes/RELEASE_NOTES_0.54.1.md) · [发布记录](../validation/RELEASE-0.54.1.md)
 
 此前的 0.54.0（2026-12-01 MINOR，公开工具 116）。交付 [FEAT-096](../work-items/FEAT-096.md) 快照近邻曲线边折线与只读工具 `creo_measure_edge_nearest`、[FEAT-030](../work-items/FEAT-030.md) 种子文件头版本与同哈希历史披露、[FEAT-103](../work-items/FEAT-103.md) 模型列表按状态过滤、[FEAT-104](../work-items/FEAT-104.md) 组件按 `label` 移除、[BUG-205](../work-items/BUG-205.md) release 41 元素树前置拒绝修正，以及 [BUG-212](../work-items/BUG-212.md) `creo_axis_pattern.regen_method`、[BUG-213](../work-items/BUG-213.md) 最近点入口严格校验、[BUG-215](../work-items/BUG-215.md) 桌面脱离恢复 runner 崩溃修复。[版本说明](../release-notes/RELEASE_NOTES_0.54.0.md) · [发布记录](../validation/RELEASE-0.54.0.md)
 

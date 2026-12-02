@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.54.1
+# MCP_CREO_MechDog 0.54.2
 
-![version](https://img.shields.io/badge/version-0.54.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.54.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.54.1**（PATCH，公开工具 116）。[BUG-216](docs/work-items/BUG-216.md)：`geometry_selector(point_mm)` 支持样条边（`edge_near_polylines`/`curve_points`）匹配；[BUG-218](docs/work-items/BUG-218.md)：`creo_datum_axis` 等支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退解析；[BUG-219](docs/work-items/BUG-219.md)：统一 `creo_session_status` 与 `creo_callback_status` 的回调就绪状态口径。[版本说明](docs/release-notes/RELEASE_NOTES_0.54.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.1)
+当前正式版 **0.54.2**（PATCH，公开工具 116）。[FEAT-105](docs/work-items/FEAT-105.md)：草图圆弧（`Arc`）新增 `center + start + end (+ dir)` 端点坐标构造与闭合诊断修复，并在 `creo_execute_plan` / `creo_axis_pattern` 文档中明确 `reorder_features` 内联组合用法与 `creo_mirror` SDK 原生边界。[版本说明](docs/release-notes/RELEASE_NOTES_0.54.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.2)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
