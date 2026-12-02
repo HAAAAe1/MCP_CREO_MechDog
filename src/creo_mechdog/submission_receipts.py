@@ -40,6 +40,8 @@ _COMPACT_KEYS = (
     "job_directory",
     "output_directory",
     "region_adaptation",
+    "b_spline_cut_adaptation",
+    "mirror_adaptation",
     "construction",
     # A failure message is identity-critical and must survive compaction.
     "message",

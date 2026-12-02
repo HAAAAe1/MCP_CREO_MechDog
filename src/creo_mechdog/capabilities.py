@@ -46,6 +46,7 @@ REGISTERED_OPERATIONS = (
     "component_constraints",
     "remove_component",
     "recolor_assembly",
+    "recolor_part",
     "feature_state",
     "set_dimensions",
     "set_sketch_dimensions",

@@ -1092,6 +1092,7 @@ async def creo_new_loft_part(
     model_name: str | None = None,
     assertions: dict[str, Any] | None = None,
     interpolation: Literal["straight", "smooth"] = "straight",
+    response_detail: Literal["full", "compact"] = "full",
 ) -> dict[str, Any]:
     """Create a NEW part (target_scope='new_part_only') with a native ordinary Blend by rebinding a saved seed.
 
@@ -1129,6 +1130,7 @@ async def creo_new_loft_part(
         model_name,
         assertions,
         interpolation,
+        response_detail,
     )
 
 
@@ -1677,6 +1679,7 @@ async def creo_extrude(
     thin: float | None = None,
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
+    draft_angle: float | None = None,
 ) -> dict[str, Any]:
     """Create native extrusion from a sketch label/ID. Supports protrusion, pocket, through cut, symmetric, two-sided asymmetric, surface and thin modes.
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
@@ -1728,6 +1731,8 @@ async def creo_extrude(
         op["depth_type"] = depth_type
     if thin is not None:
         op["thin"] = thin
+    if draft_angle is not None:
+        op["draft_angle"] = draft_angle
     return await invoke(general.submit, [op], model_id, None, expected_revision)
 
 
@@ -2929,6 +2934,34 @@ async def creo_recolor_assembly(
         cursor,
         refresh_baseline,
         random,
+    )
+
+
+@mcp.tool(annotations=CREATE)
+async def creo_recolor_part(
+    model_id: str,
+    expected_revision: int,
+    assignments: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Paint surfaces of a single MCP-managed part or sheetmetal model by part, body, feature or surface (FEAT-109).
+
+    Each item in assignments is ``{"target": {...}, "rgb": [r, g, b]}`` where
+    ``rgb`` channels are finite numbers in ``0.0..1.0`` and ``target`` is one of:
+    - ``{"kind": "part"}``: all active solid surfaces of the part;
+    - ``{"kind": "body", "id": N}``: all surfaces of body ``N`` (positive or ``-5778``);
+    - ``{"kind": "feature", "label": "..."}`` or ``{"kind": "feature", "id": N}``: all surfaces owned by that feature;
+    - ``{"kind": "surface", "id": N}``: one specific surface ID.
+
+    Colors are written via ``ProSurfaceSideAppearancepropsSet`` and verified by
+    readback via ``ProSurfaceSideAppearancepropsGet`` both before save and after
+    save/reload within ``1e-6`` tolerance.
+    """
+    return await invoke(
+        general.submit,
+        [{"op": "recolor_part", "assignments": assignments}],
+        model_id,
+        None,
+        expected_revision,
     )
 
 

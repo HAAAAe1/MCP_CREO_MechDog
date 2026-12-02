@@ -616,6 +616,13 @@ def callback_guidance(payload: dict) -> dict:
                 "Several Creo sessions match: select the intended one with "
                 "creo_startup_status(retry=true, session_id=...) before querying again.",
             )
+    elif reason == "service_source_changed":
+        next_action = "restart_mcp_service"
+        steps = [
+            "The MCP server process is running older source files than the deployed code on disk.",
+            "Restart this MCP service (reconnect the MCP client) to load the current code, then re-query creo_callback_status.",
+            "Preserve any unknown jobs/models across the restart; only after restarting check whether the Creo Auxiliary Application needs Start.",
+        ]
     elif reason == "startup_in_progress":
         steps = [
             "Wait for Creo startup coordination to finish (poll creo_startup_status).",

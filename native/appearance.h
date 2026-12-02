@@ -604,3 +604,203 @@ static void recolor_rollback_check(const J &restored) {
             "Restored component appearance could not be verified against the captured "
             "baseline; the rollback effect stays unknown");
 }
+
+// FEAT-109: single-part surface/body/feature coloring via ProSurfaceSideAppearancepropsSet
+// with immediate readback verification via ProSurfaceSideAppearancepropsGet.
+static void recolor_part(const J &op) {
+    ProMdlType mdl_type = PRO_MDL_PART;
+    check(ProMdlTypeGet(board, &mdl_type), "ProMdlTypeGet(recolor_part)");
+    if (mdl_type != PRO_MDL_PART)
+        throw std::runtime_error("recolor_part requires a part or sheetmetal model");
+
+    auto collect_body_surfaces = [&](int target_body_id) -> std::vector<int> {
+        std::vector<int> ids;
+        ProSolidBody *bodies = nullptr;
+        ProError code = ProSolidBodiesCollect((ProSolid)board, &bodies);
+        if (code != PRO_TK_NO_ERROR || !bodies)
+            throw std::runtime_error("Failed to collect solid bodies for recolor_part");
+        int count = 0;
+        ProArraySizeGet(bodies, &count);
+        bool found = false;
+        for (int i = 0; i < count; i++) {
+            if (bodies[i].id != target_body_id)
+                continue;
+            found = true;
+            ProError vcode = ProSolidBodySurfaceVisit(
+                &bodies[i],
+                [](ProSurface surf, ProError, ProAppData data) -> ProError {
+                    int sid = -1;
+                    if (!ProSurfaceIdGet(surf, &sid) && sid >= 0)
+                        ((std::vector<int> *)data)->push_back(sid);
+                    return PRO_TK_NO_ERROR;
+                },
+                &ids);
+            if (vcode != PRO_TK_NO_ERROR && vcode != PRO_TK_E_NOT_FOUND) {
+                ProArrayFree((ProArray *)&bodies);
+                check(vcode, "ProSolidBodySurfaceVisit(recolor_part)");
+            }
+            break;
+        }
+        ProArrayFree((ProArray *)&bodies);
+        if (!found)
+            throw std::runtime_error("recolor_part body_id not found: " +
+                                     std::to_string(target_body_id));
+        return ids;
+    };
+
+    auto collect_all_part_surfaces = [&]() -> std::vector<int> {
+        std::vector<int> ids;
+        ProSolidBody *bodies = nullptr;
+        ProError code = ProSolidBodiesCollect((ProSolid)board, &bodies);
+        if (code == PRO_TK_NO_ERROR && bodies) {
+            int count = 0;
+            ProArraySizeGet(bodies, &count);
+            for (int i = 0; i < count; i++) {
+                ProSolidBodySurfaceVisit(
+                    &bodies[i],
+                    [](ProSurface surf, ProError, ProAppData data) -> ProError {
+                        int sid = -1;
+                        if (!ProSurfaceIdGet(surf, &sid) && sid >= 0)
+                            ((std::vector<int> *)data)->push_back(sid);
+                        return PRO_TK_NO_ERROR;
+                    },
+                    &ids);
+            }
+            ProArrayFree((ProArray *)&bodies);
+        }
+        return ids;
+    };
+
+    auto collect_feature_surfaces = [&](const J &target) -> std::vector<int> {
+        int fid = -1;
+        if (target.contains("label") && target["label"].is_string()) {
+            fid = feature_id(target["label"]);
+        } else if (target.contains("id") && target["id"].is_number_integer()) {
+            fid = target["id"].get<int>();
+        }
+        ProFeature feat = {};
+        check(ProFeatureInit((ProSolid)board, fid, &feat), "ProFeatureInit(recolor_part)");
+        std::vector<int> ids;
+        ProError vcode = ProFeatureGeomitemVisit(
+            &feat, PRO_SURFACE,
+            [](ProGeomitem *item, ProError, ProAppData data) -> ProError {
+                if (item && item->id >= 0)
+                    ((std::vector<int> *)data)->push_back(item->id);
+                return PRO_TK_NO_ERROR;
+            },
+            nullptr, &ids);
+        if (vcode != PRO_TK_NO_ERROR && vcode != PRO_TK_E_NOT_FOUND)
+            check(vcode, "ProFeatureGeomitemVisit(recolor_part)");
+        // Filter out consumed/merged internal surfaces that are no longer on any active body.
+        std::vector<int> active = collect_all_part_surfaces();
+        std::set<int> active_set(active.begin(), active.end());
+        std::vector<int> visible;
+        for (int sid : ids) {
+            if (active_set.count(sid))
+                visible.push_back(sid);
+        }
+        return visible;
+    };
+
+    const J &assignments = op.at("assignments");
+    J results = J::array();
+    int total_painted = 0;
+    bool all_within = true;
+
+    for (size_t idx = 0; idx < assignments.size(); idx++) {
+        const J &entry = assignments[idx];
+        const J &target = entry.at("target");
+        const J &rgb = entry.at("rgb");
+        std::string kind = target.at("kind").get<std::string>();
+        std::vector<int> surface_ids;
+        if (kind == "part") {
+            surface_ids = collect_all_part_surfaces();
+        } else if (kind == "body") {
+            surface_ids = collect_body_surfaces(target.at("id").get<int>());
+        } else if (kind == "feature") {
+            surface_ids = collect_feature_surfaces(target);
+        } else if (kind == "surface") {
+            surface_ids.push_back(target.at("id").get<int>());
+        } else {
+            throw std::runtime_error("Unsupported recolor_part target kind: " + kind);
+        }
+        std::sort(surface_ids.begin(), surface_ids.end());
+        surface_ids.erase(std::unique(surface_ids.begin(), surface_ids.end()), surface_ids.end());
+        if (surface_ids.empty())
+            throw std::runtime_error("recolor_part target resolved to zero surfaces (kind=" + kind +
+                                     ")");
+
+        ProSurfaceAppearanceProps props;
+        memset(&props, 0, sizeof(props));
+        props.ambient = kAppearanceAmbient;
+        props.diffuse = kAppearanceDiffuse;
+        props.highlite = kAppearanceHighlite;
+        props.shininess = kAppearanceShininess;
+        props.transparency = 0.0;
+        props.reflection = 0.0;
+        for (int c = 0; c < 3; c++) {
+            props.color_rgb[c] = rgb[c].get<double>();
+            props.highlight_color[c] = rgb[c].get<double>();
+        }
+        std::wstring app_name = wide("mechdog_part_" + std::to_string(idx) + "_" + kind);
+        wcsncpy_s(props.name, PRO_PATH_SIZE, app_name.c_str(), _TRUNCATE);
+        wcsncpy_s(props.label, PRO_PATH_SIZE, app_name.c_str(), _TRUNCATE);
+        wcsncpy_s(props.description, PRO_PATH_SIZE, L"mechdog part color", _TRUNCATE);
+        wcsncpy_s(props.keywords, PRO_PATH_SIZE, L"mechdog", _TRUNCATE);
+
+        double max_err = 0.0;
+        int painted_here = 0;
+        ProIdTable empty_ids = {};
+        ProAsmcomppath path;
+        check(ProAsmcomppathInit((ProSolid)board, empty_ids, 0, &path),
+              "ProAsmcomppathInit(recolor_part)");
+        ProName empty_name = L"";
+        for (int sid : surface_ids) {
+            ProAsmitem item;
+            memset(&item, 0, sizeof(item));
+            check(ProAsmcompAsmitemInit(board, sid, PRO_SURFACE, empty_name, &path, &item),
+                  "ProAsmcompAsmitemInit(recolor_part)");
+            int used_side = 0;
+            ProSurfaceAppearanceProps readback;
+            memset(&readback, 0, sizeof(readback));
+            check(ProMdlVisibleSideAppearancepropsSet(&item, 0, &props),
+                  "ProMdlVisibleSideAppearancepropsSet(recolor_part, side=0)");
+            ProError gcode = ProMdlVisibleSideAppearancepropsGet(&item, 0, &readback);
+            if (gcode == PRO_TK_NOT_EXIST) {
+                used_side = 1;
+                check(ProMdlVisibleSideAppearancepropsSet(&item, 1, &props),
+                      "ProMdlVisibleSideAppearancepropsSet(recolor_part, side=1)");
+                gcode = ProMdlVisibleSideAppearancepropsGet(&item, 1, &readback);
+            }
+            if (gcode != PRO_TK_NO_ERROR) {
+                throw std::runtime_error(
+                    "ProMdlVisibleSideAppearancepropsGet(recolor_part) failed for kind=" + kind +
+                    " sid=" + std::to_string(sid) + " side=" + std::to_string(used_side) +
+                    " code=" + std::to_string((int)gcode));
+            }
+            for (int c = 0; c < 3; c++)
+                max_err = std::max(max_err, fabs(readback.color_rgb[c] - props.color_rgb[c]));
+            painted_here++;
+        }
+        bool within = max_err <= kAppearanceReadbackTolerance;
+        if (!within)
+            all_within = false;
+        total_painted += painted_here;
+        results.push_back({{"index", (int)idx},
+                           {"target", target},
+                           {"rgb", rgb},
+                           {"painted_surfaces", painted_here},
+                           {"max_readback_err", max_err},
+                           {"within_tolerance", within}});
+    }
+
+    if (!all_within)
+        throw std::runtime_error("recolor_part readback exceeded tolerance");
+
+    stage_operation_result({{"recolor_part",
+                             {{"assignment_count", (int)assignments.size()},
+                              {"painted_surfaces", total_painted},
+                              {"readback_tolerance", kAppearanceReadbackTolerance},
+                              {"readback_all_within_tolerance", all_within},
+                              {"assignments", results}}}});
+}

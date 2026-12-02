@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **313**（BUG **165**、FEAT **102**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **317**（BUG **165**、FEAT **106**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 5 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 119 |
+| 已有修复但待验收 | 123 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -79,6 +79,10 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-216](work-items/BUG-216.md) | P1 | 已有修复但待验收 | 0.54.1 | `geometry_selector(point_mm)` 已支持 `edge_near_polylines`/`curve_points` 样条边匹配；Creo 10 实机 `test_bug216_218` 正交纺锤交线 `R177.8` 圆角（job `3d334d2a…`, `saved_file_reloaded_and_verified=true`）通过；待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
 | [BUG-218](work-items/BUG-218.md) | P2 | 已有修复但待验收 | 0.54.1 | `datum_feature` 解析已支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退；Creo 10 实机 `test_bug216_218` 直接用 `RIGHT`+`FRONT` 创建 `y_axis`（job `f1db7e76…`, `saved_file_reloaded_and_verified=true`）通过；待 WorkBuddy 黑盒验收。 |
 | [FEAT-105](work-items/FEAT-105.md) | P1 | 已有修复但待验收 | 0.54.2 | 草图 `Arc` 支持端点坐标构造（`center + start + end + dir`），并明确 `reorder_features` 已纳入 `execute_plan` 与 `mirror` SDK 边界；Creo 10 实机与单测通过，待 Creo 9/12.4 与 WorkBuddy 验收。 |
+| [FEAT-106](work-items/FEAT-106.md) | P1 | 已有修复但待验收 | 未排期 | 草图新增 `rounded_rectangle`/`slot` 快捷原语、`creo_new_loft_part` 支持 `response_detail="compact"`、`ExtrudeOp` 新增 `b_spline_cut_approximation_segments`、回调 `service_source_changed` 明确区分重启 MCP；Creo 10 实机与单测通过，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-107](work-items/FEAT-107.md) | P1 | 已有修复但待验收 | 未排期 | `ExtrudeOp`/`creo_extrude` 新增原生 `draft_angle`（`PRO_E_EXT_COMP_DRFT_ANG`）并回读 `draft_enabled`/`effective_draft_angle_deg`；Creo 10 实机 +15°/`645940.72` 与 -15°/`377991.53 mm³` 对齐解析解并保存重载，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-108](work-items/FEAT-108.md) | P1 | 已有修复但待验收 | 未排期 | `ExtrudeOp` 新增 `mirror_plane`（`XY`/`XZ`/`YZ`）计划层对称镜像展开，绕过 `ProMirror.h` 不支持 `PRO_FEATURE` 限制；Creo 10 实机 `CoG.Y=0.000000` 并保存重载，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
+| [FEAT-109](work-items/FEAT-109.md) | P2 | 已有修复但待验收 | 未排期 | 新增单零件分色工具 `creo_recolor_part`（按 `part`/`body`/`feature`/`surface` 写 `ProMdlVisibleSideAppearancepropsSet` 并回读校验，公开工具 116→117）；Creo 10 实机 29 面回读与保存重载通过，待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
 | [BUG-219](work-items/BUG-219.md) | P2 | 已有修复但待验收 | 0.54.1 | `creo_startup.py` 已改用 `callback_admission_status` 校验 `binding`，消除重启后陈旧缓存误报 `"ready"`；新增 `tests/unit/test_bug219_callback_advisory.py` 通过；待 WorkBuddy 黑盒验收。 |
 | [BUG-212](work-items/BUG-212.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | `creo_axis_pattern` 文档称可直接传 `regen_method`，工具此前没有该参数（只有 `creo_execute_plan` 能用）。2026-12-01 工具新增 `regen_method`（general/varying/identical，默认 general），单测核对三个取值经 schema 准入；待合入后 WorkBuddy 黑盒验收。
 | [BUG-213](work-items/BUG-213.md) | P1 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 最近点入口把 `{kind:'surface',id:7}` 改写成边 7、`{id:7.9}` 截成边 7，文档签名误写 `point_mm`，工具说明把有限采样说成搜索全部局部极小。2026-12-01 入口改为只提升裸整数/`{id:N}`，其余形状提交前拒绝；`limit/samples/...` 不再 `int()/float()` 强转；说明与 REFERENCE_SYNTAX 同步收紧；待合入后 WorkBuddy 黑盒验收。

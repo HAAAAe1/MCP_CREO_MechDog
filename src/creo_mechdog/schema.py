@@ -510,8 +510,58 @@ class Ellipse(StrictModel):
     construction: bool = False
 
 
+class RoundedRectangle(StrictModel):
+    """Axis-aligned rectangle with four equal circular corner fillets (FEAT-106).
+
+    Expands deterministically into 8 CCW alternating line/arc entities
+    (``<name>_0``..``<name>_7``) before submission.
+    """
+
+    type: Literal["rounded_rectangle"]
+    name: Label
+    min: Point2
+    max: Point2
+    corner_radius: Dimension
+    construction: bool = False
+
+    @model_validator(mode="after")
+    def valid_bounds(self):
+        w = self.max[0] - self.min[0]
+        h = self.max[1] - self.min[1]
+        if w <= 0 or h <= 0:
+            raise ValueError("RoundedRectangle max must exceed min")
+        if self.corner_radius * 2.0 >= min(w, h) - 1e-6:
+            raise ValueError(
+                "RoundedRectangle corner_radius must be strictly less than half the shorter side; "
+                "use type='slot' for a full-radius capsule/obround"
+            )
+        return self
+
+
+class Slot(StrictModel):
+    """Capsule / obround slot defined by two semicircle centers and radius (FEAT-106).
+
+    Expands deterministically into 4 CCW alternating line/arc entities
+    (``<name>_0``..``<name>_3``) before submission.
+    """
+
+    type: Literal["slot"]
+    name: Label
+    start: Point2
+    end: Point2
+    radius: Dimension
+    construction: bool = False
+
+    @model_validator(mode="after")
+    def distinct_centers(self):
+        if math.hypot(self.end[0] - self.start[0], self.end[1] - self.start[1]) <= 1e-6:
+            raise ValueError("Slot start and end centers must be distinct")
+        return self
+
+
 Entity = Annotated[
-    Union[Line, Circle, Arc, Polyline, BSpline, Rectangle, Ellipse], Field(discriminator="type")
+    Union[Line, Circle, Arc, Polyline, BSpline, Rectangle, Ellipse, RoundedRectangle, Slot],
+    Field(discriminator="type"),
 ]
 
 
@@ -647,6 +697,8 @@ class SketchOp(_SketchWeldInput):
                     "line",
                     "centerline",
                     "rectangle",
+                    "rounded_rectangle",
+                    "slot",
                     "polyline",
                     "circle",
                     "arc",
@@ -657,7 +709,7 @@ class SketchOp(_SketchWeldInput):
             ):
                 raise ValueError(
                     "Coordinate dimensioning supports "
-                    "line/centerline/rectangle/polyline/circle/arc/ellipse/b_spline entities"
+                    "line/centerline/rectangle/rounded_rectangle/slot/polyline/circle/arc/ellipse/b_spline entities"
                 )
         names = [e.name for e in self.entities]
         if len(names) != len(set(names)):
@@ -667,6 +719,10 @@ class SketchOp(_SketchWeldInput):
         expanded = []
         for entity in self.entities:
             if entity.type == "rectangle":
+                expanded += [entity.name + "_" + str(i) for i in range(4)]
+            elif entity.type == "rounded_rectangle":
+                expanded += [entity.name + "_" + str(i) for i in range(8)]
+            elif entity.type == "slot":
                 expanded += [entity.name + "_" + str(i) for i in range(4)]
             elif entity.type == "polyline":
                 expanded += [
@@ -1143,11 +1199,28 @@ class ExtrudeOp(StrictModel):
     new_body: bool = False
     thin: float | None = Field(default=None, gt=0)
     scope: ExtrudeScope | None = None
+    #: FEAT-107: native extrude draft/taper angle in degrees (PRO_E_EXT_COMP_DRFT_ANG).
+    draft_angle: Annotated[float, Field(gt=-85, lt=85)] | None = None
+    #: FEAT-106: opt-in polyline approximation segment count for b_spline entities
+    #: when mode='cut', expanded into a derived sketch before dispatch.
+    b_spline_cut_approximation_segments: Annotated[int, Field(ge=2, le=199)] | None = None
+    #: FEAT-108: declarative plan-level symmetry mirror about a principal plane
+    #: ('XY', 'XZ', or 'YZ'), expanded into a mirrored sketch + extrude pair.
+    mirror_plane: Literal["XY", "XZ", "YZ"] | None = None
 
     @model_validator(mode="after")
     def through_cut(self):
         if self.depth_type == "through_all" and self.mode != "cut":
             raise ValueError("through_all is supported for cuts")
+        if self.draft_angle is not None:
+            if self.mode == "surface":
+                raise ValueError("draft_angle is supported for solid add/cut extrusions only")
+            if self.depth_type == "through_all":
+                raise ValueError("draft_angle requires depth_type='blind'")
+            if self.thin is not None:
+                raise ValueError("draft_angle cannot be combined with thin extrude")
+        if self.b_spline_cut_approximation_segments is not None and self.mode != "cut":
+            raise ValueError("b_spline_cut_approximation_segments is only valid when mode='cut'")
         if self.depth2 is not None:
             if self.depth_type != "blind":
                 raise ValueError("depth2 requires depth_type='blind'")
@@ -2803,6 +2876,54 @@ class RecolorAssemblyOp(StrictModel):
         return self
 
 
+class RecolorPartTarget(StrictModel):
+    """Target selector for single-part coloring (FEAT-109)."""
+
+    kind: Literal["part", "body", "feature", "surface"]
+    id: int | None = None
+    label: Label | None = None
+
+    @model_validator(mode="after")
+    def target_fields(self):
+        if self.kind == "part":
+            if self.id is not None or self.label is not None:
+                raise ValueError("kind='part' must omit id and label")
+        elif self.kind == "body":
+            if self.id is None or self.label is not None:
+                raise ValueError("kind='body' requires id (positive body_id or -5778) and no label")
+        elif self.kind == "surface":
+            if self.id is None or self.id < 0 or self.label is not None:
+                raise ValueError("kind='surface' requires nonnegative surface id and no label")
+        elif self.kind == "feature":
+            if self.label is None and self.id is None:
+                raise ValueError("kind='feature' requires label or nonnegative feature id")
+            if self.label is not None and self.id is not None:
+                raise ValueError("kind='feature' accepts either label or id, not both")
+            if self.id is not None and self.id < 0:
+                raise ValueError("kind='feature' id must be nonnegative")
+        return self
+
+
+class RecolorPartAssignment(StrictModel):
+    target: RecolorPartTarget
+    rgb: Annotated[list[float], Field(min_length=3, max_length=3)]
+
+    @field_validator("rgb", mode="after")
+    @classmethod
+    def valid_rgb(cls, value: list[float]) -> list[float]:
+        for ch in value:
+            if isinstance(ch, bool) or not math.isfinite(ch) or not (0.0 <= ch <= 1.0):
+                raise ValueError("rgb channels must be finite numbers in [0.0, 1.0]")
+        return value
+
+
+class RecolorPartOp(StrictModel):
+    """Paint surfaces of a single managed part by part/body/feature/surface (FEAT-109)."""
+
+    op: Literal["recolor_part"]
+    assignments: Annotated[list[RecolorPartAssignment], Field(min_length=1, max_length=200)]
+
+
 def _normalize_feature_target(value: Any) -> Any:
     # BUG-117 (0.19.3 feedback): a {kind:...} selection object used to fall
     # through to the union and surface two internal validator names, so the
@@ -3565,6 +3686,7 @@ Operation = Annotated[
         ComponentConstraintsOp,
         RemoveComponentOp,
         RecolorAssemblyOp,
+        RecolorPartOp,
         FeatureStateOp,
         GenericFeatureOp,
         SimpleOp,
@@ -3664,6 +3786,9 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     if len(labels) != len(set(labels)):
         raise ValueError("Feature labels must be unique within a plan")
     dumped = [x.model_dump(exclude_none=True) for x in result]
+    from creo_mechdog.sketch_primitives import expand_plan_sketch_primitives
+
+    dumped = expand_plan_sketch_primitives(dumped)
     for index, missing in defaulted_extrude_fields.items():
         dumped[index]["defaulted_fields"] = missing
     # B4/F08 / FEAT-075: the contract owns the scope rules (single body, cut only,

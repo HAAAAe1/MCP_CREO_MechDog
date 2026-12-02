@@ -1549,10 +1549,14 @@ def normalize_extrude_depth(block: Any) -> dict[str, Any]:
         "requested_depth2_mm",
         "effective_depth2_mm",
         "effective_total_depth_mm",
+        "requested_draft_angle_deg",
+        "effective_draft_angle_deg",
     ):
         val = _finite_scalar(block.get(extra_key))
         if val is not None:
             entry[extra_key] = val
+    if isinstance(block.get("draft_enabled"), bool):
+        entry["draft_enabled"] = block["draft_enabled"]
     defaulted = block.get("defaulted_fields")
     if isinstance(defaulted, list):
         entry["defaulted_fields"] = [
