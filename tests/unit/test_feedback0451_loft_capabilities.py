@@ -242,6 +242,8 @@ class LockFreeCallbackAdmission(unittest.TestCase):
         callback = {"binding": binding, "readiness": "ready", "checked_at": "2026-12-02T10:00:00Z"}
         for observed_at, connection_state, expected in (
             ("2026-12-02T09:59:00Z", "unreachable", "ready"),
+            ("2026-12-02T11:59:00+02:00", "unreachable", "ready"),
+            ("2026-12-02T09:01:00-01:00", "unreachable", "unknown"),
             ("2026-12-02T10:01:00Z", "ambiguous", "unknown"),
             ("2026-12-02T10:02:00Z", "unreachable", "unknown"),
         ):

@@ -176,6 +176,35 @@ class LoftChainPreflightTests(unittest.TestCase):
         plan["sections"][0]["open_confirmed"] = False
         self.assertIn("sketch_open_unconfirmed", issues(preflight(plan)))
 
+    def test_existing_sketch_and_convergence_references_report_missing_coverage(self):
+        for reference in (
+            "sk_end",
+            7,
+            "7",
+            {"kind": "point", "id": 12},
+            {"kind": "datum_point_feature", "label": "tip"},
+        ):
+            plan = example()
+            plan["sections"][-1] = reference
+            with self.subTest(reference=reference):
+                result = preflight(plan)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertEqual(result["measured_positions"], 1)
+                self.assertEqual(result["sections"][-1]["endpoint_relation"], "unmeasured")
+        plan["sections"] = [7, "7"]
+        self.assertIn("repeated_member", issues(preflight(plan)))
+
+    def test_points_only_at_one_convergence_end(self):
+        plan = example()
+        point = {"kind": "point", "id": 2}
+        plan["sections"].insert(1, point)
+        self.assertIn("invalid_convergence_point", issues(preflight(plan)))
+        plan["sections"] = [point, {"kind": "datum_point_feature", "label": "tip"}]
+        self.assertIn("invalid_convergence_point", issues(preflight(plan)))
+        plan = example()
+        plan["guides"] = [point, "guide_end"]
+        self.assertIn("invalid_convergence_point", issues(preflight(plan)))
+
     def test_missing_and_nonfinite_endpoints_or_invalid_tolerance(self):
         for invalid in (
             None,

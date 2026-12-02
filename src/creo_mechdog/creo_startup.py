@@ -733,11 +733,8 @@ class CreoStartup:
             # Only an observation made after the verification may revoke it. A
             # record written later but observed earlier (a job that failed before
             # a subsequent retry succeeded) is stale (BUG-204).
-            observed_at = health.get("observation_started_at") or health.get("checked_at", "")
-            if (
-                value.get("connected")
-                and health.get("connected") is False
-                and observed_at >= (verified_at or "")
+            if value.get("connected") and bridge.connection_failure_invalidates(
+                health, verified_at
             ):
                 value.update(
                     state="timeout",

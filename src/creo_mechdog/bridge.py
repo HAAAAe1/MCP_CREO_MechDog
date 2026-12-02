@@ -1374,6 +1374,18 @@ def worker_build_identity(*, refresh: bool = False) -> dict:
     return dict(identity)
 
 
+def connection_failure_invalidates(health: dict, verified_at: str | None) -> bool:
+    """An older probe may finish writing its failure after a later successful check."""
+    if health.get("connected") is not False:
+        return False
+    observed_at = health.get("observation_started_at") or health.get("checked_at")
+    try:
+        return datetime.fromisoformat(observed_at) >= datetime.fromisoformat(verified_at)
+    except (TypeError, ValueError):
+        # Without comparable timestamps the earlier readiness cannot be confirmed.
+        return True
+
+
 def channel_failure_source(health: dict) -> str:
     """Name the observation that revoked readiness so a refusal can be attributed."""
     parts = [f"connection_state={health.get('connection_state')}"]
@@ -1976,8 +1988,7 @@ def callback_admission_status(artifacts: dict | None = None) -> dict:
     health = channel_health()
     cached = health.get("callback_runtime")
     if isinstance(cached, dict) and cached.get("binding") == binding:
-        observed_at = health.get("observation_started_at") or health.get("checked_at", "")
-        if health.get("connected") is False and observed_at >= (cached.get("checked_at") or ""):
+        if connection_failure_invalidates(health, cached.get("checked_at")):
             state = health.get("connection_state")
             ambiguous = state == "ambiguous" or health.get("toolkit_code") == -36
             return {

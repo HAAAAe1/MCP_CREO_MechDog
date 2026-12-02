@@ -14,10 +14,15 @@ import sys
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, StrictBool, StrictInt, ValidationError
+from pydantic import Field, StrictBool, StrictInt, ValidationError, field_validator
 
 from creo_mechdog.schema_base import Label, StrictModel
-from creo_mechdog.surface_ops import LOFT_CHAIN_KINDS
+from creo_mechdog.surface_ops import (
+    LOFT_CHAIN_KINDS,
+    LOFT_POINT_KINDS,
+    loft_input_key,
+    normalize_loft_feature_refs,
+)
 
 MAX_CHAIN_MEMBERS = 256
 MAX_SNAPSHOT_RECORDS = (32 + 8) * MAX_CHAIN_MEMBERS
@@ -28,7 +33,7 @@ Ends = tuple[Point, Point]
 
 
 class SingleReference(StrictModel):
-    kind: Literal["curve", "edge"]
+    kind: Literal["curve", "edge", "point"]
     id: Identifier
 
 
@@ -42,7 +47,12 @@ class Sketch(StrictModel):
     open_confirmed: StrictBool
 
 
-Position = SingleReference | CurveChain | Sketch
+class DatumPointFeature(StrictModel):
+    kind: Literal["datum_point_feature"]
+    label: Label
+
+
+Position = SingleReference | CurveChain | Sketch | DatumPointFeature | Label | Identifier
 
 
 class SnapshotPlan(StrictModel):
@@ -52,6 +62,11 @@ class SnapshotPlan(StrictModel):
     geometry: Annotated[list[dict[str, Any]], Field(max_length=MAX_SNAPSHOT_RECORDS)]
     sections: Annotated[list[Position], Field(min_length=2, max_length=32)]
     guides: Annotated[list[Position], Field(max_length=8)] = Field(default_factory=list)
+
+    @field_validator("sections", "guides", mode="before")
+    @classmethod
+    def normalize_feature_refs(cls, values, info):
+        return normalize_loft_feature_refs(values, info.field_name)
 
 
 def _endpoints(row: dict, path: str) -> Ends:
@@ -196,22 +211,25 @@ def preflight(payload: dict) -> dict:
     }
     seen = {}
     measured_count = 0
+    convergence_position = None
     for field, positions in (("sections", plan.sections), ("guides", plan.guides)):
         results = []
         report[field] = results
         for index, ref in enumerate(positions):
             path = f"{field}[{index}]"
-            result = {"position": path, "reference": ref.model_dump()}
+            raw = ref.model_dump() if isinstance(ref, StrictModel) else ref
+            result = {"position": path, "reference": raw}
             results.append(result)
-            if isinstance(ref, Sketch):
-                result["input_form_routes"] = ["resident_panel"] if ref.open_confirmed else []
-                keys = [("sketch", ref.label)]
-            elif isinstance(ref, CurveChain):
+            if isinstance(ref, CurveChain):
                 result["input_form_routes"] = []
                 keys = [("curve", identifier) for identifier in ref.ids]
             else:
                 result["input_form_routes"] = ["element_tree"]
-                keys = [(ref.kind, ref.id)]
+                keys = [loft_input_key(raw)]
+                if isinstance(ref, Sketch):
+                    result["input_form_routes"] = ["resident_panel"] if ref.open_confirmed else []
+                elif isinstance(ref, DatumPointFeature):
+                    result["input_form_routes"].append("resident_panel")
             for key in keys:
                 if key in seen:
                     findings.append(
@@ -224,9 +242,18 @@ def preflight(payload: dict) -> dict:
                     )
                 else:
                     seen[key] = path
-            if isinstance(ref, Sketch):
+            kind = keys[0][0]
+            if kind in LOFT_POINT_KINDS:
+                if (
+                    field != "sections"
+                    or index not in (0, len(positions) - 1)
+                    or convergence_position
+                ):
+                    findings.append({"position": path, "issue": "invalid_convergence_point"})
+                convergence_position = path
+            if kind not in LOFT_CHAIN_KINDS:
                 result["endpoint_relation"] = "unmeasured"
-                if not ref.open_confirmed:
+                if isinstance(ref, Sketch) and not ref.open_confirmed:
                     findings.append({"position": path, "issue": "sketch_open_unconfirmed"})
                 continue
             missing = [key for key in keys if key not in geometry]
