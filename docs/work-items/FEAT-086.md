@@ -20,3 +20,11 @@ Creo 10 的 `ProCrvcollection.h` 声明了 `PRO_CURVCOLL_ADD_ONE_INSTR`、`ProCr
 同一预检可混用原有草绘标签、草绘特征 ID 和首末收敛点。回执按实际端点覆盖区分通过、资料不全和失败，并列出每个位置的结果。就绪判断按观察时间比较回调验证和连接失败，支持带不同时区偏移的时间戳。调用方法见[引用与查询语法](../REFERENCE_SYNTAX.md)。
 
 用报告中的 4 条 line 闭合矩形、4 点闭合 polyline 与“line + spline”导线在独立探针件上验证；成功时核对截面数、几何、体积与保存重载，失败时核对原始错误码与回滚。Creo 10 `release_numeric=42` 上另需区分 −18 与截面契约失败。
+
+### 2026-12-02 离线结果
+
+- 受测提交 `6e18976174b70feba629305d31411e4a9ec655fc`，分支 `codex/FEAT-086-surface-offline`，`dirty=false`，源码指纹 `b23c27d151e5517a45d0fabfed3602b7d8c9b31899e468676e5e465344672bae`。Windows、Python 3.12.10，独立工作树虚拟环境从本机 wheel 缓存安装。
+- `.venv/Scripts/python.exe tools/dev_check.py --work-item FEAT-086` 通过。Ruff 与格式检查无新增诊断。更新检查、模型恢复和 stdio MCP 三个离线驱动均返回 0。单测 4812 项，失败 0、错误 0、跳过 15。跳过原因包括本机编译器配置、历史作业样本、符号链接权限和 Git 环境条件。原始报告位于本工作树的 `build/development_check.json`、`build/unit_test_report.json`。
+- 通过 stdio 调用 `creo_surface_loft` 的四个场景分别返回连续链 `passed`（2/2 个位置有证据，第二条曲线反向）、断开 2 mm 的链 `failed`（指出两个成员和距离）、混合草绘的 `incomplete`（1/2 个位置有证据）、修订不符的 MCP 错误。四次均无作业 ID。回执摘要位于 `build/feat086_protocol_cases.json`。
+- 首次全量检查时有两项报告源码在运行期间变化，另有一项 Windows 重命名回退测试记录到两次调用。后者独立运行通过；冻结提交后的全量重跑三项均通过。首轮日志位于 `build/feat086_dev_check.log`。
+- 本轮未连接 Creo。真实对象拾取、原生曲线链创建、上游改型后的关联关系、曲面误差及保存重载仍待目标版本实机验收。
