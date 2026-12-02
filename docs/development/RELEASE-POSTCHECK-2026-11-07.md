@@ -2,6 +2,17 @@
 
 本文件补记 [DEV-075](../work-items/DEV-075.md) 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.55.0（2026-12-02，打包时点）
+
+交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot` 原语、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](../release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](../validation/RELEASE-0.55.0.md)
+
+- `MCP_CREO_MechDog-0.55.0-source.zip`
+- `MCP_CREO_MechDog-0.55.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.55.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.55.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `17585e9f766afc94a4bee9ed1fa8119fe8ad02934444db594769826170d94386`（30 文件 / 12 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.55.0)
+
 ## v0.54.2（2026-12-02，打包时点）
 
 交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)

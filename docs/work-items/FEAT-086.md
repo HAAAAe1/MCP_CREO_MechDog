@@ -1,6 +1,6 @@
 # FEAT-086 surface_loft 截面与导线接受曲线链
 
-分类：**开发中**。功能，P1，目标版本未排期。首批分支提供端点预检与就绪诊断，曲线链原生放样待实机。
+分类：**部分交付，剩余待验收**。功能，P1，目标版本：0.55.0（离线预检与就绪诊断子项）；原生曲线链实机未排期。0.55.0 交付端点预检与就绪诊断，曲线链原生放样待实机。
 
 来源为 [0.43.0 反馈](../validation/feedback-0.43.1-2026-11-24/originals/chamfer-propagate-and-surface-loft-creo10.md) N4。`surface_loft` 的截面契约只接受“一条曲线，或两条合成一个闭合轮廓”；4 条 `line` 组成的闭合矩形与 4 点闭合 `polyline` 都被拒绝（Creo 会把它拆成 4 条 line）。球鼻艏 B030 的 3 条纵向导线各由 line + spline 两条组成，按现有 `guides`“one curve each”契约无法表达。
 

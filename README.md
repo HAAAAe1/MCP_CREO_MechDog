@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.54.2
+# MCP_CREO_MechDog 0.55.0
 
-![version](https://img.shields.io/badge/version-0.54.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.55.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.54.2**（PATCH，公开工具 116）。[FEAT-105](docs/work-items/FEAT-105.md)：草图圆弧（`Arc`）新增 `center + start + end (+ dir)` 端点坐标构造与闭合诊断修复，并在 `creo_execute_plan` / `creo_axis_pattern` 文档中明确 `reorder_features` 内联组合用法与 `creo_mirror` SDK 原生边界。[版本说明](docs/release-notes/RELEASE_NOTES_0.54.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.2)
+当前正式版 **0.55.0**（MINOR，公开工具 117，内置验证放样种子 12 枚）。交付 [FEAT-106](docs/work-items/FEAT-106.md)–[FEAT-110](docs/work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot` 原语、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、计划层对称镜像 `ExtrudeOp.mirror_plane`、单零件分色工具 `creo_recolor_part` 以及 `five_straight`/`seven_smooth`/`eight_smooth` 新放样种子）与 [FEAT-086](docs/work-items/FEAT-086.md)/[FEAT-029](docs/work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](docs/release-notes/RELEASE_NOTES_0.55.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.55.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
