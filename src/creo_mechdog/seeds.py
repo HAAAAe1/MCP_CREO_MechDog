@@ -35,9 +35,9 @@ CALLBACK_FREE_ROUTE = {
     "supports_existing_model": False,
     "note": (
         "Direct creo_loft requires a resident DLL callback; creo_new_loft_part is new_part_only "
-        "(cannot append to an existing model) and uses bundled seeds for 2/3/4/6 straight and "
-        "2/3/4/5/6 smooth (5/straight is not bundled; 7-20 sections require an explicit "
-        "compatible seed_file and seed_feature_id)."
+        "(cannot append to an existing model) and uses bundled seeds for 2/3/4/5/6 straight and "
+        "2/3/4/5/6/7/8 smooth (9-20 sections require an explicit compatible seed_file and "
+        "seed_feature_id)."
     ),
 }
 
@@ -202,9 +202,9 @@ def select_seed(section_count: int, interpolation: str, seed_name: str | None = 
         raise ValueError(
             f"No verified local seed matches {section_count} sections/{interpolation}. "
             f"Installed choices: {supported}. "
-            "Note: bundled seeds cover 2/3/4/6 straight and 2/3/4/5/6 smooth only "
-            "(5/straight is not bundled, and 7-20 sections require an explicit seed_file and "
-            "seed_feature_id). Use creo_install_seed_library or supply an explicit compatible seed."
+            "Note: bundled seeds cover 2/3/4/5/6 straight and 2/3/4/5/6/7/8 smooth "
+            "(9-20 sections require an explicit seed_file and seed_feature_id). "
+            "Use creo_install_seed_library or supply an explicit compatible seed."
         )
     return available
 

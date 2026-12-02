@@ -1098,8 +1098,8 @@ async def creo_new_loft_part(
 
     Omit seed_file and seed_feature_id to automatically select a hash-verified
     bundled seed matching section count and interpolation. Verified bundled
-    combinations are straight (2, 3, 4, 6 sections) and smooth (2, 3, 4, 5, 6
-    sections); notably 5-section straight is NOT bundled. Alternatively supply
+    combinations are straight (2, 3, 4, 5, 6 sections) and smooth (2, 3, 4, 5, 6, 7, 8
+    sections). Alternatively supply
     both explicit values for a local .prt/.prt.N containing one solid Blend with exactly the same
     number of independent XY sketch sections (2-20), created and selected low Z first,
     plus its native feature ID. interpolation must match the saved seed's

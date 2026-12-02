@@ -146,8 +146,8 @@ class DispatchTableContract(unittest.TestCase):
 
     def test_manifest_lists_nine_seeds_with_verifiable_hashes(self):
         library = driver.load_seed_library(ROOT / "seed_library")
-        self.assertEqual(len(library["seeds"]), 9)
-        self.assertEqual(len(library["hashes"]), 9)
+        self.assertEqual(len(library["seeds"]), 12)
+        self.assertEqual(len(library["hashes"]), 12)
         for record in library["seed_records"]:
             self.assertTrue(record["sha256_matches_manifest"])
             self.assertEqual(record["sha256"], library["seeds"][record["name"]]["sha256"])
@@ -287,7 +287,7 @@ class OfflineEntryContract(unittest.TestCase):
                     code, text = self.run_main(self.offline_argv("--output", str(target)))
             self.assertEqual(code, 0)
             self.assertIn("OFFLINE ONLY", text)
-            self.assertIn("hashes_verified=9", text)
+            self.assertIn("hashes_verified=12", text)
             self.assertIn("positive_cases=15 negative_cases=2 validated", text)
             self.assertIn("LIVE NOT RUN", text)
             live.assert_not_awaited()
@@ -301,7 +301,7 @@ class OfflineEntryContract(unittest.TestCase):
             self.assertEqual(report["mode"], "offline")
             self.assertFalse(report["live_run"])
             self.assertEqual(report["native_acceptance"], "not_run")
-            self.assertEqual(len(report["source_hashes"]), 9)
+            self.assertEqual(len(report["source_hashes"]), 12)
             self.assertEqual([case["case"] for case in report["cases"]], list(DISPATCH_POSITIVES))
             self.assertEqual(
                 [case["case"] for case in report["negative_case_inputs"]], list(DISPATCH_NEGATIVES)
@@ -312,7 +312,7 @@ class OfflineEntryContract(unittest.TestCase):
             self.assertEqual(
                 report["offline_checks"],
                 {
-                    "hashes_verified": 9,
+                    "hashes_verified": 12,
                     "positive_cases_validated": 15,
                     "negative_cases_validated": 2,
                 },

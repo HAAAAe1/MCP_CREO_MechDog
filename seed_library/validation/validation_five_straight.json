@@ -1,0 +1,11 @@
+{
+  "seed_name": "five_straight",
+  "section_count": 5,
+  "interpolation": "straight",
+  "seed_feature_id": 93,
+  "sha256": "96bc120e9819e0e3ad79d2b632ec06bb2d5df1446e6fa927f8ff2504921ad916",
+  "creo_release_numeric": 42,
+  "source_job_id": "dc5d2256b210489b93bf4b815d80b6e2",
+  "saved_file_reloaded_and_verified": true,
+  "volume_mm3": 48875.51999999999
+}
