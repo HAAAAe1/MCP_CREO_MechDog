@@ -84,6 +84,8 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 
 ## 功能一览
 
+本开发分支为 `creo_surface_loft` 增加 `mode="preflight_references"`。提供同一修订的曲线、边端点后，可离线检查成员顺序、接缝距离和闭环。回执列出已测位置和断链位置。[曲线链输入示例](docs/REFERENCE_SYNTAX.md)
+
 | 类别 | 代表工具 |
 | --- | --- |
 | 零件与计划 | `creo_new_part`、`creo_execute_plan` |

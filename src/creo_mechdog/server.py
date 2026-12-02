@@ -37,6 +37,7 @@ from creo_mechdog.capability_pages import capabilities_response
 from creo_mechdog.capability_summary import release_status, support_status
 from creo_mechdog.file_adoption import adopt_file
 from creo_mechdog.generation_reclaim import reclaim_generations
+from creo_mechdog.loft_chain_preflight import preflight as preflight_loft_references
 from creo_mechdog.open_file import open_file as submit_open_file
 from creo_mechdog.paths import SOURCE_PATHS
 from creo_mechdog.product_rules import build_product_plan
@@ -142,6 +143,7 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/schema.py",
     "src/creo_mechdog/sketch_regions.py",
     "src/creo_mechdog/surface_ops.py",
+    "src/creo_mechdog/loft_chain_preflight.py",
     "src/creo_mechdog/sheetmetal_candidates.py",
     "src/creo_mechdog/flange_profile.py",
     "src/creo_mechdog/modeling_recipes.py",
@@ -3932,8 +3934,21 @@ async def creo_surface_loft(
             )
         ),
     ] = False,
+    mode: Literal["create", "preflight_references"] = "create",
+    reference_snapshot: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description="Offline endpoint records in mm: model_id, revision, geometry, optional tolerance_mm."
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Create a native boundary-blend surface quilt through section sketches.
+
+    mode='preflight_references' checks only the proposed sections/guides against
+    supplied endpoint records. Pass reference_snapshot with the same model_id
+    and revision as the request. This offline mode never starts Creo or submits
+    a job. Its passed field describes endpoint evidence only; it does not check
+    the live revision, section/guide intersections, or native creation.
 
     Requires a Toolkit SDK whose ProElemId.h declares the PRO_E_BNBLN_* boundary-blend
     element ids. Missing support returns
@@ -4033,6 +4048,24 @@ async def creo_surface_loft(
     The resident_panel route requires a certified profile for the host release and
     a ready callback. This option also requires omitting boundary_conditions and template.
     """
+    if mode != "create" or reference_snapshot is not None:
+        if mode != "preflight_references" or reference_snapshot is None:
+            raise ToolError("Use mode='preflight_references' together with reference_snapshot.")
+        if (
+            reference_snapshot.get("model_id") != model_id
+            or reference_snapshot.get("revision") != expected_revision
+        ):
+            raise ToolError(
+                "reference_snapshot must match the requested model_id and expected_revision."
+            )
+        if "sections" in reference_snapshot or "guides" in reference_snapshot:
+            raise ToolError(
+                "Pass sections and guides as tool arguments, outside reference_snapshot."
+            )
+        return await invoke(
+            preflight_loft_references,
+            {**reference_snapshot, "sections": sections, "guides": guides or []},
+        )
     operation: dict[str, Any] = dict(
         op="surface_loft", label=label, sections=sections, interpolation=interpolation
     )

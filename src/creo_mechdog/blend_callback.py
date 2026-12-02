@@ -704,9 +704,13 @@ def callback_advisory(admission: dict | None) -> dict:
         "check_tool": "creo_callback_status",
     }
     if not ready:
+        advisory["next_action"] = (
+            admission.get("next_action") if isinstance(admission, dict) else None
+        ) or "query creo_callback_status"
         advisory["note"] = (
-            "Creo Toolkit session is connected, but the resident Blend callback is not verified "
-            "ready. Direct creo_loft and resident_panel creo_surface_loft require starting the "
-            "registered application in Creo Auxiliary Applications and confirming creo_callback_status."
+            "The selected session has no active callback from this deployment. Start the application "
+            "in Creo Auxiliary Applications and confirm readiness with creo_callback_status."
+            if readiness == "not_loaded"
+            else "Verify the callback in the selected session with creo_callback_status."
         )
     return advisory

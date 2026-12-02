@@ -5,6 +5,18 @@ from creo_mechdog import creo_startup
 
 
 class TestBug219CallbackAdvisory(unittest.TestCase):
+    def test_stale_connected_snapshot_does_not_advertise_current_loft_readiness(self):
+        startup = creo_startup.CreoStartup()
+        startup._publish("ready", "fixture", shared=False, verified_at="2000-01-01T00:00:00+00:00")
+        with (
+            patch.object(creo_startup.bridge, "channel_health", return_value={}),
+            patch.object(startup, "_callback_advisory_status") as callback,
+        ):
+            status = startup.status()
+        callback.assert_not_called()
+        self.assertIsNone(status["current_connected"])
+        self.assertNotIn("callback_advisory", status)
+
     def test_stale_cached_callback_runtime_is_not_reported_ready(self) -> None:
         """BUG-219: session_status/startup must validate binding via callback_admission_status."""
         artifacts = {"artifact_status": "prepared", "registry_file": "x"}

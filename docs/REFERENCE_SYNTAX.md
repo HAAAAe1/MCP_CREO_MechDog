@@ -227,6 +227,28 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
  "guides": ["guide_left", "guide_right"]}
 ```
 
+**离线检查放样引用（FEAT-086 开发分支）**。调用 `creo_surface_loft` 时显式指定 `mode="preflight_references"`，传入同一零件、同一修订的端点快照。下面的两段曲线在 `[5,1,0]` 相接，第二段按反向使用。两个截面均有端点证据，预期 `status="passed"`、第一截面 `junction_gaps_mm=[0.0]`。模式只计算模型坐标系下的端点距离与连接关系，不连接 Creo。
+
+```json
+{
+  "model_id": "example_part",
+  "expected_revision": 1,
+  "label": "offline_loft",
+  "mode": "preflight_references",
+  "sections": [{"kind":"curve_chain","ids":[0,1]}, {"kind":"edge","id":0}],
+  "reference_snapshot": {
+    "model_id":"example_part", "revision":1, "tolerance_mm":0.01,
+    "geometry":[
+      {"curve_id":0,"endpoints_mm":[[0,0,0],[5,1,0]]},
+      {"curve_id":1,"endpoints_mm":[[10,0,0],[5,1,0]]},
+      {"edge_id":0,"endpoints_mm":[[0,0,5],[10,0,5]]}
+    ]
+  }
+}
+```
+
+每条链的 `ids` 按绘制顺序列出曲线 ID。独立边使用 `kind="edge"`，即使编号与曲线相同也可区分。可直接复用空间曲线回执的 `endpoints_mm` 或面组测量的 `open_edge_records` 行。部分位置只有草绘标签和开放声明时，回执用 `status="incomplete"`、`measured_positions` 和 `total_positions` 表明端点覆盖情况。断链、分叉或缺少所引用的几何返回 `findings`。当前宿主可用性、曲线内部形状、导线是否穿过截面及原生再生仍须另验。CLI 可用 `python -m creo_mechdog.loft_chain_preflight --example` 查看包含 `sections` 和 `guides` 的完整输入，再传 JSON 文件路径或 `-` 从标准输入检查。
+
 `creo_surface_loft`（`surface_loft`）自 0.18.3 起公开，**取代**了「多截面放样未发布」的旧说法：2—32 个截面草图按提交顺序建一张边界混合曲面，两截面为直纹（`interpolation="straight"`），三截面及以上由内核拟合成一张光滑面，必须显式 `interpolation="smooth"`。`guides` 是可选第二方向：2—8 个草图、每条恰好一条非复合曲线、不得与截面重复；只给一条导线在校验层直接拒绝（实测单条 2DIR 曲线能建特征但不再生）。导线是否穿过截面由内核判定，不穿过就再生失败而不是被忽略。`creo_loft` 本身仍只接受 `mode="add"`，`mode="surface"`、`cut` 与 `new_body=true` 都在入队前拒绝，实体放样与曲面放样是两条独立路线。
 
 **`creation_route`（BUG-120）**：省略或传 `element_tree` 时保持上面的 2—32 截面、2—8 导线与边界条件语义。`resident_panel` 是 Creo 10 / release 42 的独立后端。0.28.0 的认证 profile 是 `creo10-bbl-candidate-2`（仅第一方向 2—8 个草图标签）；2026-11-19 起公开认证 profile 为 `creo10-bbl-candidate-3`（candidate-2 的超集，后者保留为独立认证记录）：第一方向 **2—8 个 MCP 自有草图标签**（每个标签一条开放非复合曲线），或把一个只在首/末的收敛点 `{"kind":"datum_point_feature","label":"..."}` 作为端点（每个放样最多一个）；可选第二方向 **2—8 条导线**；单次最多 **11 个位置**（7 曲线 + 1 点 + 3 导线的上限；已分别验收 7 曲线 + 3 导线 = 10 与 7 曲线 + 1 点 = 8）；2 截面直纹，3 截面及以上需 `interpolation="smooth"`；不接受边界条件或模板。**点与导线不能同时出现在一个特征里**：Creo 10 在该组合上选择成功后再生失败，所以点收敛段要作为共享末截面的第二个放样提交（两段式球鼻艏实例见 [BUG-120](work-items/BUG-120.md) T-D）。它需要已部署并注册的 panel callback（protocol 4 / loader ABI 2），缺 profile、部署不匹配或形式超出认证范围时在**提交前**拒绝（profile 没有 `second_direction_macro` 时，带 `guides` 的请求不会建作业），**不回退** `element_tree`。`creo10-bbl-candidate-1` 仍是未认证录制件，仅供开发驱动 `CREO_MECHDOG_PANEL_CANDIDATE` 使用。

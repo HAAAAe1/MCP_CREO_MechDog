@@ -493,6 +493,7 @@ def _panel_route_document(identity: object, callback_runtime: object = None) -> 
     # it either, so disclosure must not call the route ready.
     release = panel_profiles.host_release(identity)
     profile_ready = bool(profile is not None and release == profile.release_numeric)
+    document["profile"]["matches_host_release"] = None if release is None else profile_ready
     callback_ready = True
     if callback_runtime is not None:
         cb_readiness = (
@@ -501,6 +502,8 @@ def _panel_route_document(identity: object, callback_runtime: object = None) -> 
             else "unknown"
         )
         document["callback_readiness"] = cb_readiness
+        if isinstance(callback_runtime, dict) and callback_runtime.get("next_action"):
+            document["callback_next_action"] = callback_runtime["next_action"]
         callback_ready = cb_readiness == "ready"
     document["runtime_ready"] = bool(
         feature and feature["available"] and profile_ready and callback_ready
@@ -519,10 +522,10 @@ def _panel_route_document(identity: object, callback_runtime: object = None) -> 
                 f"release_numeric={profile.release_numeric}, but this host reports {release}"
             )
         else:
+            next_action = document.get("callback_next_action") or "query creo_callback_status"
             document["reason"] = (
                 f"resident callback readiness is {document.get('callback_readiness', 'unknown')!r}; "
-                "query creo_callback_status and start the registered auxiliary application in Creo "
-                "before calling resident_panel"
+                f"{next_action}"
             )
     return document
 
@@ -673,6 +676,7 @@ def project_worker_availability(
             "status": "not_ready",
             "element_tree_status": tree_admission.get("status"),
             "resident_panel_callback_readiness": panel_doc.get("callback_readiness", "unknown"),
+            "resident_panel_profile_matches": panel_doc["profile"]["matches_host_release"],
             "check_tool": "creo_callback_status",
             "reason": panel_doc.get("reason") or tree_admission.get("reason"),
         }

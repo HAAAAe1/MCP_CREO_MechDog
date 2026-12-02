@@ -225,6 +225,25 @@ async def main(
             report["environment"] = environment.structured_content
             if offline:
                 report["environment_uses_fixture"] = True
+                from creo_mechdog.loft_chain_preflight import example
+
+                snapshot = example()
+                args = {
+                    "model_id": snapshot["model_id"],
+                    "expected_revision": snapshot["revision"],
+                    "label": "offline_loft",
+                    "sections": snapshot.pop("sections"),
+                    "guides": snapshot.pop("guides"),
+                    "mode": "preflight_references",
+                    "reference_snapshot": snapshot,
+                }
+                reply = await client.call_tool("creo_surface_loft", args)
+                assert not reply.is_error, reply
+                checked = reply.structured_content
+                assert checked["status"] == "passed" and checked["live_verified"] is False, checked
+                assert checked["sections"][0]["members"][1]["reversed"] is True, checked
+                assert "job_id" not in checked, checked
+                report["loft_reference_preflight_verified"] = True
             assert "ready_to_build" in report["environment"], report["environment"]
             if skip_session:
                 report["session"] = {

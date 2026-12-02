@@ -451,6 +451,18 @@ class SurfaceLoftOp(StrictModel):
     # the dumped plan of every earlier request byte-identical.
     accept_unverified_completion: bool | None = None
 
+    @field_validator("sections", "guides", mode="after")
+    @classmethod
+    def curve_chains_require_offline_preflight(cls, values, info):
+        for index, value in enumerate(values):
+            if isinstance(value, dict) and value.get("kind") == "curve_chain":
+                raise ValueError(
+                    f"surface_loft {info.field_name}[{index}] is a multi-curve chain. "
+                    "Use creo_surface_loft mode='preflight_references' to check its endpoints; "
+                    "native creation with curve_chain is not verified on either route."
+                )
+        return values
+
     @model_validator(mode="after")
     def resident_panel_is_a_curve_subset(self):
         # BUG-120/D1 stage A: the panel route replays the recorded boundary-blend
