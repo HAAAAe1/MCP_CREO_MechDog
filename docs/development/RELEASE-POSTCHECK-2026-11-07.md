@@ -13,6 +13,20 @@
 
 种子包 SHA256 为 `17585e9f766afc94a4bee9ed1fa8119fe8ad02934444db594769826170d94386`（30 文件 / 12 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.55.0)
 
+### v0.55.0 发布后核对
+
+（2026-12-02）
+
+- 发布记录：Release `466124286`（`RE_kwDOU_ueTM4byH3-`，非 draft、非 prerelease），发布时间 `2026-12-02T10:19:54Z`（`2026-12-02T18:19:54+08:00`），附注标签 `v0.55.0`（`d1d53f7915652f50c8cef77314576a917d9accae`）-> 主干提交 `d5b9ad764d07e4ae7cea2a27f43f020e78cceb00`。
+- 远端核对：经 `gh release download v0.55.0 --dir build/release-assets/v0.55.0 --clobber` 下载全部四件附件后执行 `tools/check_release_assets.py --tag v0.55.0 --version 0.55.0 --dir build/release-assets/v0.55.0 --body-file build/release-0.55.0/release-body.md`，退出码 0（`local_verified: four assets present; both sidecars match (version 0.55.0); release body self-proof verified`）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.55.0-source.zip` | 12,201,450 | `3fe86277b3bb75c2a42b12d806665f08b9a14765f912062af0cfe77158fa8d48` |
+| `MCP_CREO_MechDog-0.55.0-source.zip.sha256` | 101 | `4b6fc4198c231d519d8c98193babc0adb7a146b0ccba6a59713ecfa008432cae` |
+| `MCP_CREO_MechDog-0.55.0-seed-library.zip` | 672,494 | `17585e9f766afc94a4bee9ed1fa8119fe8ad02934444db594769826170d94386` |
+| `MCP_CREO_MechDog-0.55.0-seed-library.zip.sha256` | 107 | `765e6d03c5cf61dde50d55c00596c1f4445832ef1d268f0364af84aa443219a5` |
+
 ## v0.54.2（2026-12-02，打包时点）
 
 交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)
