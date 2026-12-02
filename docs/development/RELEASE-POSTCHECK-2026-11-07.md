@@ -13,6 +13,22 @@
 
 种子包 SHA256 为 `1bd411e35dd28b558a7d959e229a218b74792d197e9c8e45b178536933e4e30e`（24 文件 / 9 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.54.2)
 
+### v0.54.2 发布后核对
+
+（2026-12-02）
+
+- 发布记录：Release `465768610`（`RE_kwDOU_ueTM4bwxCi`，非 draft、非 prerelease），发布时间 `2026-12-02T03:22:36Z`（`2026-12-02T11:22:36+08:00`），附注标签 `v0.54.2` -> 主干提交 `b22e50c4fb661e3533fe1dacc6eb066c688f3132`。
+- 远端核对：因 `check_release_assets.py` 内置 30 秒下载超时，改用 `gh release download v0.54.2 --dir build/release-assets/v0.54.2 --clobber` 独立下载四件附件后执行 `tools/check_release_assets.py --tag v0.54.2 --version 0.54.2 --dir build/release-assets/v0.54.2 --body-file build/release-0.54.2/release-body.md`，退出码 0（`local_verified: four assets present; both sidecars match (version 0.54.2); release body self-proof verified`）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.54.2-seed-library.zip` | 493442 | `1bd411e35dd28b558a7d959e229a218b74792d197e9c8e45b178536933e4e30e` |
+| `MCP_CREO_MechDog-0.54.2-seed-library.zip.sha256` | 107 | `dafe0275f60a25a8ac3dec654e09224c63b910214e6616cb2005bb07ea6e82db` |
+| `MCP_CREO_MechDog-0.54.2-source.zip` | 11974809 | `82b2a4b57ec310a383b0a3040669980442155ce4bbd5ac85e86eeb34baeddf6b` |
+| `MCP_CREO_MechDog-0.54.2-source.zip.sha256` | 101 | `45ca073b8f26e8288708456223af1d874edf705d44b1eb2a1333a8a3e8eeea95` |
+
+- 未测范围：Creo 9 / 12.4 本机实机、WorkBuddy 黑盒验收与 DEV-075 解压源码包独立单测未在本轮另行执行；`BUG-217` 仍处于 `仍需修复` 状态。
+
 ## v0.54.1（2026-12-01，打包时点）
 
 交付 [BUG-216](../work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](../work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](../work-items/BUG-219.md) `creo_session_status` 与 `creo_callback_status` 回调就绪状态口径统一。[版本说明](../release-notes/RELEASE_NOTES_0.54.1.md) · [发布记录](../validation/RELEASE-0.54.1.md)
