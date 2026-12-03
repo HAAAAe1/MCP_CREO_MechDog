@@ -548,7 +548,10 @@ async def creo_get_job(
         Field(
             description=(
                 "Compact-only list of result block names to retain (e.g. "
-                '["operations", "inspection_summary", "preview"]). An empty array [] omits '
+                '["operations", "inspection_summary", "preview"]). Recommended for concise '
+                'polling: detail="compact", sections=["inspection_summary"] (keeps status, '
+                "revision, volume, area, CG, bounding_box and saved_file_reloaded_and_verified "
+                "without large operation dumps). An empty array [] omits "
                 'inspection_summary as well; include "inspection_summary" explicitly when you '
                 "need volume/bounding_box. "
                 'Requires detail="compact" (rejected when detail="full").'

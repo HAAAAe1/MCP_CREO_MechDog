@@ -316,6 +316,30 @@ class Arc(Circle):
     # clockwise. The default keeps every legacy request's geometry unchanged.
     dir: Annotated[int, BeforeValidator(_strict_arc_dir)] = 1
 
+    @model_validator(mode="before")
+    @classmethod
+    def _hint_arc_field_names(cls, data: Any) -> Any:
+        # BUG-235: give direct field-name suggestions for common arc typos
+        # instead of opaque "Extra inputs are not permitted".
+        if not isinstance(data, dict):
+            return data
+        aliases = {
+            "start_deg": "start_angle (degrees)",
+            "end_deg": "end_angle (degrees)",
+            "direction": "dir (1 for ccw, -1 for cw)",
+            "clockwise": "dir (-1 for cw, 1 for ccw)",
+            "ccw": "dir (1 for ccw, -1 for cw)",
+        }
+        hints = [f"'{k}' -> use {aliases[k]}" for k in sorted(data) if k in aliases]
+        if hints:
+            raise ValueError(
+                "Unknown arc field(s): "
+                + "; ".join(hints)
+                + ". Valid arc fields: type, name, center, radius, start_angle, end_angle, "
+                "sweep_deg, start, end, dir, construction"
+            )
+        return data
+
     @model_validator(mode="after")
     def span(self):
         if self.start is not None or self.end is not None:

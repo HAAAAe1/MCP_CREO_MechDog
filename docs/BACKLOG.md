@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **339**（BUG **180**、FEAT **113**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **341**（BUG **182**、FEAT **113**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 141 |
+| 已有修复但待验收 | 143 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -77,6 +77,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-235](work-items/BUG-235.md) | P2 | 已有修复但待验收 | 0.56.0 | `Arc` 校验对 `start_deg`/`end_deg`/`direction`/`clockwise`/`ccw` 直接建议 `start_angle`/`end_angle`/`dir`，字典 `plane.reference` 报错补充 `"XY"|"XZ"|"YZ" + offset` 快捷写法提示；单测通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-236](work-items/BUG-236.md) | P3 | 已有修复但待验收 | 0.56.0 | `creo_get_job.sections` 描述明确推荐 `detail="compact", sections=["inspection_summary"]` 精简轮询组合；单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-230](work-items/BUG-230.md) | P1 | 已有修复但待验收 | 0.56.0 | `axis_pattern`/`linear_pattern` 纳入 `material_op` 回传 `volume_before_mm3`/`volume_after_mm3`/`volume_delta_mm3`/`regen_method`，`identical` 产生 `~count*V` 时输出 `non_merged_overlap_warning`，schema 与工具说明明确 `general` 合并语义；Creo 10 实机（`f508a13c`/`f314f3bd`/`f767c182`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-231](work-items/BUG-231.md) | P1 | 已有修复但待验收 | 0.56.0 | `generic_round` 新增 `ScopedSelectorInspectionCache` 一次性预解析全部 `geometry_selector`（消除多组 48× 重复全量巡检）、`probe_round_references` 补阶段心跳、`RoundOp`/`creo_round` 新增 `reference_mode="sequential"`；Creo 10 实机 4 边串行圆角（`82320a96`，9.63 s，`-231.770 mm³`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-232](work-items/BUG-232.md) | P1 | 已有修复但待验收 | 0.56.0 | `full_circle: true` 严格校验命中同圆弧总包角 ≥359°，截断弧直接拒收并列实测包角/弧长与周长对比，命中时回显 `length_mm`/`sweep_deg`/`is_closed`/`is_full_circle`；Creo 10 实机（`5d80d0b0` 整圆通过、`f389ba78` 321.06° 截断弧拒绝）通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |

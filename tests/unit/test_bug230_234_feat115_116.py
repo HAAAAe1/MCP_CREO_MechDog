@@ -227,6 +227,55 @@ class Bug230To234Feat115To116Tests(unittest.TestCase):
         ):
             self.assertIn(key, props)
 
+    def test_bug235_arc_and_plane_field_suggestions(self) -> None:
+        with self.assertRaises(Exception) as ctx1:
+            validate_operations(
+                [
+                    {
+                        "op": "sketch",
+                        "label": "sk1",
+                        "plane": "XY",
+                        "entities": [
+                            {
+                                "type": "arc",
+                                "name": "a1",
+                                "center": [0, 0],
+                                "radius": 10,
+                                "start_deg": 0,
+                                "end_deg": 180,
+                                "direction": "ccw",
+                            }
+                        ],
+                    }
+                ]
+            )
+        msg1 = str(ctx1.exception)
+        self.assertIn("start_angle", msg1)
+        self.assertIn("end_angle", msg1)
+        self.assertIn("dir", msg1)
+
+        with self.assertRaises(Exception) as ctx2:
+            validate_operations(
+                [
+                    {
+                        "op": "sketch",
+                        "label": "sk2",
+                        "plane": {"origin": [0, 0, 0], "normal": [0, 1, 0]},
+                        "entities": [
+                            {"type": "circle", "name": "c1", "center": [0, 0], "radius": 5}
+                        ],
+                    }
+                ]
+            )
+        msg2 = str(ctx2.exception)
+        self.assertIn("requires a {kind:...} support selection", msg2)
+        self.assertIn('plane="XY"|"XZ"|"YZ"', msg2)
+
+    def test_bug236_get_job_sections_recommends_inspection_summary(self) -> None:
+        tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+        desc = tools["creo_get_job"].input_schema["properties"]["sections"]["description"]
+        self.assertIn('sections=["inspection_summary"]', desc)
+
 
 if __name__ == "__main__":
     unittest.main()
