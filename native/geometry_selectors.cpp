@@ -627,13 +627,23 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                 if (!selector_point_on_arc(arc, point, mm_scale, tolerance))
                     continue;
             }
+            const double pi = 3.14159265358979323846;
+            const double start_angle = arc.value("start_angle", 0.0);
+            const double end_angle = arc.value("end_angle", 0.0);
+            const double sweep_rad = fabs(end_angle - start_angle);
+            const double sweep_deg = sweep_rad * 180.0 / pi;
+            const double length_mm = arc_radius * sweep_rad;
+            const bool is_closed = sweep_deg >= 359.0;
             matches.push_back(edge["id"].get<int>());
             matched_centers.push_back(arc_center);
             matched_radii.push_back(arc_radius);
             matched_normals.push_back(arc_axis);
             matched.push_back({{"id", edge["id"]},
                                {"radius_mm", arc_radius},
-                               {"center_error_mm", selector_component_error(arc_center, center)}});
+                               {"center_error_mm", selector_component_error(arc_center, center)},
+                               {"length_mm", length_mm},
+                               {"sweep_deg", sweep_deg},
+                               {"is_closed", is_closed}});
         }
     } else {
         V expected[2] = {vec(selector.contains("endpoints_mm") ? selector.at("endpoints_mm").at(0)
@@ -737,6 +747,47 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
     const bool seam_point_hit = selector.contains("point_mm");
     const bool resolved_same_circle =
         matches.size() > 1 && same_circle && (full_circle_opt_in || seam_point_hit);
+    double total_sweep_deg = 0.0;
+    double total_length_mm = 0.0;
+    if (circular && (matches.size() == 1 || same_circle)) {
+        for (const auto &candidate : matched) {
+            total_sweep_deg += candidate.value("sweep_deg", 0.0);
+            total_length_mm += candidate.value("length_mm", 0.0);
+        }
+    }
+    const bool circle_is_full =
+        circular && (matches.size() == 1 || same_circle) && total_sweep_deg >= 359.0;
+    // BUG-232: full_circle:true must reject trimmed/partial arcs whose total
+    // angular sweep does not close a 360 deg circle instead of silently
+    // returning a partial edge.
+    if (full_circle_opt_in && (matches.size() == 1 || same_circle) && !circle_is_full) {
+        const double expected_circ =
+            2.0 * 3.14159265358979323846 * selector["radius_mm"].get<double>();
+        outcome.matched = false;
+        outcome.diagnostic = {{"target", "edge"},
+                              {"form", form},
+                              {"coordinate_space", "model"},
+                              {"tolerance_mm", tolerance},
+                              {"candidate_count", candidates},
+                              {"matched_ids", J(matches)},
+                              {"matched", matched},
+                              {"full_circle", true},
+                              {"is_full_circle", false},
+                              {"total_sweep_deg", total_sweep_deg},
+                              {"total_length_mm", total_length_mm},
+                              {"expected_full_circumference_mm", expected_circ}};
+        char buf[384];
+        snprintf(buf, sizeof(buf),
+                 "geometry_selector edge circular with full_circle=true found only partial "
+                 "arc(s) (ids %s, total_sweep_deg=%.2f, total_length_mm=%.3f vs full "
+                 "circumference %.3f mm); the circle is trimmed or interrupted by adjacent "
+                 "geometry. Omit full_circle (or set full_circle=false) or pass "
+                 "{kind:'edge',id:%d} directly if you want the partial arc",
+                 selector_id_list(matches).c_str(), total_sweep_deg, total_length_mm, expected_circ,
+                 *std::min_element(matches.begin(), matches.end()));
+        outcome.error = buf;
+        return outcome;
+    }
     int nearest_id = -1;
     double nearest_error = std::numeric_limits<double>::infinity();
     double second_error = nearest_error;
@@ -765,6 +816,21 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                               {"tolerance_mm", tolerance}};
         if (selector.contains("on_face"))
             outcome.diagnostic["on_face"] = selector.at("on_face");
+        if (circular) {
+            for (const auto &candidate : matched) {
+                if (candidate.value("id", -1) == chosen) {
+                    outcome.diagnostic["length_mm"] = candidate.value("length_mm", 0.0);
+                    outcome.diagnostic["sweep_deg"] = candidate.value("sweep_deg", 0.0);
+                    outcome.diagnostic["is_closed"] = candidate.value("is_closed", false);
+                    break;
+                }
+            }
+            outcome.diagnostic["is_full_circle"] = circle_is_full;
+            if (matches.size() > 1 && same_circle) {
+                outcome.diagnostic["total_sweep_deg"] = total_sweep_deg;
+                outcome.diagnostic["total_length_mm"] = total_length_mm;
+            }
+        }
         if (resolved_nearest) {
             outcome.diagnostic["matched_ids"] = J(matches);
             outcome.diagnostic["ambiguity_resolution"] = "nearest";

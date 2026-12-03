@@ -1705,6 +1705,32 @@ static J inspection(bool require_healthy) {
 static bool occurrence_placement_available = false;
 static ProMatrix occurrence_placement = {};
 
+// BUG-231: cache one non-mutating inspection(false) across a batch of
+// geometry_selector resolutions (e.g. multi-reference round) so resolving N
+// selectors does not re-traverse the entire solid N times.
+static const J *selector_inspection_cache = nullptr;
+struct ScopedSelectorInspectionCache {
+    const J *prev;
+    J owned;
+    bool active = false;
+    ScopedSelectorInspectionCache() : prev(selector_inspection_cache) {
+    }
+    void prime() {
+        if (!active) {
+            owned = inspection(false);
+            selector_inspection_cache = &owned;
+            active = true;
+        }
+    }
+    void clear() {
+        selector_inspection_cache = prev;
+        active = false;
+    }
+    ~ScopedSelectorInspectionCache() {
+        selector_inspection_cache = prev;
+    }
+};
+
 static ProSelection resolve(const J &r) {
     // BUG-094 backstop: fail with a clear message instead of a JSON missing-key error.
     if (!r.is_object() || !r.contains("kind") || !r["kind"].is_string())
@@ -1738,7 +1764,7 @@ static ProSelection resolve(const J &r) {
             throw std::runtime_error(
                 "geometry_selector cannot convert the model length unit to millimetres; pass an "
                 "explicit geometry id from creo_inspect_model instead");
-        J state = inspection(false);
+        J state = selector_inspection_cache ? *selector_inspection_cache : inspection(false);
         if (selector.contains("feature")) {
             ProFeature owner = feature(selector.at("feature"));
             J surface_items = J::array();
@@ -1912,7 +1938,7 @@ static ProSelection resolve(const J &r) {
                 datum_list.push_back({{"id", p.id}, {"normal", xyz(p.n)}, {"origin", xyz(p.o)}});
             candidates = datum_list;
         } else {
-            J state = inspection(false);
+            J state = selector_inspection_cache ? *selector_inspection_cache : inspection(false);
             datum_list = state["datum_planes"];
             candidates = state["surfaces"];
         }
@@ -5394,8 +5420,37 @@ static J extrude_or_revolve(const J &op, bool revolve) {
             staged["revolve_axis_plane_relation"] =
                 revolve_axis_plane_relation(op, revolve_axis_id, revolve_axis_code);
             stage_operation_result(staged);
-        } else
+        } else {
+            // BUG-233: precheck that an MCP-created sketch actually contains a
+            // user construction centerline when revolve omits an explicit axis,
+            // avoiding opaque ProFeatureWithoptionsCreate=-1 ("cause is not determined").
+            if (!sketch_points_axis && op["sketch"].is_string()) {
+                const J *sketch_meta = alias_entry(op["sketch"].get<std::string>());
+                if (sketch_meta && sketch_meta->contains("geometry") &&
+                    sketch_meta->at("geometry").is_array()) {
+                    int drawn_centerlines = 0;
+                    for (const J &e : sketch_meta->at("geometry")) {
+                        if (e.is_object() && e.value("type", "") == "centerline")
+                            ++drawn_centerlines;
+                    }
+                    if (sketch_meta->contains("revolve_centerline_id") &&
+                        sketch_meta->at("revolve_centerline_id").is_number_integer())
+                        ++drawn_centerlines;
+                    if (drawn_centerlines == 0) {
+                        ProElementFree(&root);
+                        throw std::runtime_error(
+                            "REVOLVE_AXIS_MISSING: revolve without an explicit axis requires a "
+                            "construction centerline in sketch '" +
+                            op["sketch"].get<std::string>() +
+                            "' (found 0 user centerlines). Add a {\"type\":\"centerline\",...} "
+                            "entity to the sketch or pass an explicit axis (e.g. "
+                            "{\"kind\":\"sketch_points\",\"points\":[[u1,v1],[u2,v2]]} or a "
+                            "datum axis).");
+                    }
+                }
+            }
             integer(root, PRO_E_REVOLVE_AXIS_OPT, PRO_REV_AXIS_INT_REF);
+        }
         ProElement angles = node(root, PRO_E_REV_ANGLE), from = node(angles, PRO_E_REV_ANGLE_FROM),
                    to = node(angles, PRO_E_REV_ANGLE_TO);
         integer(from, PRO_E_REV_ANGLE_FROM_TYPE, PRO_REV_ANG_FROM_NONE);
@@ -6401,11 +6456,11 @@ static bool feature_is_healthy_active(ProFeature *f) {
     return true;
 }
 
-// FEAT-079: when a multi-reference round/chamfer fails, isolate which individual
-// reference(s) cannot regenerate so the caller does not have to manually bisect.
+// FEAT-079 / BUG-231: when a multi-reference round/chamfer fails, isolate which
+// individual reference(s) cannot regenerate while emitting substage heartbeats
+// and reusing pre-resolved concrete ids (no repeated full-model inspections).
 template <typename TreeBuilder>
-static J probe_round_references(const J &op, TreeBuilder &&build_tree) {
-    const J &refs = op.at("references");
+static J probe_round_references(const J &refs, const J &orig_refs, TreeBuilder &&build_tree) {
     const size_t total = refs.size();
     const size_t limit = std::min<size_t>(total, 20);
     J failed_indices = J::array();
@@ -6416,6 +6471,7 @@ static J probe_round_references(const J &op, TreeBuilder &&build_tree) {
                 {"total_references", (int)total},
                 {"failed_indices", failed_indices}};
     for (size_t i = 0; i < limit; ++i) {
+        generic_substage("round_probe_" + std::to_string(i + 1) + "_of_" + std::to_string(limit));
         bool ok = false;
         ProElement probe_root = nullptr;
         ProFeature probe_feat = {};
@@ -6457,7 +6513,7 @@ static J probe_round_references(const J &op, TreeBuilder &&build_tree) {
                 {"failed_indices", failed_indices}};
     if (first_failed >= 0) {
         report["failed_reference_index"] = first_failed;
-        report["failed_reference"] = refs[(size_t)first_failed];
+        report["failed_reference"] = orig_refs[(size_t)first_failed];
     }
     return report;
 }
@@ -6983,12 +7039,68 @@ static J measure_g2_round_verification(ProFeature &f, double mm_scale) {
 }
 
 static J generic_round(const J &op, bool chamfer) {
-    reject_duplicate_round_circles(op, chamfer);
+    // BUG-231: pre-resolve all geometry_selector references ONCE against a
+    // single cached inspection(false) snapshot so an N-reference round does not
+    // run 6*N full-model inspections across duplicate-circle check, tree build,
+    // edge diagnostics, and failure probing.
+    auto ref_uses_selector = [](const J &r) {
+        return r.is_object() && r.value("kind", "") == "geometry_selector";
+    };
+    bool has_selector = false;
+    for (const auto &refs : op.at("references")) {
+        if (refs.contains("edge") && ref_uses_selector(refs.at("edge")))
+            has_selector = true;
+        if (refs.contains("surfaces") && refs.at("surfaces").is_array()) {
+            for (const auto &sr : refs.at("surfaces"))
+                if (ref_uses_selector(sr))
+                    has_selector = true;
+        }
+    }
+    J resolved_refs = J::array();
+    {
+        ScopedSelectorInspectionCache sel_cache;
+        if (has_selector)
+            sel_cache.prime();
+        auto resolve_to_concrete = [](const J &r, const char *fallback_kind) -> J {
+            if (!r.is_object() || r.value("kind", "") != "geometry_selector")
+                return r;
+            ProSelection s = resolve(r);
+            ProModelitem mi = {};
+            ProError code = ProSelectionModelitemGet(s, &mi);
+            ProSelectionFree(&s);
+            if (code == PRO_TK_NO_ERROR) {
+                if (mi.type == PRO_EDGE)
+                    return {{"kind", "edge"}, {"id", mi.id}};
+                if (mi.type == PRO_SURFACE)
+                    return {{"kind", "surface"}, {"id", mi.id}};
+            }
+            return {{"kind", fallback_kind}, {"id", mi.id}};
+        };
+        for (const auto &refs : op.at("references")) {
+            J item = refs;
+            if (item.contains("edge"))
+                item["edge"] = resolve_to_concrete(item.at("edge"), "edge");
+            if (item.contains("surfaces") && item.at("surfaces").is_array() &&
+                item.at("surfaces").size() == 2) {
+                item["surfaces"] =
+                    J::array({resolve_to_concrete(item.at("surfaces")[0], "surface"),
+                              resolve_to_concrete(item.at("surfaces")[1], "surface")});
+            }
+            resolved_refs.push_back(std::move(item));
+        }
+        sel_cache.clear();
+    }
+    J resolved_op = op;
+    resolved_op["references"] = resolved_refs;
+    reject_duplicate_round_circles(resolved_op, chamfer);
     const bool angle_chamfer = chamfer && op.contains("angle_deg");
     const bool two_distance_chamfer = chamfer && op.contains("distance_1");
     const bool curvature_continuous = !chamfer && op.value("curvature_continuous", false);
     const bool propagate_chain = chamfer && op.value("propagate", "single") == "chain";
-    const bool multi_ref = op.at("references").size() > 1;
+    const std::string reference_mode =
+        !chamfer ? op.value("reference_mode", std::string("single_feature"))
+                 : std::string("single_feature");
+    const bool multi_ref = resolved_refs.size() > 1;
     const MillimeterScale rnd_scale =
         length_scale_to_mm((ProMdl)board, inspect_length_units(board));
     const double mm_scale = rnd_scale.known ? rnd_scale.scale : 1.0;
@@ -7024,8 +7136,6 @@ static J generic_round(const J &op, bool chamfer) {
                 ProSelectionFree(&b);
             } else {
                 integer(r, PRO_E_RNDCH_REFERENCE_TYPE, PRO_ROUND_REF_EDGE);
-                ProSelection e = resolve(refs.at("edge"));
-                ProSelectionFree(&e);
                 curve_collection_with_propagation(node(r, PRO_E_STD_CURVE_COLLECTION_APPL),
                                                   J::array({refs.at("edge")}), propagate_chain);
             }
@@ -7053,7 +7163,89 @@ static J generic_round(const J &op, bool chamfer) {
         node(root, PRO_E_RNDCH_TRANSITIONS);
         return root;
     };
-    ProElement root = build_round_tree(op.at("label").get<std::string>(), op.at("references"));
+    if (!chamfer && reference_mode == "sequential" && multi_ref) {
+        const std::string base_label = op.at("label").get<std::string>();
+        J seq_ids = J::array();
+        J per_ref = J::array();
+        ProFeature first_feat = {};
+        int total_created_surfaces = 0;
+        double total_created_area_mm2 = 0.0;
+        for (size_t i = 0; i < resolved_refs.size(); ++i) {
+            generic_substage("round_sequential_" + std::to_string(i + 1) + "_of_" +
+                             std::to_string(resolved_refs.size()));
+            const std::string feat_name =
+                i == 0 ? base_label : base_label + "_" + std::to_string(i + 1);
+            ProElement seq_root = build_round_tree(feat_name, J::array({resolved_refs[i]}));
+            ProFeature sf = {};
+            bool sf_ok = false;
+            std::string sf_err;
+            try {
+                sf = create(seq_root);
+                sf_ok = true;
+            } catch (const std::exception &ex) {
+                sf_err = ex.what();
+            } catch (ProError code) {
+                sf_err =
+                    "ProFeatureWithoptionsCreate failed with code " + std::to_string((int)code);
+            }
+            ProElementFree(&seq_root);
+            bool sf_healthy = sf_ok && feature_is_healthy_active(&sf);
+            if (!sf_healthy && sf_ok) {
+                ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+                sf_healthy = feature_is_healthy_active(&sf);
+            }
+            if (!sf_healthy) {
+                J diag = {{"reference_mode", "sequential"},
+                          {"failed_reference_index", (int)i},
+                          {"failed_reference", op.at("references")[i]},
+                          {"per_reference_results", per_ref}};
+                if (sf.id > 0) {
+                    ProFeatStatus st = PRO_FEAT_INVALID;
+                    if (ProFeatureStatusGet(&sf, &st) == PRO_TK_NO_ERROR) {
+                        diag["feature_status"] = (int)st;
+                        diag["feature_status_name"] = round_feat_status_name(st);
+                    }
+                    delete_feature_quiet(sf.id);
+                }
+                J edge_diags = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
+                if (!edge_diags.empty())
+                    diag["edge_diagnostics"] = std::move(edge_diags);
+                stage_operation_result({{"round_failure", diag},
+                                        {"failed_reference_index", (int)i},
+                                        {"failed_reference", op.at("references")[i]}});
+                std::string base =
+                    sf_err.empty() ? "round sequential reference failed regeneration" : sf_err;
+                throw std::runtime_error(base +
+                                         " at sequential reference_index=" + std::to_string(i) +
+                                         " of " + std::to_string(resolved_refs.size()));
+            }
+            if (i == 0)
+                first_feat = sf;
+            seq_ids.push_back(sf.id);
+            J metrics = collect_created_surface_metrics(sf, mm_scale, false);
+            total_created_surfaces += metrics.value("created_surface_count", 0);
+            if (metrics.contains("created_surface_area_mm2") &&
+                metrics["created_surface_area_mm2"].is_number())
+                total_created_area_mm2 += metrics["created_surface_area_mm2"].get<double>();
+            per_ref.push_back(
+                {{"index", (int)i},
+                 {"feature_id", sf.id},
+                 {"feature_name", feat_name},
+                 {"status", "succeeded"},
+                 {"created_surface_count", metrics.value("created_surface_count", 0)}});
+        }
+        remember(op, first_feat, {{"sequential_feature_ids", seq_ids}});
+        J details = {{"size", op.at("size")},
+                     {"reference_mode", "sequential"},
+                     {"sequential_feature_ids", seq_ids},
+                     {"per_reference_results", per_ref},
+                     {"created_surface_count", total_created_surfaces},
+                     {"created_surface_area_mm2", total_created_area_mm2}};
+        if (curvature_continuous)
+            details["curvature_continuous"] = true;
+        return details;
+    }
+    ProElement root = build_round_tree(op.at("label").get<std::string>(), resolved_refs);
     ProFeature f = {};
     bool created_ok = false;
     std::string create_err;
@@ -7084,11 +7276,11 @@ static J generic_round(const J &op, bool chamfer) {
                 diag["feature_incomplete"] = (inc == PRO_B_TRUE);
             delete_feature_quiet(f.id);
         }
-        J edge_diags = diagnose_round_edges(op.at("references"), mm_scale);
+        J edge_diags = diagnose_round_edges(resolved_refs, mm_scale);
         if (!edge_diags.empty())
             diag["edge_diagnostics"] = std::move(edge_diags);
         if (multi_ref) {
-            J probe = probe_round_references(op, build_round_tree);
+            J probe = probe_round_references(resolved_refs, op.at("references"), build_round_tree);
             diag.update(probe);
             J staged = {{"round_failure", diag}};
             std::string suffix;
@@ -7100,7 +7292,8 @@ static J generic_round(const J &op, bool chamfer) {
                          ", failed_indices=" + probe["failed_indices"].dump();
             } else {
                 suffix = "; all " + std::to_string(probe["probed_count"].get<int>()) +
-                         " references succeeded individually (interaction conflict between sets)";
+                         " references succeeded individually (interaction conflict between sets" +
+                         (chamfer ? ")" : "; retry with reference_mode='sequential')");
             }
             stage_operation_result(staged);
             std::string base =
@@ -8086,7 +8279,8 @@ static void execute_operation_body(const J &op) {
         (kind == "extrude" || kind == "revolve" || kind == "sweep" || kind == "loft") &&
         op.value("mode", "add") == "cut";
     const bool material_op = additive_op || cut_op || kind == "round" || kind == "chamfer" ||
-                             kind == "draft" || kind == "surface_round";
+                             kind == "draft" || kind == "surface_round" || kind == "axis_pattern" ||
+                             kind == "linear_pattern";
     const bool had_solid = additive_op && model_has_solid();
     material_probe_active = material_op;
     material_probe_before = VolumeProbe{};
@@ -8525,6 +8719,28 @@ static void execute_operation_body(const J &op) {
         result.update(mat);
         if (additive_op)
             verify_add_volume(result, had_solid, post_has_solid);
+        if (kind == "axis_pattern" || kind == "linear_pattern") {
+            const J &delta = mat["material_delta_mm3"];
+            result["volume_delta_mm3"] = delta;
+            const std::string regen = kind == "axis_pattern"
+                                          ? op.value("regen_method", std::string("general"))
+                                          : std::string("general");
+            result["regen_method"] = regen;
+            const int count = op.value("count", 0);
+            if (regen == "identical" && count >= 2 && mat["volume_before_mm3"].is_number() &&
+                mat["volume_after_mm3"].is_number()) {
+                const double vb = mat["volume_before_mm3"].get<double>();
+                const double va = mat["volume_after_mm3"].get<double>();
+                if (vb > 1e-9 && std::fabs(va - count * vb) / vb <= 1e-4) {
+                    result["non_merged_overlap_warning"] =
+                        "regen_method='identical' skips boolean intersection between pattern "
+                        "instances and produced volume_after_mm3 ~= count * volume_before_mm3; "
+                        "if instances intersect each other or the model, rerun with "
+                        "regen_method='general' (default) so Creo boolean-merges overlapping "
+                        "geometry.";
+                }
+            }
+        }
         if (kind == "round") {
             const J &delta = mat["material_delta_mm3"];
             result["volume_delta_mm3"] = delta;

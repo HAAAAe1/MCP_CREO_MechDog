@@ -38,6 +38,11 @@ MAX_ADMISSION_TOLERANCE = 1e-7
 #: Classification only: at or below this residual the matrix is ``strict``.
 NEAR_ORTHONORMAL_TOLERANCE = 1e-9
 
+#: FEAT-115: maximum orthogonality/determinant residual accepted by explicit
+#: ``rotation_input="orthonormalize"``. Matrices worse than this are refused so
+#: malformed or left-handed inputs are never silently rewritten.
+MAX_ORTHONORMALIZE_RESIDUAL = 1e-3
+
 PRECISION_CLASSES = ("strict", "near_orthonormal", "invalid")
 
 PRECISION_ADVICE = (
@@ -129,3 +134,89 @@ def admission_status(
         if precision == "near_orthonormal"
         else None,
     }
+
+
+def orthonormalize_rotation_matrix(
+    rotation: list[list[float]],
+) -> tuple[list[list[float]], dict[str, Any]]:
+    """FEAT-115: explicit Gram-Schmidt orthonormalization for rounded pose tables.
+
+    Only matrices already close to a right-handed rotation (orthogonality
+    residual <= 1e-3 and |det - 1| <= 1e-3) are accepted; anything worse is
+    refused so singular, scaled, or left-handed inputs are never silently
+    repaired.
+    """
+    if (
+        not isinstance(rotation, list)
+        or len(rotation) != 3
+        or not all(isinstance(row, list) and len(row) == 3 for row in rotation)
+    ):
+        raise ValueError("rotation_matrix must be a 3x3 list of finite numbers")
+    rows: list[list[float]] = []
+    for row in rotation:
+        vals: list[float] = []
+        for x in row:
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+                raise ValueError("rotation_matrix entries must be finite numbers")
+            vals.append(float(x))
+        rows.append(vals)
+
+    orig_res = orthogonality_residual(rows)
+    orig_det = float(determinant(rows))
+    if (
+        not math.isfinite(orig_res)
+        or not math.isfinite(orig_det)
+        or orig_res > MAX_ORTHONORMALIZE_RESIDUAL
+        or abs(orig_det - 1.0) > MAX_ORTHONORMALIZE_RESIDUAL
+    ):
+        raise ValueError(
+            "rotation_input='orthonormalize' only repairs near-orthonormal right-handed "
+            f"matrices within {MAX_ORTHONORMALIZE_RESIDUAL:g} "
+            f"(got orthogonality residual {orig_res:.3g}, determinant {orig_det:.9g})"
+        )
+
+    def _dot(a: list[float], b: list[float]) -> float:
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+    def _norm(a: list[float]) -> float:
+        return math.sqrt(_dot(a, a))
+
+    r0, r1, r2 = rows
+    n0 = _norm(r0)
+    if n0 <= 1e-12:
+        raise ValueError("rotation_matrix row 0 is degenerate")
+    e0 = [c / n0 for c in r0]
+
+    proj = _dot(r1, e0)
+    u1 = [r1[k] - proj * e0[k] for k in range(3)]
+    n1 = _norm(u1)
+    if n1 <= 1e-12:
+        raise ValueError("rotation_matrix rows 0 and 1 are collinear")
+    e1 = [c / n1 for c in u1]
+
+    e2 = [
+        e0[1] * e1[2] - e0[2] * e1[1],
+        e0[2] * e1[0] - e0[0] * e1[2],
+        e0[0] * e1[1] - e0[1] * e1[0],
+    ]
+    n2 = _norm(e2)
+    e2 = [c / n2 for c in e2]
+    ortho = [e0, e1, e2]
+
+    max_scale_error = 0.0
+    max_angle_deg = 0.0
+    for orig_r, new_e in zip(rows, ortho, strict=True):
+        nr = _norm(orig_r)
+        max_scale_error = max(max_scale_error, abs(nr - 1.0))
+        cos_a = max(-1.0, min(1.0, _dot(orig_r, new_e) / nr)) if nr > 1e-12 else 1.0
+        max_angle_deg = max(max_angle_deg, math.degrees(math.acos(cos_a)))
+
+    final_res = orthogonality_residual(ortho)
+    receipt = {
+        "applied": True,
+        "original_residual": orig_res,
+        "final_residual": final_res,
+        "max_angle_deg": max_angle_deg,
+        "max_scale_error": max_scale_error,
+    }
+    return ortho, receipt
