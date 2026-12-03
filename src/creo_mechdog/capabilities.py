@@ -195,7 +195,8 @@ def require_available(operations: list[dict]) -> None:
                 raise ValueError(
                     "endpoint_policy weld needs max_endpoint_move_mm: the native side "
                     "moves each welded endpoint by half the gap, so the bound is what "
-                    "keeps the move controlled"
+                    "keeps the move controlled (typical 0.01-0.05 mm for endpoints "
+                    "rounded to a few decimals)"
                 )
         if op["op"] == "surface_trim" and op.get("offset_mm") is not None:
             # FEAT-039/S07: a distance here is not the published "keep one side"
@@ -1951,7 +1952,10 @@ def families() -> dict:
                 "without repair or transpose. rotation_convention='column' declares "
                 "p_parent(column) = R * p_local(column) + T and is transposed exactly once by the "
                 "native entry; the gate always measures the canonical row form, and both the "
-                "request matrix and its convention are echoed unchanged"
+                "request matrix and its convention are echoed unchanged. A pose table rounded "
+                "to a few decimals usually fails the 1e-7 gate, so orthonormalize on the "
+                "client first: x = normalize(X); y = normalize(Y - (Y.x)*x); z = cross(x, y); "
+                "rows = [x, y, z]"
             ),
             "rotation_tolerance": (
                 "optional positive linear tolerance on rotation_matrix orthogonality and "

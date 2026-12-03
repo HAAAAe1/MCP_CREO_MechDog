@@ -134,7 +134,10 @@ class AssemblyPose(StrictModel):
             "It is a 3x3 matrix whose rows are the local X/Y/Z axes in the parent frame, "
             "must be orthogonal (R*R^T = I) with determinant +1 within rotation_tolerance "
             "(default 1e-7), and is mutually exclusive with rotation (Euler). The values are "
-            "applied exactly as given: never transposed, orthonormalized or repaired."
+            "applied exactly as given: never transposed, orthonormalized or repaired. "
+            "A pose table rounded to a few decimals usually fails the 1e-7 gate, so "
+            "orthonormalize on the client first (FEAT-112): x = normalize(X); "
+            "y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z]."
         ),
     )
     rotation_convention: Literal["row", "column"] | None = Field(
@@ -606,6 +609,25 @@ class SketchConstraint(StrictModel):
     refs: Annotated[list[EntityRef], Field(min_length=1, max_length=2)]
 
 
+#: BUG-222: the weld policy and its bound are coupled. Both tool schemas carry
+#: the same text so a client learns the dependency from tools/list instead of
+#: from a refused plan (the create and the update entry share one definition).
+ENDPOINT_POLICY_DESCRIPTION = (
+    "Endpoint gap policy of this profile: 'report' (default) only records the pairing "
+    "evidence; 'reject' refuses a profile whose endpoints could be welded; 'weld' lets the "
+    "native side close sub-tolerance gaps and REQUIRES max_endpoint_move_mm in the same "
+    "operation (the plan is refused before any job exists otherwise). snap_endpoints=true "
+    "is the Python-side alternative that rewrites the endpoint pairs before dispatch."
+)
+MAX_ENDPOINT_MOVE_DESCRIPTION = (
+    "Upper bound in mm for the per-endpoint move of a welded or snapped pair (the native "
+    "side moves each welded endpoint by half the gap). Required with endpoint_policy='weld'; "
+    "with snap_endpoints=true it bounds the rewrite and defaults to closure_tolerance_mm "
+    "when omitted. Typical 0.01-0.05 mm for arc/line profiles whose endpoints were rounded "
+    "to a few decimals."
+)
+
+
 class _SketchWeldInput(StrictModel):
     @model_validator(mode="before")
     @classmethod
@@ -628,8 +650,11 @@ class SketchOp(_SketchWeldInput):
         default="XY",
         description=(
             "Named principal plane or a dict with a verified support reference "
-            "(reference/origin/u_axis/v_axis/flip). An explicit v_axis pins the "
-            "sketch frame; flip reverses the support normal without moving the plane."
+            "(reference/origin/u_axis/v_axis/flip). For a planar surface/datum support "
+            "(e.g. {'reference':{'kind':'surface','id':N}}), default u_axis projects [1,0,0] "
+            "onto the plane when |normal.x|<0.9 else [0,1,0], and v_axis = normalize(normal x u_axis). "
+            "Supplying both u_axis and v_axis pins the exact frame (normal = u_axis x v_axis); "
+            "origin must lie on the support plane; flip reverses the support normal."
         ),
     )
     offset: float = Field(
@@ -646,8 +671,12 @@ class SketchOp(_SketchWeldInput):
     # on both paths. "report" only reports the pairing evidence, "reject"
     # refuses a profile whose endpoints could be welded, and "weld" prepares
     # pairs for the native worker.
-    endpoint_policy: Literal["report", "reject", "weld"] = "report"
-    max_endpoint_move_mm: Annotated[float, Field(gt=0)] | None = None
+    endpoint_policy: Literal["report", "reject", "weld"] = Field(
+        default="report", description=ENDPOINT_POLICY_DESCRIPTION
+    )
+    max_endpoint_move_mm: Annotated[float, Field(gt=0)] | None = Field(
+        default=None, description=MAX_ENDPOINT_MOVE_DESCRIPTION
+    )
 
     @field_validator("max_endpoint_move_mm", mode="before")
     @classmethod
@@ -809,8 +838,12 @@ class SketchGeometryOp(_SketchWeldInput):
     # on both paths. "report" only reports the pairing evidence, "reject"
     # refuses a profile whose endpoints could be welded, and "weld" prepares
     # pairs for the native worker.
-    endpoint_policy: Literal["report", "reject", "weld"] = "report"
-    max_endpoint_move_mm: Annotated[float, Field(gt=0)] | None = None
+    endpoint_policy: Literal["report", "reject", "weld"] = Field(
+        default="report", description=ENDPOINT_POLICY_DESCRIPTION
+    )
+    max_endpoint_move_mm: Annotated[float, Field(gt=0)] | None = Field(
+        default=None, description=MAX_ENDPOINT_MOVE_DESCRIPTION
+    )
 
     @field_validator("max_endpoint_move_mm", mode="before")
     @classmethod
@@ -1189,21 +1222,79 @@ class ExtrudeOp(StrictModel):
     #: consuming the whole sketch. Expanded into a derived sketch before the
     #: plan reaches the worker; ``sketch`` must then be the source label string.
     region: SketchRegionSelector | None = None
-    depth: Positive = 1
+    #: BUG-221: depth_type/direction/depth carry their coupling in the schema
+    #: so a client learns "through_all is cut-only" and "symmetric depth is the
+    #: total length" from tools/list instead of from a refused plan.
+    depth: Positive = Field(
+        default=1,
+        description=(
+            "Blind extrusion length in mm along direction (ignored by through_all). With "
+            "direction='symmetric' this is the TOTAL length: depth/2 on each side of the "
+            "sketch plane."
+        ),
+    )
     #: FEAT-093: optional blind depth in mm along the opposite of ``direction``
     #: (PRO_EXT_DEPTH_FROM_BLIND) for two-sided asymmetric extrusions.
-    depth2: Positive | None = None
-    mode: Literal["add", "cut", "surface"] = "add"
-    direction: Literal["positive", "negative", "symmetric"] = "positive"
-    depth_type: Literal["blind", "through_all"] = "blind"
+    depth2: Positive | None = Field(
+        default=None,
+        description=(
+            "Optional blind length in mm along the opposite of direction for a two-sided "
+            "asymmetric blind extrusion; blind only and not with direction='symmetric' "
+            "(use depth as the total length there)."
+        ),
+    )
+    mode: Literal["add", "cut", "surface"] = Field(
+        default="add",
+        description=(
+            "add joins the extrusion to the model, cut removes it, surface creates a quilt. "
+            "depth_type='through_all' is supported for cut only."
+        ),
+    )
+    direction: Literal["positive", "negative", "symmetric"] = Field(
+        default="positive",
+        description=(
+            "positive/negative extrude along/opposite the sketch-plane normal (see SketchOp "
+            "offset: on XZ 'positive' moves toward smaller Y); symmetric extrudes depth/2 to "
+            "each side, so depth is the total length. A through_all cut with symmetric pierces "
+            "both directions."
+        ),
+    )
+    depth_type: Literal["blind", "through_all"] = Field(
+        default="blind",
+        description=(
+            "blind uses depth (and optional depth2); through_all is supported for cuts only "
+            "(mode='cut') and ignores depth. An add or surface extrusion with through_all is "
+            "refused before any job exists: use blind with the known total length, or "
+            "direction='symmetric' with depth equal to the total length for a both-sides boss."
+        ),
+    )
     new_body: bool = False
     thin: float | None = Field(default=None, gt=0)
     scope: ExtrudeScope | None = None
-    #: FEAT-107: native extrude draft/taper angle in degrees (PRO_E_EXT_COMP_DRFT_ANG).
-    draft_angle: Annotated[float, Field(gt=-85, lt=85)] | None = None
-    #: FEAT-106: opt-in polyline approximation segment count for b_spline entities
+    #: FEAT-107 / BUG-226: native extrude draft/taper angle in degrees (PRO_E_EXT_COMP_DRFT_ANG).
+    draft_angle: Annotated[float, Field(gt=-85, lt=85)] | None = Field(
+        default=None,
+        description=(
+            "Native extrude draft/taper angle in degrees (blind solid add/cut only, neutral plane = "
+            "sketch plane). Positive angles flare OUTWARD; negative angles taper INWARD. Each wall "
+            "offsets by delta = effective_depth * tan(|draft_angle|) (effective_depth = depth/2 for "
+            "direction='symmetric'), so full width/diameter changes by 2*delta and half-width/radius "
+            "changes by delta. For an ellipse (semi-axes a, b), inward offset self-intersects once "
+            "delta reaches the minimum radius of curvature min(a,b)^2 / max(a,b). A negative angle "
+            "that collapses the section is rejected pre-submission with DRAFT_COLLAPSES_SECTION."
+        ),
+    )
+    #: FEAT-106 / BUG-229: opt-in polyline approximation segment count for b_spline entities
     #: when mode='cut', expanded into a derived sketch before dispatch.
-    b_spline_cut_approximation_segments: Annotated[int, Field(ge=2, le=199)] | None = None
+    b_spline_cut_approximation_segments: Annotated[int, Field(ge=2, le=199)] | None = Field(
+        default=None,
+        description=(
+            "Opt-in polyline approximation segment count (2-199, typical 24-64) for b_spline "
+            "entities when mode='cut'. Creo can report zero material removal on exact closed "
+            "B-spline cuts; set this to expand B-splines into a sampled polyline derived sketch "
+            "before dispatch without silently altering exact-spline default behavior."
+        ),
+    )
     #: FEAT-108: declarative plan-level symmetry mirror about a principal plane
     #: ('XY', 'XZ', or 'YZ'), expanded into a mirrored sketch + extrude pair.
     mirror_plane: Literal["XY", "XZ", "YZ"] | None = None
@@ -1211,7 +1302,14 @@ class ExtrudeOp(StrictModel):
     @model_validator(mode="after")
     def through_cut(self):
         if self.depth_type == "through_all" and self.mode != "cut":
-            raise ValueError("through_all is supported for cuts")
+            # BUG-221: keep the historical prefix (tests and clients match it)
+            # and add the rewrite the client needs.
+            raise ValueError(
+                "through_all is supported for cuts only (mode='cut'); for an add or surface "
+                "extrusion use depth_type='blind' with the known total length, or "
+                "direction='symmetric' with depth equal to the total length for a "
+                "both-sides boss"
+            )
         if self.draft_angle is not None:
             if self.mode == "surface":
                 raise ValueError("draft_angle is supported for solid add/cut extrusions only")

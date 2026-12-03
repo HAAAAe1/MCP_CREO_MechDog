@@ -548,7 +548,9 @@ async def creo_get_job(
         Field(
             description=(
                 "Compact-only list of result block names to retain (e.g. "
-                '["operations", "inspection_summary", "preview"]). '
+                '["operations", "inspection_summary", "preview"]). An empty array [] omits '
+                'inspection_summary as well; include "inspection_summary" explicitly when you '
+                "need volume/bounding_box. "
                 'Requires detail="compact" (rejected when detail="full").'
             )
         ),
@@ -563,7 +565,8 @@ async def creo_get_job(
                 "FEAT-007 long poll: 0 returns immediately; 1-300 waits at most that many seconds "
                 "for a terminal status. The wait reads only the job record, holds no Toolkit channel "
                 "lock, creates no job, changes no timeout and resubmits nothing. On expiry the current "
-                "status returns with wait_expired=true; an interruption ends only the wait."
+                "status returns with wait_expired=true; large rebuilds (>=200 features) can exceed "
+                "300 s, so simply poll the same job_id again; an interruption ends only the wait."
             ),
         ),
     ] = 0,
@@ -1203,6 +1206,16 @@ async def creo_execute_plan(
     relative to that normal, so on XZ "positive" moves toward smaller Y. The plane
     offset is a global model coordinate on the plane's own axis, not a distance
     along the normal.
+    Extrude depth_type="through_all" is cut-only; an add/surface extrusion with it is
+    refused before any job exists (use blind with the known total length, or
+    direction="symmetric" with depth = total length for a both-sides boss). With
+    direction="symmetric" depth is the total length: depth/2 on each side.
+    Assembly poses (assemble_component / component_placement) take translation in mm
+    and either XYZ Euler degrees or a row-vector 3x3 rotation_matrix
+    (p_parent = p_local * rotation_matrix + translation, rows = local X/Y/Z axes),
+    orthogonal with det +1 within 1e-7 and never repaired: orthonormalize a pose table
+    rounded to a few decimals on the client first (x = normalize(X);
+    y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z]).
     Each accepted input yields one result with a zero-based index, execution_status
     (succeeded/failed/not_executed/unknown) and effect_status
     (committed/rolled_back/no_effect/unknown); succeeded only reports execution, not
@@ -1606,9 +1619,11 @@ async def creo_create_sketch(
              and direction="negative" moves toward +Y!)
       - YZ: origin=[offset, 0, 0], normal=[+1, 0, 0] (+X), u_axis=+Y, v_axis=+Z
     Coordinates are in the chosen plane's (u,v) frame (u = +first axis, v = +second axis).
-    A dictionary plane may pin v_axis or set flip=true; without them the frame follows the
-    selected support normal, so read back normal/u_axis/v_axis instead of assuming the
-    principal-plane table above.
+    A dictionary plane (e.g. {"reference":{"kind":"surface","id":N}}) derives its default
+    frame deterministically from the support normal n: u_axis projects [1,0,0] onto the plane
+    when |n.x|<0.9 else [0,1,0], and v_axis = normalize(n x u_axis). Supplying both u_axis and
+    v_axis pins the exact orthogonal frame (normal = u_axis x v_axis) so the support normal
+    cannot flip v_axis; origin must lie on the support plane; flip=true reverses the normal.
     Arc angles are degrees CCW; arcs also accept signed sweep_deg instead of end_angle
     to express >180 deg major arcs directly, or endpoint coordinates start=[u1,v1] and
     end=[u2,v2] around center (with optional dir=+1/-1, omitting start_angle/end_angle)
@@ -1681,7 +1696,16 @@ async def creo_extrude(
     thin: float | None = None,
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
-    draft_angle: float | None = None,
+    draft_angle: float | None = Field(
+        default=None,
+        description=(
+            "Native extrude draft/taper angle in degrees (blind solid add/cut, neutral plane = "
+            "sketch plane). Positive flares outward; negative tapers inward by "
+            "delta = effective_depth * tan(|draft_angle|) per wall (full width/diameter changes "
+            "by 2*delta; half-width/radius by delta; symmetric uses depth/2). Collapsing negative "
+            "angles are refused pre-submission with DRAFT_COLLAPSES_SECTION."
+        ),
+    ),
 ) -> dict[str, Any]:
     """Create native extrusion from a sketch label/ID. Supports protrusion, pocket, through cut, symmetric, two-sided asymmetric, surface and thin modes.
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
@@ -2766,6 +2790,9 @@ async def creo_assemble_component(
     Alternatively use a nested 3x3 rotation_matrix: row vectors, local to parent,
     p_parent = p_local * rotation_matrix + translation. Matrix and explicit Euler
     are mutually exclusive; matrix must be finite, orthogonal and det +1 within 1e-7.
+    The matrix is applied exactly as given (never repaired), so orthonormalize a
+    pose table rounded to a few decimals on the client first:
+    x = normalize(X); y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z].
     Sources must be ready and saved; later source edits do not update the component snapshot.
     Native placement can be fixed, packaged (positioned at the given transform with zero constraints), default or mate/align/insert/csys constraints. A managed assembly may also be a source: it is copied like a part, so its own file and components are never moved, and the receipt names source_model_type, source_snapshot and component_count (drawings are refused).
     """
@@ -2802,7 +2829,9 @@ async def creo_component_placement(
 
     Use XYZ Euler rotation degrees (X then Y then Z), or a nested 3x3 rotation_matrix,
     never both. Row-vector mapping: p_parent = p_local * rotation_matrix + translation.
-    Matrix requires finite real numbers, orthogonality and det +1 within 1e-7.
+    Matrix requires finite real numbers, orthogonality and det +1 within 1e-7; it is
+    applied exactly as given, so orthonormalize a rounded table on the client first
+    (x = normalize(X); y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z]).
     """
     return await invoke(
         general.submit,
@@ -2862,8 +2891,28 @@ async def creo_remove_component(
 @mcp.tool(annotations=READ)
 async def creo_list_components(
     model_id: str,
-    fields: list[str] | None = None,
-    limit: int = Field(default=50, ge=1, le=200),
+    fields: list[str] | None = Field(
+        default=None,
+        description=(
+            "Record keys to return (omit for every key). Keys present depend on the verified "
+            "native inspection; common keys: identity, label, labels, label_state, feature_id, "
+            "model_name, model_type, source_model_id, source_revision, bindings, transform "
+            "(4x4 row-vector matrix: translation = transform[3][0:3], rotation rows = "
+            "transform[0:3][0:3]), initial_transform, transform_source, constraints, packaged, "
+            "underconstrained, appearance. An unknown key is refused with the unknown names and "
+            "the full known list of this assembly."
+        ),
+    ),
+    limit: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description=(
+            "Upper bound on records per page, not a fixed page size: a page stops earlier when "
+            "the 32 KiB response budget is reached (a 49-record list can arrive as 18/17/14 "
+            "records), so follow next_cursor until complete=true."
+        ),
+    ),
     cursor: str | None = None,
 ) -> dict[str, Any]:
     """Read the last verified assembly component list, native transforms and placement status.
@@ -2874,8 +2923,15 @@ async def creo_list_components(
     The cursor is bound to the model revision, the field projection and a
     snapshot of the records, so a revision change refuses the old cursor instead
     of re-slicing a different list. fields selects the record keys to return
-    (omit for every key); a single record above the entry budget is reported as
-    an oversize marker rather than truncated.
+    (omit for every key; common keys are identity, label, labels, feature_id,
+    source_model_id, transform, constraints, packaged, underconstrained - the
+    translation of a component is transform[3][0:3] of its 4x4 row-vector
+    matrix, the rotation rows are transform[0:3][0:3]); an unknown key is
+    refused with the unknown names and the full known list of this assembly.
+    limit is an upper bound per page: a page stops earlier when the 32 KiB
+    budget is reached, so follow next_cursor until complete. A single record
+    above the entry budget is reported as an oversize marker rather than
+    truncated.
     """
     from creo_mechdog import component_identity, component_pages, model_registry
 
@@ -2888,7 +2944,11 @@ async def creo_list_components(
     projection = component_identity.project_component_identities(
         model, (model_registry.inspection_of(model) or {}).get("components", [])
     )
-    return component_pages.component_page(
+    # BUG-223: the pager raises ValueError for an unknown field. Route it through
+    # invoke so it becomes a ToolError with the unknown/known field lists; a bare
+    # ValueError would be masked by the SDK as "Error executing tool".
+    return await invoke(
+        component_pages.component_page,
         model_id,
         model["revision"],
         projection["components"],

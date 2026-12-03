@@ -74,6 +74,13 @@ def closed_profile(entities: list[dict], tolerance: float = 0.0001) -> dict:
     invalid = [node for node, neighbors in adjacency.items() if len(neighbors) != 2]
     if invalid:
         point = endpoints[invalid[0]]
+        degree = len(adjacency[invalid[0]])
+        if degree > 2:
+            raise ValueError(
+                f"Profile is open or branched near {point} ({degree} curves meet at one vertex); "
+                f"connect endpoints within {tolerance:g} mm and merge adjacent loops into one "
+                "non-self-intersecting outer contour"
+            )
         raise ValueError(
             f"Profile is open or branched near {point}; connect endpoints within {tolerance:g} mm"
         )
