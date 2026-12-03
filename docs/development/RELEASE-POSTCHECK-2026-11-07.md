@@ -13,6 +13,20 @@
 
 种子包 SHA256 为 `cfbb7c8ae89e3f97efbf0aa26173d63cbc9b677a7f0762ccdaac2f7b7a2a718f`（30 文件 / 12 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.55.1)
 
+### v0.55.1 发布后核对
+
+（2026-12-03）
+
+- 发布记录：Release `467110765`（`RE_kwDOU_ueTM4b14tt`，非 draft、非 prerelease），发布时间 `2026-12-03T01:08:15Z`（`2026-12-03T09:08:15+08:00`），附注标签 `v0.55.1`（`34cc1cbe91c6fdfed46f29428687695f2a9cb19d`）-> 主干提交 `215934187e46fa018fb8fc90c8939c2ca44f8951`。
+- 远端核对：执行 `.\.venv\Scripts\python.exe tools\check_release_assets.py --tag v0.55.1 --version 0.55.1` 直接下载远端四件附件并拉取线上 Release 正文，退出码 0（`v0.55.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.55.1-source.zip` | 12,237,519 | `850d67bfbd7afde362a73d88af90ce63f401be9c87ae2a25b1acb7473d811cc6` |
+| `MCP_CREO_MechDog-0.55.1-source.zip.sha256` | 101 | `7baa603d2d40320a1748c159c3dc18449a60c0a44415249e1d46d2228a6af765` |
+| `MCP_CREO_MechDog-0.55.1-seed-library.zip` | 672,494 | `cfbb7c8ae89e3f97efbf0aa26173d63cbc9b677a7f0762ccdaac2f7b7a2a718f` |
+| `MCP_CREO_MechDog-0.55.1-seed-library.zip.sha256` | 107 | `9d4f82b128c9de83d94d8dc3a43f90bcc9ee042e045d4399c52e853c445e64d4` |
+
 ## v0.55.0（2026-12-02，打包时点）
 
 交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot` 原语、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](../release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](../validation/RELEASE-0.55.0.md)
