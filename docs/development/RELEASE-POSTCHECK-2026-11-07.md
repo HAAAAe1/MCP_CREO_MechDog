@@ -13,6 +13,20 @@
 
 种子包 SHA256 为 `d3cebe358fc0abbf485cb10ca9bf976d4bc5b21068020409da6c6265511f8ba2`（30 文件 / 12 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.57.0)
 
+### v0.57.0 发布后核对
+
+（2026-12-03）
+
+- 发布记录：Release `467536705`（`RE_kwDOU_ueTM4b3gtB`，非 draft、非 prerelease），发布时间 `2026-12-03T09:53:28Z`（`2026-12-03T17:53:28+08:00`），附注标签 `v0.57.0`（`f53339e21cfd1324f50487d8513203d924852b9d`）-> 主干提交 `1fe17520961bf6ad0ec9ae0fc13b66e0faf343d3`。
+- 远端核对：经 `gh release download v0.57.0 --dir build/release-assets/v0.57.0 --clobber` 下载全部四件附件后执行 `tools/check_release_assets.py --tag v0.57.0 --version 0.57.0 --dir build/release-assets/v0.57.0 --body-file build/release-0.57.0/release-body.md`，退出码 0（`local_verified: four assets present; both sidecars match (version 0.57.0); release body self-proof verified`）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.57.0-source.zip` | 12,306,853 | `b470f231048afe317c8ee4c00ba87bfea27f4fd33a83c4731c41919dce8c2392` |
+| `MCP_CREO_MechDog-0.57.0-source.zip.sha256` | 101 | `9c2dcecdff1579347594d6f522932dbc51eb2537e528e71aad0181ac5fa5faeb` |
+| `MCP_CREO_MechDog-0.57.0-seed-library.zip` | 672,494 | `d3cebe358fc0abbf485cb10ca9bf976d4bc5b21068020409da6c6265511f8ba2` |
+| `MCP_CREO_MechDog-0.57.0-seed-library.zip.sha256` | 107 | `dab5f4cf4cc6efeca8d33ef7bce5ca2335f3642a896925c83ebfdea9b18e8ff4` |
+
 ## v0.56.0（2026-12-03，打包时点）
 
 交付 [BUG-230](../work-items/BUG-230.md)–[BUG-236](../work-items/BUG-236.md) 与 [FEAT-115](../work-items/FEAT-115.md)–[FEAT-116](../work-items/FEAT-116.md)（`axis_pattern`/`linear_pattern` 体积回执与 `identical` 重叠未合并告警、多组 `round` 一次性巡检缓存与 `reference_mode="sequential"` 及探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。[版本说明](../release-notes/RELEASE_NOTES_0.56.0.md) · [发布记录](../validation/RELEASE-0.56.0.md)
