@@ -8,10 +8,8 @@ import math
 import sys
 from pathlib import Path
 
-from creo_mechdog.surface_ops import (
-    SURFACE_QUALITY_MAX_EDGE_SAMPLES,
-    SURFACE_QUALITY_MIN_EDGE_SAMPLES,
-)
+SURFACE_QUALITY_MIN_EDGE_SAMPLES = 5
+SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129
 
 
 def _number(value, upper=math.inf):
