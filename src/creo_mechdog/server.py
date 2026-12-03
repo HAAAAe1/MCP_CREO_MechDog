@@ -144,6 +144,7 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/sketch_regions.py",
     "src/creo_mechdog/surface_ops.py",
     "src/creo_mechdog/loft_chain_preflight.py",
+    "src/creo_mechdog/loft_mesh_preflight.py",
     "src/creo_mechdog/sheetmetal_candidates.py",
     "src/creo_mechdog/flange_profile.py",
     "src/creo_mechdog/modeling_recipes.py",
@@ -4121,17 +4122,22 @@ async def creo_surface_loft(
     reference_snapshot: Annotated[
         dict[str, Any] | None,
         Field(
-            description="Offline endpoint records in mm: model_id, revision, geometry, optional tolerance_mm."
+            description=(
+                "Offline snapshot with model_id, revision, geometry and optional tolerance_mm. "
+                "Set check_guide_intersections=true and supply ordered polyline_mm XYZ samples "
+                "on the curve/edge rows to measure section-guide crossings."
+            )
         ),
     ] = None,
 ) -> dict[str, Any]:
     """Create a native boundary-blend surface quilt through section sketches.
 
-    mode='preflight_references' checks only the proposed sections/guides against
-    supplied endpoint records. Pass reference_snapshot with the same model_id
-    and revision as the request. This offline mode never starts Creo or submits
-    a job. Its passed field describes endpoint evidence only; it does not check
-    the live revision, section/guide intersections, or native creation.
+    mode='preflight_references' checks supplied endpoints against the proposed sections
+    and guides. Pass reference_snapshot with the request's model_id and revision.
+    Set reference_snapshot.check_guide_intersections=true to measure intersections of
+    the supplied model-space polylines in mm. guide_mesh identifies pairs by zero-based
+    section_index and guide_index, plus the order of intersections on each guide.
+    The offline report describes the supplied samples, with live_verified=false.
 
     Requires a Toolkit SDK whose ProElemId.h declares the PRO_E_BNBLN_* boundary-blend
     element ids. Missing support returns

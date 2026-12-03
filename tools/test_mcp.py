@@ -72,6 +72,26 @@ def _write_report(path: Path, report: dict) -> None:
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+async def _loft_preflight(client: Client, plan: dict) -> dict:
+    snapshot = dict(plan)
+    reply = await client.call_tool(
+        "creo_surface_loft",
+        {
+            "model_id": snapshot["model_id"],
+            "expected_revision": snapshot["revision"],
+            "label": "offline_loft",
+            "sections": snapshot.pop("sections"),
+            "guides": snapshot.pop("guides"),
+            "mode": "preflight_references",
+            "reference_snapshot": snapshot,
+        },
+    )
+    assert not reply.is_error, reply
+    checked = reply.structured_content
+    assert "job_id" not in checked and checked["live_verified"] is False, checked
+    return checked
+
+
 async def _read_saved_verified(client: Client, job_id: str, job: dict) -> bool:
     """Return saved_file_reloaded_and_verified from an inline or paged full job view."""
     if "result" in job and isinstance(job["result"], dict):
@@ -227,23 +247,31 @@ async def main(
                 report["environment_uses_fixture"] = True
                 from creo_mechdog.loft_chain_preflight import example
 
-                snapshot = example()
-                args = {
-                    "model_id": snapshot["model_id"],
-                    "expected_revision": snapshot["revision"],
-                    "label": "offline_loft",
-                    "sections": snapshot.pop("sections"),
-                    "guides": snapshot.pop("guides"),
-                    "mode": "preflight_references",
-                    "reference_snapshot": snapshot,
-                }
-                reply = await client.call_tool("creo_surface_loft", args)
-                assert not reply.is_error, reply
-                checked = reply.structured_content
-                assert checked["status"] == "passed" and checked["live_verified"] is False, checked
+                checked = await _loft_preflight(client, example())
+                assert checked["status"] == "passed" and "guide_mesh" not in checked, checked
                 assert checked["sections"][0]["members"][1]["reversed"] is True, checked
-                assert "job_id" not in checked, checked
                 report["loft_reference_preflight_verified"] = True
+                fixtures = ROOT / "examples" / "loft_preflight"
+                mesh_statuses = {}
+                for case, expected in (("cover_pass", "passed"), ("cover_missed", "failed")):
+                    plan = json.loads((fixtures / f"{case}.json").read_text(encoding="utf-8"))
+                    checked = await _loft_preflight(client, plan)
+                    mesh = checked["guide_mesh"]
+                    assert checked["status"] == mesh["status"] == expected, checked
+                    assert len(mesh["pairs"]) == 4, mesh
+                    missed = [
+                        (p["section_index"], p["guide_index"])
+                        for p in mesh["pairs"]
+                        if p["kind"] == "missed"
+                    ]
+                    assert missed == ([(1, 1)] if case == "cover_missed" else []), mesh
+                    mesh_statuses[case] = mesh["status"]
+                plan = json.loads((fixtures / "cover_pass.json").read_text(encoding="utf-8"))
+                del plan["geometry"][0]["polyline_mm"]
+                checked = await _loft_preflight(client, plan)
+                assert checked["status"] == checked["guide_mesh"]["status"] == "incomplete", checked
+                mesh_statuses["missing_samples"] = checked["guide_mesh"]["status"]
+                report["loft_guide_mesh"] = mesh_statuses
             assert "ready_to_build" in report["environment"], report["environment"]
             if skip_session:
                 report["session"] = {
