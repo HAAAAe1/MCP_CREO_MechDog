@@ -227,7 +227,9 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
  "guides": ["guide_left", "guide_right"]}
 ```
 
-**离线检查放样引用（FEAT-086 开发分支）**。调用 `creo_surface_loft` 时显式指定 `mode="preflight_references"`，传入同一零件、同一修订的端点快照。下面的两段曲线在 `[5,1,0]` 相接，第二段按反向使用。两个截面均有端点证据，预期 `status="passed"`、第一截面 `junction_gaps_mm=[0.0]`。模式只计算模型坐标系下的端点距离与连接关系，不连接 Creo。
+### 离线检查放样引用
+
+0.55.0 起可用 `creo_surface_loft(mode="preflight_references")` 检查同一零件、同一修订的端点快照。下面两段曲线在 `[5,1,0]` 相接，第二段按反向使用。预期 `status="passed"`，第一截面 `junction_gaps_mm=[0.0]`。计算仅使用快照，`live_verified=false`。
 
 ```json
 {
@@ -247,7 +249,30 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 }
 ```
 
-每条链的 `ids` 按绘制顺序列出曲线 ID。独立边使用 `kind="edge"`，即使编号与曲线相同也可区分。可直接复用空间曲线回执的 `endpoints_mm` 或面组测量的 `open_edge_records` 行。部分位置只有草绘标签和开放声明时，回执用 `status="incomplete"`、`measured_positions` 和 `total_positions` 表明端点覆盖情况。断链、分叉或缺少所引用的几何返回 `findings`。当前宿主可用性、曲线内部形状、导线是否穿过截面及原生再生仍须另验。CLI 可用 `python -m creo_mechdog.loft_chain_preflight --example` 查看包含 `sections` 和 `guides` 的完整输入，再传 JSON 文件路径或 `-` 从标准输入检查。
+每条链的 `ids` 按绘制顺序列出曲线 ID。独立边使用 `kind="edge"`，即使编号与曲线相同也可区分。可直接复用空间曲线回执的 `endpoints_mm` 或面组测量的 `open_edge_records` 行。`measured_positions` 和 `total_positions` 表明端点覆盖情况。部分位置只有草绘标签和开放声明时，回执为 `incomplete`。断链、分叉或缺少所引用的几何记录会写入 `findings`。
+
+**检查导线穿过截面的位置和顺序（本开发分支）**。在 MCP 的 `reference_snapshot` 中设置 `"check_guide_intersections":true`，并在各开放曲线或边的 `geometry` 行增加 `polyline_mm`。每行放 2–1025 个按曲线方向排列的模型坐标系 XYZ 毫米点。首末样点按顺序分别落在 `endpoints_mm` 两端的 `tolerance_mm` 内（默认 0.01 mm）。组链时预检会按端点结果翻转成员，两段折线相接处的采样坐标须相同。MCP 的 `sections` 和 `guides` 放在快照外。CLI 的 JSON 则将它们与 `geometry`、`revision` 和开关放在同一层。省略开关时按端点检查。
+
+已有 `creo_inspect_surface_quality(include_samples=true)` 边接缝回执时，从同一模型和修订的 `seam.samples` 按 `edge_id` 分组、按 `t_self` 升序排列。每条边应有 `seam.samples_per_edge` 个完整的 `point_self_mm`，参数覆盖 0 到 1，再将其作为该边的 `polyline_mm`。`point_other_mm` 是对侧最近点。空间样条的输入控制点和单独的端点也不足以确定曲线内部走向。
+
+新增回执 `guide_mesh.pairs[]` 按从 0 起的 `section_index` 和 `guide_index` 定位输入。已测的每一对都给出 `minimum_distance_mm`、最近点 `section_point_mm` / `guide_point_mm` 及其沿折线的归一化弧长 `section_t` / `guide_t`。各导线的 `orders[].section_order` 按实际穿过顺序列出截面下标。
+
+| `guide_mesh.status` | 如何解读 |
+| --- | --- |
+| `passed` | 每对折线有唯一可确认的交点（`single`），每条导线按截面正序或倒序穿过。整体反向标为 `reverse`。 |
+| `failed` | 某对漏交（`missed`）或多交（`multi_crossing`），或一条导线穿过截面的顺序混乱（`mixed`）。按下标和最近点坐标定位需要调整的几何。 |
+| `incomplete` | 缺导线、缺样点、闭环、采样接缝有间隙、切触或重合、两条曲线仅在容差内接近，或多个截面在导线上同一位置相交。位置缺失看 `unmeasured_positions`，相交歧义看 `pairs[].reason`，顺序歧义看 `orders[].direction`。已确认的失败优先报告。 |
+
+单个快照最多提交 32768 个样点。截面总段数乘以导线总段数超过 65536 时，`guide_mesh.reason` 为 `segment_pair_budget_exceeded`，该次检查为 `incomplete`。结果只覆盖所给采样折线，采样间的样条形状、曲面再生和相切条件须由 Creo 核验。
+
+在仓库根目录可直接运行以下两份快照。正例的四对折线各有一个交点。负例只将第二条导线的一个内部样点抬高 1 mm，回执中 `section_index=1, guide_index=1` 为 `missed`，最近距离约 0.84 mm。CLI 在通过时退出码为 0，失败或证据不足时为 1。将文件路径改为 `-` 可从标准输入读取 JSON。`--example` 输出端点检查的输入样例。[正例快照](../examples/loft_preflight/cover_pass.json) · [负例快照](../examples/loft_preflight/cover_missed.json)
+
+```powershell
+python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_pass.json
+python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed.json
+```
+
+### 创建放样曲面
 
 `creo_surface_loft`（`surface_loft`）自 0.18.3 起公开，**取代**了「多截面放样未发布」的旧说法：2—32 个截面草图按提交顺序建一张边界混合曲面，两截面为直纹（`interpolation="straight"`），三截面及以上由内核拟合成一张光滑面，必须显式 `interpolation="smooth"`。`guides` 是可选第二方向：2—8 个草图、每条恰好一条非复合曲线、不得与截面重复；只给一条导线在校验层直接拒绝（实测单条 2DIR 曲线能建特征但不再生）。导线是否穿过截面由内核判定，不穿过就再生失败而不是被忽略。`creo_loft` 本身仍只接受 `mode="add"`，`mode="surface"`、`cut` 与 `new_body=true` 都在入队前拒绝，实体放样与曲面放样是两条独立路线。
 

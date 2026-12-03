@@ -1,8 +1,8 @@
-"""Check a proposed loft's ordered curve chains against a model-space endpoint snapshot.
+"""Check loft chain endpoints and optional sampled section/guide intersections offline.
 
 Run python -m creo_mechdog.loft_chain_preflight --example for a complete JSON input.
 A snapshot may reuse curve receipts, surface-group open_edge_records, and edge-nearest
-rows. Coordinates are in mm. Checks use supplied endpoint pairs only.
+rows. Coordinates are in mm. Interior checks require explicitly supplied polylines.
 """
 
 from __future__ import annotations
@@ -11,11 +11,13 @@ import argparse
 import json
 import math
 import sys
+from fractions import Fraction
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, StrictBool, StrictInt, ValidationError, field_validator
 
+from creo_mechdog.loft_mesh_preflight import measure_loft_mesh
 from creo_mechdog.schema_base import Label, StrictModel
 from creo_mechdog.surface_ops import (
     LOFT_CHAIN_KINDS,
@@ -26,10 +28,13 @@ from creo_mechdog.surface_ops import (
 
 MAX_CHAIN_MEMBERS = 256
 MAX_SNAPSHOT_RECORDS = (32 + 8) * MAX_CHAIN_MEMBERS
+MAX_POINTS_PER_POLYLINE = 1025
+MAX_SNAPSHOT_POINTS = 32768
 
 Identifier = Annotated[StrictInt, Field(ge=0, le=2147483647)]
 Point = tuple[float, float, float]
 Ends = tuple[Point, Point]
+GeometryKey = tuple[str, int]
 
 
 class SingleReference(StrictModel):
@@ -59,6 +64,7 @@ class SnapshotPlan(StrictModel):
     model_id: Annotated[str, Field(min_length=1)]
     revision: Annotated[StrictInt, Field(ge=0)]
     tolerance_mm: Annotated[float, Field(strict=True, gt=0)] = 0.01
+    check_guide_intersections: StrictBool = False
     geometry: Annotated[list[dict[str, Any]], Field(max_length=MAX_SNAPSHOT_RECORDS)]
     sections: Annotated[list[Position], Field(min_length=2, max_length=32)]
     guides: Annotated[list[Position], Field(max_length=8)] = Field(default_factory=list)
@@ -67,6 +73,18 @@ class SnapshotPlan(StrictModel):
     @classmethod
     def normalize_feature_refs(cls, values, info):
         return normalize_loft_feature_refs(values, info.field_name)
+
+
+def _point(xyz: Any, path: str) -> Point:
+    if not isinstance(xyz, list) or len(xyz) != 3:
+        raise ValueError(f"{path} requires an XYZ triple")
+    try:
+        valid = all(type(x) in (int, float) and math.isfinite(x) for x in xyz)
+    except OverflowError:
+        valid = False
+    if not valid:
+        raise ValueError(f"{path} coordinates must be finite numbers")
+    return tuple(xyz)
 
 
 def _endpoints(row: dict, path: str) -> Ends:
@@ -80,27 +98,29 @@ def _endpoints(row: dict, path: str) -> Ends:
                 raise ValueError(f"{path}.endpoints must be ordered at parameters 0 and 1")
     if not isinstance(points, list) or len(points) != 2:
         raise ValueError(f"{path} requires two measured endpoints_mm in model coordinates")
-    for xyz in points:
-        if not isinstance(xyz, list) or len(xyz) != 3:
-            raise ValueError(f"{path}.endpoints_mm requires two XYZ triples")
-        try:
-            valid = all(type(x) in (int, float) and math.isfinite(x) for x in xyz)
-        except OverflowError:
-            valid = False
-        if not valid:
-            raise ValueError(f"{path}.endpoints_mm coordinates must be finite numbers")
-    return tuple(points[0]), tuple(points[1])
+    return _point(points[0], f"{path}.endpoints_mm[0]"), _point(
+        points[1], f"{path}.endpoints_mm[1]"
+    )
 
 
 def _distance(a: Point, b: Point) -> float:
-    value = math.dist(a, b)
+    # JSON integers can retain offsets below a large origin's floating-point spacing.
+    if any(type(x) is int and abs(x) > 2**53 for point in (a, b) for x in point):
+        try:
+            value = math.hypot(*(Fraction(x) - Fraction(y) for x, y in zip(a, b)))
+        except OverflowError as exc:
+            raise ValueError("endpoint distance is outside the finite mm range") from exc
+    else:
+        value = math.dist(a, b)
     if not math.isfinite(value):
         raise ValueError("endpoint distance is outside the finite mm range")
     return value
 
 
-def _snapshot(plan: SnapshotPlan) -> dict[tuple[str, int], Ends]:
+def _snapshot(plan: SnapshotPlan) -> tuple[dict[GeometryKey, Ends], dict[GeometryKey, list[Point]]]:
     lookup = {}
+    samples = {}
+    sample_count = 0
     for index, row in enumerate(plan.geometry):
         path = f"geometry[{index}]"
         if row.get("model_id", plan.model_id) != plan.model_id or (
@@ -129,7 +149,22 @@ def _snapshot(plan: SnapshotPlan) -> dict[tuple[str, int], Ends]:
         if key in lookup:
             raise ValueError(f"{path} duplicates {kind} {identifier} in the snapshot")
         lookup[key] = _endpoints(row, path)
-    return lookup
+        raw = row.get("polyline_mm")
+        if plan.check_guide_intersections and raw is not None:
+            path = f"{path}.polyline_mm"
+            if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_POINTS_PER_POLYLINE:
+                raise ValueError(
+                    f"{path} requires 2 to {MAX_POINTS_PER_POLYLINE} ordered XYZ triples"
+                )
+            sample_count += len(raw)
+            if sample_count > MAX_SNAPSHOT_POINTS:
+                raise ValueError(f"{path} exceeds the {MAX_SNAPSHOT_POINTS} point snapshot limit")
+            points = [_point(xyz, f"{path}[{i}]") for i, xyz in enumerate(raw)]
+            start, end = lookup[key]
+            if max(_distance(start, points[0]), _distance(end, points[-1])) > plan.tolerance_mm:
+                raise ValueError(f"{path} first and last samples must match endpoints_mm in order")
+            samples[key] = points
+    return lookup, samples
 
 
 def _chain(members: list[tuple[str, int]], ends: list[Ends], tolerance: float) -> dict:
@@ -188,10 +223,49 @@ def _chain(members: list[tuple[str, int]], ends: list[Ends], tolerance: float) -
     return {"issue": "inconsistent_member_order"}
 
 
+def _sampled_position(
+    result: dict, samples: dict[GeometryKey, list[Point]]
+) -> tuple[list[Point] | None, str]:
+    relation = result.get("endpoint_relation")
+    if relation != "open":
+        return None, "closed_profile" if relation == "closed" else "no_open_endpoint_evidence"
+    # Every open position has either one typed reference or an oriented chain receipt.
+    members = result.get("members") or [result["reference"]]
+    line = []
+    for member in members:
+        points = samples.get((member["kind"], member["id"]))
+        if points is None:
+            return None, "missing_samples"
+        if member.get("reversed"):
+            points = points[::-1]
+        if line and line[-1] != points[0]:
+            # Joining across even a tolerated endpoint gap would invent a new segment.
+            return None, "sampled_chain_junction_gap"
+        line.extend(points[1:] if line else points)
+    if line[0] == line[-1]:
+        return None, "coincident_sample_ends"
+    return line, ""
+
+
+def _guide_mesh(report: dict, samples: dict[GeometryKey, list[Point]]) -> dict:
+    lines = {}
+    unmeasured = []
+    for field in ("sections", "guides"):
+        lines[field] = []
+        for result in report[field]:
+            line, reason = _sampled_position(result, samples)
+            lines[field].append(line)
+            if reason:
+                unmeasured.append({"position": result["position"], "reason": reason})
+    mesh = measure_loft_mesh(lines["sections"], lines["guides"], report["tolerance_mm"])
+    mesh["unmeasured_positions"] = unmeasured
+    return mesh
+
+
 def preflight(payload: dict) -> dict:
-    """Return endpoint evidence. Malformed input raises ValueError; no Creo calls are made."""
+    """Return evidence from the supplied snapshot. Malformed input raises ValueError."""
     plan = SnapshotPlan.model_validate(payload)
-    geometry = _snapshot(plan)
+    geometry, samples = _snapshot(plan)
     if len(plan.guides) == 1:
         raise ValueError("guides require zero or at least two positions")
     findings = []
@@ -203,7 +277,11 @@ def preflight(payload: dict) -> dict:
         "live_verified": False,
         "unchecked": [
             "model_item_identity",
-            "curve_interior_and_section_guide_intersections",
+            (
+                "analytic_curve_intersections_between_samples"
+                if plan.check_guide_intersections
+                else "curve_interior_and_section_guide_intersections"
+            ),
             "kernel_topology_and_regeneration",
             "host_route_availability",
         ],
@@ -284,6 +362,12 @@ def preflight(payload: dict) -> dict:
         report["status"] = "incomplete"
     else:
         report["status"] = "passed"
+    if plan.check_guide_intersections:
+        mesh = _guide_mesh(report, samples)
+        report["guide_mesh"] = mesh
+        report["evidence"] = "supplied_endpoints_and_sampled_polylines_mm"
+        if mesh["status"] == "failed" or report["status"] == "passed":
+            report["status"] = mesh["status"]
     report["passed"] = report["status"] == "passed"
     return report
 

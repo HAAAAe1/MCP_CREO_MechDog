@@ -84,7 +84,14 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 
 ## 功能一览
 
-本开发分支为 `creo_surface_loft` 增加 `mode="preflight_references"`。提供同一修订的曲线、边端点后，可离线检查成员顺序、接缝距离和闭环。回执列出已测位置和断链位置。[曲线链输入示例](docs/REFERENCE_SYNTAX.md)
+自 0.55.0 起，`creo_surface_loft(mode="preflight_references")` 可用同一修订的端点快照，离线检查曲线链的成员顺序、连接间隙与闭环。本开发分支增加截面与导线的交点检查。在 `reference_snapshot` 内设 `check_guide_intersections=true`，为每个成员提供模型坐标系下的毫米折线 `polyline_mm`，回执会逐对给出最近距离，并按导线列出穿过截面的顺序。[放样引用与快照格式](docs/REFERENCE_SYNTAX.md#离线检查放样引用)
+
+在已安装项目的 Python 环境中运行下列示例。第一份罩壳快照的两条导线各穿过两个截面。第二份将一条导线的中部抬高，第二条导线漏过第二个截面，最近距离约 0.84 mm。两条命令分别返回退出码 0 和 1。
+
+```powershell
+python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_pass.json
+python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed.json
+```
 
 | 类别 | 代表工具 |
 | --- | --- |

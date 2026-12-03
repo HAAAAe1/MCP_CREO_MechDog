@@ -1653,6 +1653,11 @@ def families() -> dict:
             ],
             "enabled_semantics": "registered implementation; not verification of the loaded worker SDK",
             "tool": "creo_surface_loft",
+            "reference_preflight": (
+                "mode='preflight_references' checks a supplied model/revision endpoint snapshot "
+                "offline. Use reference_snapshot.check_guide_intersections=true with ordered "
+                "polyline_mm samples to measure section/guide crossings and traversal order."
+            ),
             "sdk_requirement": (
                 "PRO_E_BNBLN_* boundary-blend element ids in ProElemId.h; an SDK without them "
                 "returns SURFACE_LOFT_SDK_UNAVAILABLE"

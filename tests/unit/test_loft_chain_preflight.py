@@ -111,6 +111,103 @@ class LoftChainPreflightTests(unittest.TestCase):
         self.assertEqual([m["reversed"] for m in section["members"]], [False, True])
         self.assertFalse(report["live_verified"])
 
+    def mesh_plan(self):
+        plan = example()
+        plan["check_guide_intersections"] = True
+        for i, x in enumerate((0, 10)):
+            plan["guides"].append({"kind": "edge", "id": i + 1})
+            plan["geometry"].append({"edge_id": i + 1, "endpoints_mm": [[x, 0, 0], [x, 0, 5]]})
+        for row in plan["geometry"]:
+            row["polyline_mm"] = [p.copy() for p in row["endpoints_mm"]]
+        return plan
+
+    def test_mesh_uses_oriented_chain_members_and_keeps_tolerance_gaps_unmeasured(self):
+        plan = self.mesh_plan()
+        report = preflight(plan)
+        self.assertEqual(report["status"], "passed")
+        self.assertTrue(report["sections"][0]["members"][1]["reversed"])
+        self.assertEqual([p["kind"] for p in report["guide_mesh"]["pairs"]], ["single"] * 4)
+        for key in ("polyline_mm", "endpoints_mm"):
+            plan["geometry"][1][key][1][0] += 0.001
+        report = preflight(plan)
+        self.assertEqual(report["sections"][0]["endpoint_relation"], "open")
+        self.assertEqual(report["status"], "incomplete")
+        self.assertIn(
+            {"position": "sections[0]", "reason": "sampled_chain_junction_gap"},
+            report["guide_mesh"]["unmeasured_positions"],
+        )
+
+    def test_explicit_mesh_never_infers_missing_samples_and_preserves_endpoint_failures(self):
+        plan = self.mesh_plan()
+        del plan["geometry"][2]["polyline_mm"]
+        report = preflight(plan)
+        self.assertEqual(report["status"], "incomplete")
+        self.assertIn(
+            {"position": "sections[1]", "reason": "missing_samples"},
+            report["guide_mesh"]["unmeasured_positions"],
+        )
+        plan["sections"][0]["ids"][1] = 999
+        self.assertEqual(preflight(plan)["status"], "failed")
+        plan = self.mesh_plan()
+        plan["guides"] = []
+        self.assertEqual(preflight(plan)["guide_mesh"]["status"], "incomplete")
+
+    def test_malformed_or_reversed_samples_rejected_only_in_mesh_mode(self):
+        for samples in (
+            [[0, 0, 0]],
+            [[0, 0, 0], [5, 1, float("nan")]],
+            [[0, 0, 0], [True, 0, 0], [5, 1, 0]],
+            [[5, 1, 0], [0, 0, 0]],
+            [[0, 0, 0]] * 1026,
+        ):
+            with self.subTest(count=len(samples)):
+                plan = self.mesh_plan()
+                plan["geometry"][0]["polyline_mm"] = samples
+                with self.assertRaisesRegex(ValueError, r"geometry\[0\].polyline_mm"):
+                    preflight(plan)
+                plan["check_guide_intersections"] = False
+                self.assertNotIn("guide_mesh", preflight(plan))
+
+    def test_mesh_distinguishes_closed_and_unmeasured_positions(self):
+        plan = self.mesh_plan()
+        plan["geometry"][1]["endpoints_mm"][0] = [0, 0, 0]
+        plan["geometry"][1]["polyline_mm"][0] = [0, 0, 0]
+        plan["sections"][1] = {"label": "end_sketch", "open_confirmed": True}
+        report = preflight(plan)
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(
+            report["guide_mesh"]["unmeasured_positions"],
+            [
+                {"position": "sections[0]", "reason": "closed_profile"},
+                {"position": "sections[1]", "reason": "no_open_endpoint_evidence"},
+            ],
+        )
+
+    def test_mesh_limits_total_samples_and_requires_an_explicit_boolean(self):
+        plan = self.mesh_plan()
+        plan["check_guide_intersections"] = "true"
+        with self.assertRaisesRegex(ValueError, "check_guide_intersections"):
+            preflight(plan)
+        plan["check_guide_intersections"] = True
+        line = [[0, 0, 0]] * 1024 + [[1, 0, 0]]
+        for i in range(32):
+            plan["geometry"].append(
+                {"edge_id": i + 100, "endpoints_mm": [line[0], line[-1]], "polyline_mm": line}
+            )
+        with self.assertRaisesRegex(ValueError, "32768 point snapshot limit"):
+            preflight(plan)
+
+    def test_large_json_coordinate_preserves_endpoint_and_sample_offsets(self):
+        plan = self.mesh_plan()
+        row = plan["geometry"][2]
+        origin = 2**55
+        row["endpoints_mm"] = [[float(origin), 0, 0], [origin + 2, 0, 0]]
+        row["polyline_mm"] = [p.copy() for p in row["endpoints_mm"]]
+        self.assertEqual(preflight(plan)["sections"][1]["end_gap_mm"], 2)
+        row["polyline_mm"][0][0] = origin + 1
+        with self.assertRaisesRegex(ValueError, "must match endpoints_mm"):
+            preflight(plan)
+
     def test_snapshot_mixed_revision_or_model_and_ids_are_rejected(self):
         for changes in (
             {"model_id": "other"},
