@@ -1696,16 +1696,18 @@ async def creo_extrude(
     thin: float | None = None,
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
-    draft_angle: float | None = Field(
-        default=None,
-        description=(
-            "Native extrude draft/taper angle in degrees (blind solid add/cut, neutral plane = "
-            "sketch plane). Positive flares outward; negative tapers inward by "
-            "delta = effective_depth * tan(|draft_angle|) per wall (full width/diameter changes "
-            "by 2*delta; half-width/radius by delta; symmetric uses depth/2). Collapsing negative "
-            "angles are refused pre-submission with DRAFT_COLLAPSES_SECTION."
+    draft_angle: Annotated[
+        float | None,
+        Field(
+            description=(
+                "Native extrude draft/taper angle in degrees (blind solid add/cut, neutral plane = "
+                "sketch plane). Positive flares outward; negative tapers inward by "
+                "delta = effective_depth * tan(|draft_angle|) per wall (full width/diameter changes "
+                "by 2*delta; half-width/radius by delta; symmetric uses depth/2). Collapsing negative "
+                "angles are refused pre-submission with DRAFT_COLLAPSES_SECTION."
+            )
         ),
-    ),
+    ] = None,
 ) -> dict[str, Any]:
     """Create native extrusion from a sketch label/ID. Supports protrusion, pocket, through cut, symmetric, two-sided asymmetric, surface and thin modes.
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
