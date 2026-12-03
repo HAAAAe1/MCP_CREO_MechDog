@@ -244,6 +244,24 @@ async def main(
                 assert checked["sections"][0]["members"][1]["reversed"] is True, checked
                 assert "job_id" not in checked, checked
                 report["loft_reference_preflight_verified"] = True
+                snapshot = json.loads(
+                    (ROOT / "examples/seam_g2/tangent_parabolic_strip.json").read_text("utf-8")
+                )
+                snapshot.update(model_id="offline_patch", curvature_tolerance_per_mm=0.001)
+                reply = await client.call_tool(
+                    "creo_inspect_surface_quality",
+                    {
+                        "model_id": "offline_patch",
+                        "offline_g2_snapshot": snapshot,
+                    },
+                )
+                assert not reply.is_error, reply
+                checked = reply.structured_content
+                g2 = checked["sampled_g2"]
+                assert checked["live_verified"] is False and "job_id" not in checked, checked
+                assert g2["g1_status"] == "passed" and g2["status"] == "failed", checked
+                assert abs(g2["max_jump_per_mm"] - 0.05) < 1e-12, checked
+                report["offline_seam_g2_verified"] = True
             assert "ready_to_build" in report["environment"], report["environment"]
             if skip_session:
                 report["session"] = {

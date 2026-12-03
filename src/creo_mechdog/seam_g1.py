@@ -192,6 +192,23 @@ def assess_seam(seam: dict) -> dict:
     return report
 
 
+def seam_from_receipt(data: object) -> dict:
+    if isinstance(data, dict) and isinstance(data.get("operations"), list):
+        matches = [
+            op
+            for op in data["operations"]
+            if isinstance(op, dict)
+            and op.get("op") == "surface_quality_inspect"
+            and isinstance(op.get("seam"), dict)
+        ]
+        if len(matches) != 1:
+            raise ValueError("expected one seam inspection; supply the individual operation")
+        data = matches[0]
+    if not isinstance(data, dict) or not isinstance(data.get("seam"), dict):
+        raise ValueError("expected a surface quality receipt containing seam")
+    return data["seam"]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -202,20 +219,7 @@ def main() -> int:
         data = json.loads(
             sys.stdin.read() if args.receipt == "-" else Path(args.receipt).read_text("utf-8-sig")
         )
-        if isinstance(data, dict) and isinstance(data.get("operations"), list):
-            matches = [
-                o
-                for o in data["operations"]
-                if isinstance(o, dict)
-                and o.get("op") == "surface_quality_inspect"
-                and isinstance(o.get("seam"), dict)
-            ]
-            if len(matches) != 1:
-                raise ValueError("expected one seam inspection; supply the individual operation")
-            data = matches[0]
-        if not isinstance(data, dict) or not isinstance(data.get("seam"), dict):
-            raise ValueError("expected a surface quality receipt containing seam")
-        seam = data["seam"]
+        seam = seam_from_receipt(data)
         report = assess_seam(seam)
         for key in ("edge_ids", "angle_tolerance_deg", "tolerance_mm"):
             report[key] = seam.get(key)

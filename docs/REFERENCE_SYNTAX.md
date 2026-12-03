@@ -318,6 +318,23 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 python -m creo_mechdog.seam_g1 native_result.json
 ```
 
+## 双边接缝的采样 G2
+
+在 `creo_inspect_surface_quality` 的 `offline_g2_snapshot` 中传入与工具参数相同的 `model_id`、项目指定的 `curvature_tolerance_per_mm`（单位 1/mm）以及下列一种几何输入。这个模式在本地计算，不连接 Creo。返回值在 `sampled_g2` 中。
+
+- **两张双三次 Bézier 曲面片**。用 `patches` 提供两张非有理曲面片，每张的 `control_points_mm[u][v]` 为 4×4 个模型坐标系 XYZ 控制点。`boundary` 取 `u0`、`u1`、`v0` 或 `v1`，指定固定哪个参数以及取 0 端还是 1 端。两条边按同一归一化参数配对，方向相反的一侧设 `reverse=true`。这要求调用者已知两边的参数对应关系。默认 33 个等参数站，可在 5–129 之间设置 `stations`。可在快照中设置 `tolerance_mm`（默认 0.01）和 `angle_tolerance_deg`（默认 0.5）。
+- **带双侧导数的测量回执**。保留原始 `seam`、双向覆盖和 `seam.samples` 明细；每个已配对站的 `jet_self`、`jet_other` 分别对应本行 `point_self_mm`、`point_other_mm`。两者均含 `du,dv,duu,duv,dvv` 五个模型空间 XYZ 向量，即曲面位置对各自局部 UV 的一、二阶导数，位置单位统一为 mm。原生历史回执未采集这五个向量；仅有面内 UV 栅格的主曲率摘要无法补齐接缝数据。
+
+先检验两侧贴合和相切，再比较同一切平面方向的有符号法曲率。计算会对齐法向，并通过最小旋转对齐容差内的两侧切平面；`max_jump_per_mm` 是所有已测站及所有单位切向上的最大绝对曲率差。数值等于容差时通过。查看 `worst_station` 可定位最差站，`measured_stations` 和 `expected_stations` 表明覆盖情况。已证实的 G1 失败或超限曲率差返回 `failed`；没有反例但缺导数、参数化退化或覆盖不全时返回 `incomplete`；所有采样站通过才返回 `passed`。采样站之间的行为仍需另验。
+
+下列样例将平面与抛物柱面沿一条直线相切连接。接缝处两侧法向一致，横向法曲率分别为 0 和 0.05/mm。在 0.001/mm 容差下应返回 `g1_status="passed"`、`status="failed"`。[控制点示例](../examples/seam_g2/tangent_parabolic_strip.json)
+
+```powershell
+python -m creo_mechdog.seam_g2 examples/seam_g2/tangent_parabolic_strip.json --tolerance-per-mm 0.001
+```
+
+CLI 也可读取保存的质量回执或单接缝 `native_result.json`。输入路径换成 `-` 可从标准输入读取。退出码 0 表示通过，1 表示失败或证据不足，2 表示输入无效。
+
 ## 各工具的外层形状
 
 | 工具 / 参数 | 完整形状或规则 |

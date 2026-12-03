@@ -84,6 +84,8 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 
 ## 功能一览
 
+曲面接缝可用两张双三次 Bézier 曲面片或带双侧导数的回执离线检查 G2，输出最差采样站和曲率差（1/mm）。[G2 输入格式与运行样例](docs/REFERENCE_SYNTAX.md#双边接缝的采样-g2)
+
 本开发分支为两条开放边的接缝回执增加 `seam.sampled_g1`。它按双向采样的间隙、折角和覆盖范围判断相切，保存的回执也可离线复查。[接缝 G1 检查](docs/REFERENCE_SYNTAX.md#双边接缝的采样-g1)
 
 本开发分支为 `creo_surface_loft` 增加 `mode="preflight_references"`。提供同一修订的曲线、边端点后，可离线检查成员顺序、接缝距离和闭环。回执列出已测位置和断链位置。[曲线链输入示例](docs/REFERENCE_SYNTAX.md)

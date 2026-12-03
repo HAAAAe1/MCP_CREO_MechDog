@@ -1790,6 +1790,7 @@ def families() -> dict:
         "surface_quality_inspect": {
             "enabled": True,
             "tool": "creo_inspect_surface_quality",
+            "offline_g2_snapshot": "Sampled seam G2 on a supplied bicubic patch pair or a bilateral receipt with first and second surface derivatives in mm.",
             "scope": (
                 "read-only two-edge seam inspection (bidirectional sampling for max_gap_mm, "
                 "max_normal_angle_deg via inward vectors, worst positions, valid sample counts "
