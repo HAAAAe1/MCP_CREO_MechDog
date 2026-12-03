@@ -66,7 +66,21 @@ def _normalize_fields(fields: Any, components: Any) -> list[str] | None:
     known = available_fields(components)
     unknown = sorted(set(normalized) - set(known))
     if unknown:
-        raise ValueError(f"unknown component field(s) {unknown}; available fields are {known}")
+        message = f"unknown component field(s) {unknown}; available fields are {known}"
+        # BUG-223: names taken from AssembleOp input are not record keys; say
+        # where the values live when the transform key is available.
+        if "transform" in known:
+            hints = [
+                f"{name} is not a record key: {location} of the transform key"
+                for name, location in (
+                    ("translation", "translation = transform[3][0:3]"),
+                    ("rotation_matrix", "rotation_matrix = transform[0:3][0:3]"),
+                )
+                if name in unknown
+            ]
+            if hints:
+                message += "; " + "; ".join(hints)
+        raise ValueError(message)
     return normalized
 
 

@@ -8,19 +8,19 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **320**（BUG **166**、FEAT **108**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **332**（BUG **175**、FEAT **111**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 124 |
+| 已有修复但待验收 | 134 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
 | 部分交付，剩余待验收 | 63 |
 | 部分交付，剩余待规划 | 20 |
-| 待规划 | 53 |
+| 待规划 | 55 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
 
@@ -77,6 +77,16 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-225](work-items/BUG-225.md) | P2 | 已有修复但待验收 | 0.55.1 | `BLEND_CALLBACK_SETUP_REQUIRED` 内置种子列表更新为 12 枚（`2/3/4/5/6 straight & 2/3/4/5/6/7/8 smooth`）并补无回调多零件装配提示（`creo_new_loft_part` + `creo_new_assembly` + `assemble_component`）；Creo 10 实机与单测通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-226](work-items/BUG-226.md) | P1 | 已有修复但待验收 | 0.55.1 | `extrude draft_angle` 补齐中性面/正外扩负内缩/`2*delta`/椭圆曲率半径描述，新增提交前 `_check_draft_collapse` 预检（圆/椭圆 `b^2/a`/矩形/槽口/多边形退化以 `DRAFT_COLLAPSES_SECTION` 拒绝并附最大安全角）；Creo 10 圆锥台公式实证、椭圆退化拒绝与 `-2.0°` 安全角实建（`64a183c9…`）及单测通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-227](work-items/BUG-227.md) | P2 | 已有修复但待验收 | 0.55.1 | `SketchOp.plane` 与 `creo_create_sketch` 补齐平面支撑默认 `u_axis`/`v_axis` 确定性推导及双轴显式锁定规则；Creo 10 实机 15° 斜壁一次性贴出 3 块窗片（`48186c84…`，体积精确 +72,000,000 mm³）与单测通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-228](work-items/BUG-228.md) | P1 | 已有修复但待验收 | 0.55.1 | `creo_new_loft_part` 截面预检提前执行 `endpoint_welding.prepare_operations`（`snap_endpoints=true` 省略 `closure_tolerance_mm` 时自动按 `2*max_endpoint_move_mm` 搜索配对、`weld` 同步放宽闭合预检），`profile_checks` 分支顶点补合并外轮廓提示；Creo 10 实机 `0.005 mm` 缝隙放样吸附建成（`90198a36…`）与单测通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-229](work-items/BUG-229.md) | P3 | 已有修复但待验收 | 0.55.1 | `b_spline_cut_approximation_segments` 补 24–64 分段建议；`creo_get_job` 补 ≥200 特征二次轮询与 `sections=[]` 裁掉 `inspection_summary` 说明；Creo 10 实机 24 段 Bezier 切除（`2f8b38c1…`）与 `sections` 校验及单测通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-221](work-items/BUG-221.md) | P2 | 已有修复但待验收 | 0.55.1 | `extrude mode="add"` 不支持 `depth_type="through_all"` 且 schema 无说明：`ExtrudeOp.depth_type`/`direction`/`depth` 描述已写明 `through_all` 仅限 `cut`、`symmetric` 时 `depth` 为总深，校验错误附 `blind + symmetric` 改法；全量单测与 Creo 10 实机（含机械爪 16 零件与对称盲深改法建模）通过，待 WorkBuddy 黑盒核对 `tools/list` 与错误文本。 |
+| [BUG-222](work-items/BUG-222.md) | P2 | 已有修复但待验收 | 0.55.1 | `sketch endpoint_policy="weld"` 与 `max_endpoint_move_mm` 耦合无描述：两字段描述已写明依赖与 0.01–0.05 mm 推荐量级，错误文本同步；全量单测与 Creo 10 实机通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-223](work-items/BUG-223.md) | P2 | 已有修复但待验收 | 0.55.1 | `creo_list_components` 非法 `fields` 的 `ValueError` 未转 `ToolError` 被 SDK 掩码：已改经 `invoke`，错误回传 `unknown component field(s)` + 全部可用 key，`translation`/`rotation_matrix` 附 `transform` 投影提示，描述补字段词表与 `limit` 上限/32 KiB 预算语义；全量单测与 Creo 10 实机通过，待 WorkBuddy 黑盒核对。 |
+| [BUG-224](work-items/BUG-224.md) | P3 | 已有修复但待验收 | 0.55.1 | `creo_get_job(detail="full")` 分页摘要缺 `saved_file_reloaded_and_verified`：`job_pages._summary` 在 `result` 含该键时每页顶层回传，与 instructions 口径一致；全量单测与 Creo 10 实机分页通过，待 WorkBuddy 黑盒核对。 |
+| [FEAT-112](work-items/FEAT-112.md) | P3 | 已有修复但待验收 | 0.55.1 | `rotation_matrix` 低精度姿态表客户端 Gram–Schmidt 正交化示例：补 schema/能力表/`creo_execute_plan` 文档（x 归一化、y 去 x 分量、z = x×y），不改 1e-7 准入；全量单测与 Creo 10 实机 49 实例机械爪装配通过，待 WorkBuddy 黑盒核对描述。 |
 | [BUG-216](work-items/BUG-216.md) | P1 | 已有修复但待验收 | 0.54.1 | `geometry_selector(point_mm)` 已支持 `edge_near_polylines`/`curve_points` 样条边匹配；Creo 10 实机 `test_bug216_218` 正交纺锤交线 `R177.8` 圆角（job `3d334d2a…`, `saved_file_reloaded_and_verified=true`）通过；待 Creo 9/12.4 与 WorkBuddy 黑盒验收。 |
 | [BUG-218](work-items/BUG-218.md) | P2 | 已有修复但待验收 | 0.54.1 | `datum_feature` 解析已支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退；Creo 10 实机 `test_bug216_218` 直接用 `RIGHT`+`FRONT` 创建 `y_axis`（job `f1db7e76…`, `saved_file_reloaded_and_verified=true`）通过；待 WorkBuddy 黑盒验收。 |
 | [FEAT-105](work-items/FEAT-105.md) | P1 | 已有修复但待验收 | 0.54.2 | 草图 `Arc` 支持端点坐标构造（`center + start + end + dir`），并明确 `reorder_features` 已纳入 `execute_plan` 与 `mirror` SDK 边界；Creo 10 实机与单测通过，待 Creo 9/12.4 与 WorkBuddy 验收。 |
@@ -340,6 +350,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-114](work-items/FEAT-114.md) | P2 | 待规划 | 未排期 | 同草图相切/相交轮廓 2D 布尔外环合并（`contours="union"`）、`feature_state delete` 伴随系统基准面自动策略与独立 `creo_linear_pattern` 工具（2026-12-02 护卫舰 9 项反馈问题 6/7/8a；换版组件已见 `BUG-167`，免回调追加放样已见 `FEAT-094`）。 |
+| [FEAT-113](work-items/FEAT-113.md) | P3 | 待规划 | 未排期 | `creo_list_jobs` 17.1 s / `creo_list_models` 7.4 s / `creo_get_mass_properties` 8.2–9.1 s 偏慢（2026-12-02 娃娃机反馈问题 5）；先计时分解（文件扫描/JSON 解析/Toolkit 往返）再定缓存或索引策略，本轮不实施。 |
 | [BUG-162](work-items/BUG-162.md) | P1 | 待规划 | 未排期 | 显式 `orthonormalize` 修正六位小数旋转矩阵，默认仍严格 1e-7。 |
 | [BUG-163](work-items/BUG-163.md) | P2 | 待规划 | 未排期 | 圆角前置读取引用边弧半径，`size >= radius` 时给出排除建议。 |
 | [BUG-164](work-items/BUG-164.md) | P2 | 待规划 | 未排期 | 装配阵列/刚性组，替代 269 个独立实例展开。 |
@@ -395,6 +407,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-111](work-items/FEAT-111.md) | P2 | 待规划 | 未排期 | 增强 `creo_surface_loft(mode="preflight_references")` 支持按草绘 `label` 声明端点快照与 `resident_panel` 表单联动；补充 `ExtrudeOp.draft_angle` 圆角退化诊断提示与 `creo_export_model(view_matrix)` 行/列向量示例说明。 |
 
 ## 近期动态
+
+2026-12-03（0.55.1 PATCH，公开工具 117，内置种子 12 枚）：依据 Creo 10.0.0.0 + 0.55.0 娃娃机抓取机械爪与 85.6 m 简易护卫舰两轮全流程实测反馈，交付 [BUG-221](work-items/BUG-221.md)–[BUG-229](work-items/BUG-229.md) 与 [FEAT-112](work-items/FEAT-112.md)（`ExtrudeOp.through_all`/对称总深与 `draft_angle` 精确语义及 `DRAFT_COLLAPSES_SECTION` 提交前退化预检、草图 `endpoint_policy="weld"` 耦合与斜壁支撑 `u_axis`/`v_axis` 推导规则、`creo_list_components` 非法字段诊断、`creo_get_job(detail="full")` 每页顶层 `saved_file_reloaded_and_verified`、`creo_new_loft_part` `snap_endpoints`/`weld` 预检修复、`BLEND_CALLBACK_SETUP_REQUIRED` 12 枚种子与装配替代路径、`rotation_matrix` 客户端正交化示例及 `creo_get_job` 长任务/`sections=[]` 说明），并登记 [FEAT-113](work-items/FEAT-113.md) 与 [FEAT-114](work-items/FEAT-114.md) 待规划；Creo 10 实机完成娃娃机 16 零件 + 49 实例装配全流程（job `3859edd3…`，V −0.00032%、CoG 差 0.0002 mm）及护卫舰 5 项专项实机复测（均 `saved_file_reloaded_and_verified=true`）。[版本说明](release-notes/RELEASE_NOTES_0.55.1.md) · [发布记录](validation/RELEASE-0.55.1.md)
 
 2026-12-02（0.55.0 MINOR，公开工具 117，内置种子 12 枚）：交付 [FEAT-106](work-items/FEAT-106.md)（草图 `rounded_rectangle`/`slot` 原语、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、回调 `service_source_changed` 诊断分层）、[FEAT-107](work-items/FEAT-107.md)（`ExtrudeOp`/`creo_extrude` 原生 `draft_angle`）、[FEAT-108](work-items/FEAT-108.md)（`ExtrudeOp.mirror_plane` 计划层对称展开）、[FEAT-109](work-items/FEAT-109.md)（单零件分色 `creo_recolor_part`，公开工具 116→117）、[FEAT-110](work-items/FEAT-110.md)（新增 `five_straight`/`seven_smooth`/`eight_smooth` 验证放样种子，内置种子 9→12），并集成交付 [FEAT-086](work-items/FEAT-086.md)/[FEAT-029](work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）；Creo 10.0.0.0 实机完成专项回归及 85.6 m 简易护卫舰全流程复测（13 零件 + 装配体 `simple_frigate_v2_asm`，含球鼻艏 7 条精确 B 样条+尖点 A 档原法实测 54.905 m³）；同轮新增登记 [BUG-220](work-items/BUG-220.md) 与 [FEAT-111](work-items/FEAT-111.md)。[版本说明](release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](validation/RELEASE-0.55.0.md)
 

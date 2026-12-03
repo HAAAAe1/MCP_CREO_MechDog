@@ -79,6 +79,11 @@ def _summary(manifest: dict[str, Any]) -> dict[str, Any]:
     result = manifest.get("result")
     operations = result.get("operations") if isinstance(result, dict) else None
     summary["operation_result_count"] = len(operations) if isinstance(operations, list) else 0
+    # BUG-224: the server instructions name this boolean as the success
+    # criterion of a mutation, so every full-detail page states it instead of
+    # leaving it on the result_entries page that happens to hold it.
+    if isinstance(result, dict) and "saved_file_reloaded_and_verified" in result:
+        summary["saved_file_reloaded_and_verified"] = result["saved_file_reloaded_and_verified"]
     return summary
 
 

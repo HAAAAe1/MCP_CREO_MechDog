@@ -944,10 +944,17 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
         if policy == "report" and not snap:
             continue
         cluster_tol = operation.get("closure_tolerance_mm")
+        max_move = operation.get("max_endpoint_move_mm")
+        # BUG-228: when a caller explicitly opts into snap_endpoints with
+        # max_endpoint_move_mm and omits closure_tolerance_mm, search for pairs
+        # up to 2 * max_endpoint_move_mm so seams wider than 1e-4 mm (such as
+        # ~0.005 mm arc-arc offset tips) are actually candidates for snapping.
+        if snap and cluster_tol is None and max_move is not None:
+            cluster_tol = max(CLUSTER_TOLERANCE_MM, 2.0 * float(max_move))
         receipt = prepare_endpoint_weld(
             operation.get("entities", []),
             policy=policy,
-            max_move_mm=operation.get("max_endpoint_move_mm"),
+            max_move_mm=max_move,
             snap=snap,
             cluster_tolerance_mm=cluster_tol,
         )

@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.55.0（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](../release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](../validation/RELEASE-0.55.0.md)
+当前版本为 0.55.1（2026-12-03 PATCH，公开工具 117，内置种子 12 枚）。交付 [BUG-221](../work-items/BUG-221.md)–[BUG-229](../work-items/BUG-229.md) 与 [FEAT-112](../work-items/FEAT-112.md)（拉伸 `through_all`/对称总深与 `draft_angle` 收缩退化预检、草图焊接参数耦合与斜壁 `u_axis`/`v_axis` 推导规则、`creo_list_components` 非法字段诊断、`creo_get_job(detail="full")` 每页顶层 `saved_file_reloaded_and_verified`、`creo_new_loft_part` `snap_endpoints`/`weld` 预检修复、`BLEND_CALLBACK_SETUP_REQUIRED` 12 枚种子与装配替代路径、`rotation_matrix` 客户端正交化示例及 `creo_get_job` 长任务/`sections=[]` 说明）。[版本说明](../release-notes/RELEASE_NOTES_0.55.1.md) · [发布记录](../validation/RELEASE-0.55.1.md)
+
+此前的 0.55.0（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](../release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](../validation/RELEASE-0.55.0.md)
 
 此前的 0.54.2（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)
 

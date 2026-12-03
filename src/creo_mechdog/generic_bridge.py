@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -669,24 +671,33 @@ def new_loft_part(
         a["offset"] >= b["offset"] for a, b in zip(sections, sections[1:])
     ):
         raise ValueError("This workflow requires XY sketches with strictly increasing Z offsets")
-    from creo_mechdog import airfoil
+    from creo_mechdog import airfoil, endpoint_welding
     from creo_mechdog.profile_checks import closed_profile
     from creo_mechdog.profile_diagnostics import (
         CLOSURE_TOLERANCE_MM as profile_CLOSURE_TOLERANCE_MM,
     )
 
-    for section in sections:
+    # BUG-228: run endpoint snapping / weld eligibility on a scratch copy before
+    # checking closure so snap_endpoints=true and endpoint_policy='weld' actually
+    # take effect in creo_new_loft_part preflight (previously closed_profile ran
+    # on raw un-snapped entities before submit() called prepare_operations).
+    checked_sections = endpoint_welding.prepare_operations(copy.deepcopy(sections))
+    for section in checked_sections:
         entities = (
             airfoil.entities(section["profile"])
             if section["op"] == "airfoil_sketch"
             else section["entities"]
         )
         if not (section.get("dimensions") or section.get("constraints")):
+            base_tol = section.get("closure_tolerance_mm") or profile_CLOSURE_TOLERANCE_MM
+            tol = float(base_tol)
+            if (
+                section.get("endpoint_policy") == "weld"
+                and section.get("max_endpoint_move_mm") is not None
+            ):
+                tol = max(tol, 2.0 * float(section["max_endpoint_move_mm"]))
             try:
-                closed_profile(
-                    entities,
-                    tolerance=section.get("closure_tolerance_mm") or profile_CLOSURE_TOLERANCE_MM,
-                )
+                closed_profile(entities, tolerance=tol)
             except ValueError as error:
                 raise ValueError(f"Section {section['label']}: {error}") from error
     binding = LoftOp.model_validate(
@@ -1520,6 +1531,127 @@ def _watch_worker_log(
         return
 
 
+def _check_draft_collapse(operations: list[dict]) -> None:
+    """BUG-226: reject inward draft_angle that analytically collapses the section.
+
+    Neutral plane is the sketch plane; each wall offsets inward by
+    ``delta = effective_depth * tan(|draft_angle|)`` (``depth / 2`` for
+    symmetric). For a single closed section in the same plan, refuse before
+    taking the Toolkit channel when ``delta`` collapses the minimum half-span
+    (or, for an ellipse, exceeds the end curvature radius ``b^2 / a`` where the
+    inward offset self-intersects and triggers Creo status=6).
+    """
+    sketches: dict[str, dict] = {}
+    for op in operations:
+        if op.get("op") == "sketch" and isinstance(op.get("label"), str):
+            sketches[op["label"]] = op
+            continue
+        if op.get("op") != "extrude" or op.get("mode") != "add":
+            continue
+        draft_angle = op.get("draft_angle")
+        if draft_angle is None or draft_angle >= 0 or op.get("depth_type", "blind") != "blind":
+            continue
+        sketch_ref = op.get("sketch")
+        if not isinstance(sketch_ref, str) or sketch_ref not in sketches:
+            continue
+        sketch = sketches[sketch_ref]
+        if sketch.get("dimensions") or sketch.get("constraints"):
+            continue
+        entities = [e for e in sketch.get("entities", []) if not e.get("construction")]
+        if not entities:
+            continue
+        depth = float(op.get("depth", 1.0))
+        depth2 = float(op["depth2"]) if op.get("depth2") is not None else 0.0
+        direction = op.get("direction", "positive")
+        effective_depth = depth / 2.0 if direction == "symmetric" else max(depth, depth2)
+        if effective_depth <= 0:
+            continue
+        delta = effective_depth * math.tan(math.radians(abs(float(draft_angle))))
+        label = op.get("label", "extrude")
+
+        if len(entities) == 1 and entities[0].get("type") == "circle":
+            radius = float(entities[0]["radius"])
+            if delta >= radius - 1e-6:
+                max_deg = math.degrees(math.atan(radius / effective_depth))
+                raise ValueError(
+                    f"DRAFT_COLLAPSES_SECTION: extrude '{label}' inward draft_angle={draft_angle} "
+                    f"deg over effective_depth={effective_depth:g} mm offsets each wall by "
+                    f"delta={delta:.3f} mm (>= circle radius {radius:g} mm; full diameter shrinks "
+                    f"by 2*delta={2 * delta:.3f} mm). Reduce |draft_angle| strictly below "
+                    f"{max_deg:.2f} deg (or shorten depth)."
+                )
+            continue
+
+        if len(entities) == 1 and entities[0].get("type") == "ellipse":
+            rx = float(entities[0]["x_radius"])
+            ry = float(entities[0]["y_radius"])
+            b = min(rx, ry)
+            a = max(rx, ry)
+            r_curv = (b * b) / a
+            if delta >= r_curv - 1e-6:
+                max_deg = math.degrees(math.atan(r_curv / effective_depth))
+                reason = (
+                    f">= ellipse minor semi-axis {b:g} mm"
+                    if delta >= b - 1e-6
+                    else f">= ellipse major-end curvature radius b^2/a={r_curv:.3f} mm "
+                    f"(inward offset self-intersects; minor semi-axis is {b:g} mm)"
+                )
+                raise ValueError(
+                    f"DRAFT_COLLAPSES_SECTION: extrude '{label}' inward draft_angle={draft_angle} "
+                    f"deg over effective_depth={effective_depth:g} mm offsets each wall by "
+                    f"delta={delta:.3f} mm ({reason}). Reduce |draft_angle| strictly below "
+                    f"{max_deg:.2f} deg (or shorten depth)."
+                )
+            continue
+
+        # Bounding-box half-span check for rectangle / rounded_rectangle / slot /
+        # polyline / line+arc sections.
+        us: list[float] = []
+        vs: list[float] = []
+        supported_bbox = True
+        for e in entities:
+            etype = e.get("type")
+            if etype == "rectangle":
+                us.extend((float(e["min"][0]), float(e["max"][0])))
+                vs.extend((float(e["min"][1]), float(e["max"][1])))
+            elif etype == "rounded_rectangle":
+                us.extend((float(e["min"][0]), float(e["max"][0])))
+                vs.extend((float(e["min"][1]), float(e["max"][1])))
+            elif etype == "slot":
+                r = float(e["radius"])
+                for pt in (e["start"], e["end"]):
+                    us.extend((float(pt[0]) - r, float(pt[0]) + r))
+                    vs.extend((float(pt[1]) - r, float(pt[1]) + r))
+            elif etype == "polyline":
+                for pt in e.get("points", []):
+                    us.append(float(pt[0]))
+                    vs.append(float(pt[1]))
+            elif etype == "line":
+                for pt in (e["start"], e["end"]):
+                    us.append(float(pt[0]))
+                    vs.append(float(pt[1]))
+            elif etype == "arc":
+                cx, cy = float(e["center"][0]), float(e["center"][1])
+                r = float(e["radius"])
+                us.extend((cx - r, cx + r))
+                vs.extend((cy - r, cy + r))
+            else:
+                supported_bbox = False
+                break
+        if supported_bbox and us and vs:
+            min_half = min(max(us) - min(us), max(vs) - min(vs)) / 2.0
+            if min_half > 0 and delta >= min_half - 1e-6:
+                max_deg = math.degrees(math.atan(min_half / effective_depth))
+                raise ValueError(
+                    f"DRAFT_COLLAPSES_SECTION: extrude '{label}' inward "
+                    f"draft_angle={draft_angle} deg over effective_depth={effective_depth:g} "
+                    f"mm offsets each wall by delta={delta:.3f} mm (>= section minimum "
+                    f"half-span {min_half:.3f} mm; full span shrinks by "
+                    f"2*delta={2 * delta:.3f} mm). Reduce |draft_angle| strictly below "
+                    f"{max_deg:.2f} deg (or shorten depth)."
+                )
+
+
 def callback_free_route_hint(*, has_loft: bool, has_panel: bool) -> str:
     """Actionable route text for BLEND_CALLBACK_SETUP_REQUIRED.
 
@@ -1531,8 +1663,10 @@ def callback_free_route_hint(*, has_loft: bool, has_panel: bool) -> str:
     if has_loft:
         return (
             " callback_free_route=creo_new_loft_part (scope=new_part_only; bundled seeds "
-            "cover 2/3/4/6 straight & 2/3/4/5/6 smooth; use creo_list_seeds; cannot append "
-            "to an existing part)."
+            "cover 2/3/4/5/6 straight & 2/3/4/5/6/7/8 smooth; use creo_list_seeds; cannot "
+            "append to an existing part - for multi-part builds without the callback, create "
+            "the lofted body with creo_new_loft_part and assemble it via creo_new_assembly + "
+            "assemble_component)."
         )
     if has_panel:
         return (
@@ -1908,6 +2042,8 @@ def submit(
         from creo_mechdog import endpoint_welding
 
         operations = endpoint_welding.prepare_operations(operations)
+        # BUG-226: fail fast when an inward draft_angle collapses the section.
+        _check_draft_collapse(operations)
         # FEAT-035: native receives the frozen hole-table row (fastener id, tap
         # drill, nominal, limit) instead of deriving any of it itself.
         from creo_mechdog import hole_standards
