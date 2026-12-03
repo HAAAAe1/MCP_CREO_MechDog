@@ -13,6 +13,20 @@
 
 种子包 SHA256 为 `051135915686b1952cb3f02248fa7f36db51e0245996c4ae1223d038fb253841`（30 文件 / 12 种子，重建两次稳定）。源码包和种子包的摘要分别记录在同名 sidecar。远端校验发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.56.0)
 
+### v0.56.0 发布后核对
+
+（2026-12-03）
+
+- 发布记录：Release `467194988`（`RE_kwDOU_ueTM4b2NRs`，非 draft、非 prerelease），发布时间 `2026-12-03T03:02:13Z`（`2026-12-03T11:02:13+08:00`），附注标签 `v0.56.0`（`e8b6cc4667b7361baaa50f6495ffdad3c86f68c7`）-> 主干提交 `c414d67e74c36a1507362ee016041ebb9c54dba5`。
+- 远端核对：经 `gh release download v0.56.0 --dir build/release-assets/v0.56.0 --clobber` 下载全部四件附件后执行 `tools/check_release_assets.py --tag v0.56.0 --version 0.56.0 --dir build/release-assets/v0.56.0 --body-file build/release-0.56.0/release-body.md`，退出码 0（`local_verified: four assets present; both sidecars match (version 0.56.0); release body self-proof verified`）。
+
+| 附件 | 字节数 | API digest 与下载重算 SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.56.0-source.zip` | 12,264,290 | `a48f5ffbc31e9eae755deef0a5663b45597c3169754cdad4bf596d37c729e734` |
+| `MCP_CREO_MechDog-0.56.0-source.zip.sha256` | 101 | `5436ea18d485f5ac7a98f250809aa7836ceaefe42a88c119ba9666bafa8b0040` |
+| `MCP_CREO_MechDog-0.56.0-seed-library.zip` | 672,494 | `051135915686b1952cb3f02248fa7f36db51e0245996c4ae1223d038fb253841` |
+| `MCP_CREO_MechDog-0.56.0-seed-library.zip.sha256` | 107 | `90f3610e54424c57d8b56424bd9a6ea9f2d66b594122fb18ace44a7b6ad4546c` |
+
 ## v0.55.1（2026-12-03，打包时点）
 
 交付 [BUG-221](../work-items/BUG-221.md)–[BUG-229](../work-items/BUG-229.md) 与 [FEAT-112](../work-items/FEAT-112.md)（拉伸 `through_all`/对称总深与 `draft_angle` 退化预检、草图焊接参数耦合与斜壁 `u_axis`/`v_axis` 推导规则、`creo_list_components` 非法字段诊断、`creo_get_job(detail="full")` 每页顶层 `saved_file_reloaded_and_verified`、`creo_new_loft_part` `snap_endpoints`/`weld` 预检修复、`BLEND_CALLBACK_SETUP_REQUIRED` 12 枚种子与装配替代路径、`rotation_matrix` 客户端正交化示例及 `creo_get_job` 长任务/`sections=[]` 说明）。[版本说明](../release-notes/RELEASE_NOTES_0.55.1.md) · [发布记录](../validation/RELEASE-0.55.1.md)

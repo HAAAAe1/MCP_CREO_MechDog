@@ -4,7 +4,7 @@
   "previous_version": "0.55.1",
   "previous_release_tag": "v0.55.1",
   "previous_release_commit": "215934187e46fa018fb8fc90c8939c2ca44f8951",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-230",
     "BUG-231",
