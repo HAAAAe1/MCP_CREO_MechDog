@@ -26,6 +26,8 @@
 - `src/creo_mechdog/`：`surface_ops.py`、`schema.py`、`operation_results.py`、`job_projection.py`、`capabilities.py`、`generic_bridge.py`、`server.py`。
 - 离线单测：`tests/native/test_surface_quality_core.cpp`、`tests/unit/test_surface_quality_inspect.py`、`tests/unit/test_surface_group_open_edges.py`。
 
+2026-12-03 离线补充：在既有双边接缝回执中判定整条接缝采样 G1，验证双向覆盖、间隙、最差折角、数据不足及旧回执重放。通过公开回执投影和离线 CLI 复用同一算法，使用已保存的典型样件验收。
+
 ## 验收标准
 
 | 环境 / 用例 | 命令或操作 | 可判断的预期结果 |

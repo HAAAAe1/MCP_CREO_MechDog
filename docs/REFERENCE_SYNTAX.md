@@ -300,6 +300,24 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 
 `extrude(mode="surface")`、`revolve(mode="surface")`（含局部角度）以及曲面特征上的 `axis_pattern` 已有 Creo 10 报告方实机正证据；它们不替代多截面放样或 quilt 合并。`creo_quilt_merge` 自 0.19.0（FEAT-039 H03）起已公开：只支持两片相接/相交 quilt 的 JOIN，在 `target` 上原地重剪（`result_quilt_source="retrimmed_target_quilt"`）。**merge/mirror/trim 的结果在 BUG-143 起可由特征标签重新引用**：原生把该标签解析为操作实测的结果 quilt（同计划内），回执同时给出 `quilt_id`；无法唯一定位结果 quilt 时明确拒绝并附候选，不按 bbox 或最近 quilt 猜测。2026-11-21 本机 Creo 10 实机：`quilt_merge` 结果标签被同计划的 `solidify` 消费，`target_quilt_id=71`、体积 785.3981633974481 mm³、保存重载通过；`surface_fill` 标签同样可被引用（开放 quilt 被正确拒绝）。`creo_surface_loft` 的 `resident_panel` 路线自 2026-12-01（BUG-034）起同样登记放样标签：此前该路线从不登记别名，同计划 `trim` 与后续作业的 `thicken` 都报 `Unknown feature label`；修复后本机 Creo 10 实测同计划修剪 400 mm²、跨作业加厚 1600 mm³，均重载通过。该路线的放样记录同时给出保存重载后测得的 `surface_area_mm2`、`quilt_closed_native`、`feature_type`、`quilt_ids` 与 `has_solid_before`/`has_solid_after`（`outcome_measurement_source="saved_reloaded"`，同计划放样后再修剪时面积为修剪后的值）。标签别名按作业持有，**跨作业**应使用前一次回执发布的 `quilt_id`，或继续引用**原始 target** 的标签或几何 ID；旧版本解析 merge 特征标签会得到 `ProFeatureGeomitemVisit -4`（2026-11-10 Creo 10 上报，见 [BUG-115](work-items/BUG-115.md)）。修剪结果 quilt 通过特征标签再次引用、弯曲 quilt 的偏置距离读回与保留侧的几何判据仍未闭环；需要从当前模型的 `inspect_model(section="quilts")` 获取实际几何 ID，不能把请求值当成实测值。
 
+## 双边接缝的采样 G1
+
+用 `creo_inspect_surface_quality` 指定两条各有一个邻面的开放边。相切接续要求两侧沿接缝贴合，横跨接缝时切平面方向连续。回执 `seam.sampled_g1` 使用本次测量的间隙容差 `tolerance_mm` 和横向折角容差 `angle_tolerance_deg`，默认分别为 0.01 mm 和 0.5°。与限值相等时算作容差内。
+
+| `status` | 含义 |
+| --- | --- |
+| `passed` | 两个方向均从参数 0 到 1 连续配对，每个采样站都有有效间隙和折角，两项最大值均在容差内。曲边弦长近似可能使 `coverage_ratio` 略小于 1，完整覆盖按参数范围及采样数判断。 |
+| `failed` | 至少一处已测间隙或折角超限，或存在已成功求得最近点却无法配对的采样站。即使其他位置角度缺失，这些反例仍成立。用同一回执的 `worst_gap_mm`、`worst_angle` 和双向 `coverage[].ranges` 定位。 |
+| `incomplete` | 剩余证据不足以判断整条接缝。例如四个端点均缺角度时，内部测得 0° 也只能说明已测位置贴合。详见 `reasons`，有明细时 `first_unmeasured_by_edge` 给出每条边首个未测全的参数。 |
+
+默认摘要包含结论，`include_samples=true` 可取得各采样站。原有 `seam.state` 描述配对部分。采样间的连续性和 G2 曲率连续性超出本检查范围。
+
+用安装项目的 Python 可重放保存的工具回执、单个操作或仅含一个接缝检查的原生结果。输入路径可换为 `-` 读取标准输入。退出码 0 表示通过，1 表示不通过或证据不足，2 表示输入无效。
+
+```powershell
+python -m creo_mechdog.seam_g1 native_result.json
+```
+
 ## 各工具的外层形状
 
 | 工具 / 参数 | 完整形状或规则 |

@@ -1793,7 +1793,8 @@ def families() -> dict:
             "scope": (
                 "read-only two-edge seam inspection (bidirectional sampling for max_gap_mm, "
                 "max_normal_angle_deg via inward vectors, worst positions, valid sample counts "
-                "and partial-overlap coverage) and single-face smoothness check (curvature jumps "
+                "and partial-overlap coverage; seam.sampled_g1 checks both complete sampled edges) "
+                "and single-face smoothness check (curvature jumps "
                 "against absolute and median-relative thresholds to locate sudden ripples without "
                 "flagging planes or uniform cylinders)"
             ),

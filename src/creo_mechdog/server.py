@@ -120,6 +120,7 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/compact_sections.py",
     "src/creo_mechdog/job_projection.py",
     "src/creo_mechdog/operation_results.py",
+    "src/creo_mechdog/seam_g1.py",
     "src/creo_mechdog/terminal_effect.py",
     "src/creo_mechdog/failure_context.py",
     "src/creo_mechdog/inspection_refs.py",
@@ -3331,7 +3332,9 @@ async def creo_inspect_surface_quality(
 
     Pass edges (two explicit open boundary edges as {kind:'edge',id:N}) for
     bidirectional seam sampling: max_gap_mm, max_normal_angle_deg, worst
-    positions, valid sample counts and partial-overlap coverage ranges. Pass
+    positions, valid sample counts and partial-overlap coverage ranges.
+    seam.sampled_g1 reports passed, failed or incomplete for both entire sampled
+    boundaries using the recorded gap and angle tolerances. Pass
     faces (1-8 {kind:'surface',id:N} items) for UV curvature-jump smoothness
     checking that flags sudden ripples while leaving planes and uniform
     cylinders unflagged. Per-sample arrays are omitted by default to stay within
