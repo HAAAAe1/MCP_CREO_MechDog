@@ -345,6 +345,43 @@ python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed
 
 `extrude(mode="surface")`、`revolve(mode="surface")`（含局部角度）以及曲面特征上的 `axis_pattern` 已有 Creo 10 报告方实机正证据；它们不替代多截面放样或 quilt 合并。`creo_quilt_merge` 自 0.19.0（FEAT-039 H03）起已公开：只支持两片相接/相交 quilt 的 JOIN，在 `target` 上原地重剪（`result_quilt_source="retrimmed_target_quilt"`）。**merge/mirror/trim 的结果在 BUG-143 起可由特征标签重新引用**：原生把该标签解析为操作实测的结果 quilt（同计划内），回执同时给出 `quilt_id`；无法唯一定位结果 quilt 时明确拒绝并附候选，不按 bbox 或最近 quilt 猜测。2026-11-21 本机 Creo 10 实机：`quilt_merge` 结果标签被同计划的 `solidify` 消费，`target_quilt_id=71`、体积 785.3981633974481 mm³、保存重载通过；`surface_fill` 标签同样可被引用（开放 quilt 被正确拒绝）。`creo_surface_loft` 的 `resident_panel` 路线自 2026-12-01（BUG-034）起同样登记放样标签：此前该路线从不登记别名，同计划 `trim` 与后续作业的 `thicken` 都报 `Unknown feature label`；修复后本机 Creo 10 实测同计划修剪 400 mm²、跨作业加厚 1600 mm³，均重载通过。该路线的放样记录同时给出保存重载后测得的 `surface_area_mm2`、`quilt_closed_native`、`feature_type`、`quilt_ids` 与 `has_solid_before`/`has_solid_after`（`outcome_measurement_source="saved_reloaded"`，同计划放样后再修剪时面积为修剪后的值）。标签别名按作业持有，**跨作业**应使用前一次回执发布的 `quilt_id`，或继续引用**原始 target** 的标签或几何 ID；旧版本解析 merge 特征标签会得到 `ProFeatureGeomitemVisit -4`（2026-11-10 Creo 10 上报，见 [BUG-115](work-items/BUG-115.md)）。修剪结果 quilt 通过特征标签再次引用、弯曲 quilt 的偏置距离读回与保留侧的几何判据仍未闭环；需要从当前模型的 `inspect_model(section="quilts")` 获取实际几何 ID，不能把请求值当成实测值。
 
+## 双边接缝的采样 G1
+
+用 `creo_inspect_surface_quality` 指定两条各有一个邻面的开放边。相切接续要求两侧沿接缝贴合，横跨接缝时切平面方向连续。回执 `seam.sampled_g1` 使用本次测量的间隙容差 `tolerance_mm` 和横向折角容差 `angle_tolerance_deg`，默认分别为 0.01 mm 和 0.5°。与限值相等时算作容差内。
+
+| `status` | 含义 |
+| --- | --- |
+| `passed` | 两个方向均从参数 0 到 1 连续配对，每个采样站都有有效间隙和折角，两项最大值均在容差内。曲边弦长近似可能使 `coverage_ratio` 略小于 1，完整覆盖按参数范围及采样数判断。 |
+| `failed` | 至少一处已测间隙或折角超限，或存在已成功求得最近点却无法配对的采样站。即使其他位置角度缺失，这些反例仍成立。用同一回执的 `worst_gap_mm`、`worst_angle` 和双向 `coverage[].ranges` 定位。 |
+| `incomplete` | 剩余证据不足以判断整条接缝。例如四个端点均缺角度时，内部测得 0° 也只能说明已测位置贴合。详见 `reasons`，有明细时 `first_unmeasured_by_edge` 给出每条边首个未测全的参数。 |
+
+默认摘要包含结论，`include_samples=true` 可取得各采样站。原有 `seam.state` 描述配对部分。采样间的连续性和 G2 曲率连续性超出本检查范围。
+
+用安装项目的 Python 可重放保存的工具回执、单个操作或仅含一个接缝检查的原生结果。输入路径可换为 `-` 读取标准输入。退出码 0 表示通过，1 表示不通过或证据不足，2 表示输入无效。
+
+```powershell
+python -m creo_mechdog.seam_g1 native_result.json
+```
+
+## 双边接缝的采样 G2
+
+在 `creo_inspect_surface_quality` 的 `offline_g2_snapshot` 中传入与工具参数相同的 `model_id`、项目指定的 `curvature_tolerance_per_mm`（单位 1/mm）以及下列一种几何输入。这个模式在本地计算，不连接 Creo。返回值在 `sampled_g2` 中。
+
+- **两张双三次 Bézier 曲面片**。用 `patches` 提供两张非有理曲面片，每张的 `control_points_mm[u][v]` 为 4×4 个模型坐标系 XYZ 控制点。`boundary` 取 `u0`、`u1`、`v0` 或 `v1`，指定固定哪个参数以及取 0 端还是 1 端。为两条开放边分别按弧长取站，再在另一条三次边界上寻找最近点。程序自动判断同向或反向并检查两侧覆盖。可保留 `reverse` 以指定参数读数方向。默认每侧 33 站，可在 5–129 之间设置 `stations`。快照中的 `tolerance_mm` 默认为 0.01，`angle_tolerance_deg` 默认为 0.5。
+- **带双侧导数的测量回执**。保留原始 `seam`、双向覆盖和 `seam.samples` 明细；每个已配对站的 `jet_self`、`jet_other` 分别对应本行 `point_self_mm`、`point_other_mm`。两者均含 `du,dv,duu,duv,dvv` 五个模型空间 XYZ 向量，即曲面位置对各自局部 UV 的一、二阶导数，位置单位统一为 mm。原生历史回执未采集这五个向量；仅有面内 UV 栅格的主曲率摘要无法补齐接缝数据。
+
+先检验两侧贴合和相切，再比较同一切平面方向的有符号法曲率。计算会对齐法向，并通过最小旋转对齐容差内的两侧切平面；`max_jump_per_mm` 是所有已测站及所有单位切向上的最大绝对曲率差。数值等于容差时通过。查看 `worst_station` 可定位最差站，`measured_stations` 和 `expected_stations` 表明覆盖情况。已证实的 G1 失败或超限曲率差返回 `failed`；没有反例但缺导数、参数化退化或覆盖不全时返回 `incomplete`；所有采样站通过才返回 `passed`。采样站之间的行为仍需另验。
+
+曲面片回执中的 `pairing.direction` 为 `forward` 或 `reverse`，方向未定时为 `null`。`pairing.max_sample_gap_mm` 是双向采样所见的最大最近距离。`worst_station.point_mm` 定位 G2 差异，`t_self`、`t_other` 分别是该位置在两侧的参数；改变控制点间距后参数值可以不同。容差内有多个局部最近点、端点方向不明或配对顺序折返时，详见 `pairing.issues`。缺少唯一对应而又没有确定反例时返回 `incomplete`。若曲率差在浮点舍入精度内并列，以模型坐标字典序选择报告位置。对曲面片的正角度及曲率限值，比较时保留 16 个浮点末位单位的舍入余量，实测值照常输出。
+
+下列样例将平面与抛物柱面沿一条直线相切连接。接缝处两侧法向一致，横向法曲率分别为 0 和 0.05/mm。在 0.001/mm 容差下应返回 `g1_status="passed"`、`status="failed"`。将第二张片四行控制点的 X 坐标依次从 `[0,1,2,3]` 改为 `[3,2.7,0.3,0]`，17 站仍全部配对，方向为 `reverse`，曲率差仍约为 0.05/mm。[控制点示例](../examples/seam_g2/tangent_parabolic_strip.json)
+
+```powershell
+python -m creo_mechdog.seam_g2 examples/seam_g2/tangent_parabolic_strip.json --tolerance-per-mm 0.001
+```
+
+CLI 也可读取保存的质量回执或单接缝 `native_result.json`。输入路径换成 `-` 可从标准输入读取。退出码 0 表示通过，1 表示失败或证据不足，2 表示输入无效。
+
 ## 各工具的外层形状
 
 | 工具 / 参数 | 完整形状或规则 |

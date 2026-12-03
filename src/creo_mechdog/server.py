@@ -120,6 +120,10 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/compact_sections.py",
     "src/creo_mechdog/job_projection.py",
     "src/creo_mechdog/operation_results.py",
+    "src/creo_mechdog/seam_g1.py",
+    "src/creo_mechdog/seam_g2.py",
+    "src/creo_mechdog/seam_bezier.py",
+    "src/creo_mechdog/seam_pairing.py",
     "src/creo_mechdog/terminal_effect.py",
     "src/creo_mechdog/failure_context.py",
     "src/creo_mechdog/inspection_refs.py",
@@ -3425,18 +3429,58 @@ async def creo_inspect_surface_quality(
     curvature_jump_threshold_per_mm: float = 0.005,
     curvature_relative_factor: float = 3.0,
     include_samples: bool = False,
+    offline_g2_snapshot: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description=(
+                "Offline only: matching model_id, curvature_tolerance_per_mm and either two cubic "
+                "Bezier patches or a saved seam receipt with paired model-space surface derivatives."
+            )
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Inspect two-edge seam quality and/or face smoothness (read-only).
 
     Pass edges (two explicit open boundary edges as {kind:'edge',id:N}) for
     bidirectional seam sampling: max_gap_mm, max_normal_angle_deg, worst
-    positions, valid sample counts and partial-overlap coverage ranges. Pass
+    positions, valid sample counts and partial-overlap coverage ranges.
+    seam.sampled_g1 reports passed, failed or incomplete for both entire sampled
+    boundaries using the recorded gap and angle tolerances. Pass
     faces (1-8 {kind:'surface',id:N} items) for UV curvature-jump smoothness
     checking that flags sudden ripples while leaving planes and uniform
     cylinders unflagged. Per-sample arrays are omitted by default to stay within
     the MCP response budget; set include_samples=true to receive every sample.
     Read-only: writes nothing and does not advance the revision.
     """
+    if offline_g2_snapshot is not None:
+        from creo_mechdog.seam_g2 import analyze_snapshot
+
+        if (
+            edges is not None
+            or faces is not None
+            or include_samples
+            or (
+                edge_samples,
+                tolerance_mm,
+                gap_search_mm,
+                angle_tolerance_deg,
+                smoothness_density,
+                curvature_jump_threshold_per_mm,
+                curvature_relative_factor,
+            )
+            != (33, 0.01, 1.0, 0.5, 15, 0.005, 3.0)
+        ):
+            raise ToolError(
+                "Pass geometry and tolerances inside offline_g2_snapshot for offline inspection."
+            )
+        if offline_g2_snapshot.get("model_id") != model_id:
+            raise ToolError("offline_g2_snapshot.model_id must match model_id")
+        report = await invoke(
+            analyze_snapshot,
+            offline_g2_snapshot,
+            offline_g2_snapshot.get("curvature_tolerance_per_mm"),
+        )
+        return {"model_id": model_id, "live_verified": False, "sampled_g2": report}
     return await invoke(
         general.inspect_surface_quality,
         model_id,

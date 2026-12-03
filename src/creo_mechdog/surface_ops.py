@@ -17,6 +17,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictModel
+from creo_mechdog.seam_g1 import SURFACE_QUALITY_MAX_EDGE_SAMPLES, SURFACE_QUALITY_MIN_EDGE_SAMPLES
 
 
 def quilt_reference_problem(
@@ -1306,8 +1307,6 @@ class EdgeNearestOp(StrictModel):
         return self
 
 
-SURFACE_QUALITY_MIN_EDGE_SAMPLES = 5
-SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129
 SURFACE_QUALITY_MIN_DENSITY = 5
 SURFACE_QUALITY_MAX_DENSITY = 50
 

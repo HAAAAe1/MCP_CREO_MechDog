@@ -84,7 +84,7 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 
 ## 功能一览
 
-自 0.55.0 起，`creo_surface_loft(mode="preflight_references")` 可用同一修订的端点快照，离线检查曲线链的成员顺序、连接间隙与闭环。本开发分支增加截面与导线的交点检查。在 `reference_snapshot` 内设 `check_guide_intersections=true`，为每个成员提供模型坐标系下的毫米折线 `polyline_mm`，回执会逐对给出最近距离，并按导线列出穿过截面的顺序。[放样引用与快照格式](docs/REFERENCE_SYNTAX.md#离线检查放样引用)
+自 0.55.0 起，`creo_surface_loft(mode="preflight_references")` 可用同一修订的端点快照，离线检查曲线链的成员顺序、连接间隙与闭环。0.58.0 增加截面与导线的交点检查。在 `reference_snapshot` 内设 `check_guide_intersections=true`，为每个成员提供模型坐标系下的毫米折线 `polyline_mm`，回执会逐对给出最近距离，并按导线列出穿过截面的顺序。[放样引用与快照格式](docs/REFERENCE_SYNTAX.md#离线检查放样引用)
 
 在已安装项目的 Python 环境中运行下列示例。第一份罩壳快照的两条导线各穿过两个截面。第二份将一条导线的中部抬高，第二条导线漏过第二个截面，最近距离约 0.84 mm。两条命令分别返回退出码 0 和 1。
 
@@ -92,6 +92,10 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_pass.json
 python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed.json
 ```
+
+曲面接缝可用两张双三次 Bézier 曲面片或带双侧导数的回执离线检查 G2，输出最差采样站和曲率差（1/mm）。[G2 输入格式与运行样例](docs/REFERENCE_SYNTAX.md#双边接缝的采样-g2)
+
+0.58.0 为两条开放边的接缝回执增加 `seam.sampled_g1`。它按双向采样的间隙、折角和覆盖范围判断相切，保存的回执也可离线复查。[接缝 G1 检查](docs/REFERENCE_SYNTAX.md#双边接缝的采样-g1)
 
 | 类别 | 代表工具 |
 | --- | --- |

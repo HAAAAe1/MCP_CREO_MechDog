@@ -26,6 +26,15 @@
 - `src/creo_mechdog/`：`surface_ops.py`、`schema.py`、`operation_results.py`、`job_projection.py`、`capabilities.py`、`generic_bridge.py`、`server.py`。
 - 离线单测：`tests/native/test_surface_quality_core.cpp`、`tests/unit/test_surface_quality_inspect.py`、`tests/unit/test_surface_group_open_edges.py`。
 
+2026-12-03 离线补充：在既有双边接缝回执中判定整条接缝采样 G1，验证双向覆盖、间隙、最差折角、数据不足及旧回执重放。通过公开回执投影和离线 CLI 复用同一算法，使用已保存的典型样件验收。
+
+### 2026-12-03 整条接缝的采样 G1 离线验收
+
+- 受测分支 `codex/FEAT-099-offline-seam-g1` 基于 `main@21593418`，版本 0.55.1。工具和 CLI 均返回采样结论、原因及有明细时每条边的首个未测全位置。[回执与运行方法](../REFERENCE_SYNTAX.md#双边接缝的采样-g1)
+- 用 MSVC C++17 编译运行 `tests/native/test_surface_quality_core.cpp`，解析几何用例全部通过。将其中两块共面、边方向相反的板生成的 66 个采样站送入 CLI，最大折角 0°、最大间隙 1.13×10⁻¹¹ mm，结果为 `passed`。
+- 四份历史原生回执经 Python 及 MCP 工具读数路径离线回放（作业提交用本地夹具替代）。0.5 mm 间隙、30° 折角和只配对 26/66 站的局部重合均为 `failed`。贴合样件 66 站全部配对，但只有 62 站取得角度，返回 `incomplete`。摘要与明细各四次结果一致。来源作业 ID 和 SHA256 保存在本机 `build/feat099_g1_replay.json`。
+- Windows / Python 3.12.10，`.venv/Scripts/python.exe tools/dev_check.py --work-item FEAT-099` 在 `3f1d6987060a5c0e303782fc2b64de98e79f3e45`、`dirty=false` 上通过。4854 项单测含 15 项跳过，失败 0、错误 0。三项离线验收全部通过。门禁源码 SHA256 为 `225e9def815dabcf267e48f44dc4dad512ab042639925dbf55c5ee2aa34d8a42`，单测源码指纹为 `fc96d9fb12009ff34ed132428c70b005d1be7f2b73f7986bb87114a572bc5384`。报告为 `build/feat099_g1_development_check.json` 与 `build/feat099_g1_unit_test_report.json`。本轮未启动 Creo，未做新的实机或 WorkBuddy 黑盒验收。
+
 ## 验收标准
 
 | 环境 / 用例 | 命令或操作 | 可判断的预期结果 |

@@ -16,6 +16,7 @@ import math
 from typing import Any
 
 from creo_mechdog.cut_geometry_context import annotate_cut_geometry_context
+from creo_mechdog.seam_g1 import assess_seam
 
 EXECUTION_STATUSES = ("succeeded", "failed", "not_executed", "unknown")
 EFFECT_STATUSES = ("committed", "rolled_back", "no_effect", "unknown")
@@ -2451,6 +2452,7 @@ def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
         s["max_normal_angle_deg"] = ang_val if ang_ok and ang_val is not None else None
         if not ang_ok:
             s["worst_angle"] = None
+        s["sampled_g1"] = assess_seam(s)
         cleaned["seam"] = s
     smoothness = cleaned.get("smoothness")
     if isinstance(smoothness, dict):
