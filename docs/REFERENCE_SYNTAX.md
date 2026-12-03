@@ -271,7 +271,7 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 
 每条链的 `ids` 按绘制顺序列出曲线 ID。独立边使用 `kind="edge"`，即使编号与曲线相同也可区分。可直接复用空间曲线回执的 `endpoints_mm` 或面组测量的 `open_edge_records` 行。`measured_positions` 和 `total_positions` 表明端点覆盖情况。部分位置只有草绘标签和开放声明时，回执为 `incomplete`。断链、分叉或缺少所引用的几何记录会写入 `findings`。
 
-**检查导线穿过截面的位置和顺序（本开发分支）**。在 MCP 的 `reference_snapshot` 中设置 `"check_guide_intersections":true`，并在各开放曲线或边的 `geometry` 行增加 `polyline_mm`。每行放 2–1025 个按曲线方向排列的模型坐标系 XYZ 毫米点。首末样点按顺序分别落在 `endpoints_mm` 两端的 `tolerance_mm` 内（默认 0.01 mm）。组链时预检会按端点结果翻转成员，两段折线相接处的采样坐标须相同。MCP 的 `sections` 和 `guides` 放在快照外。CLI 的 JSON 则将它们与 `geometry`、`revision` 和开关放在同一层。省略开关时按端点检查。
+**检查导线穿过截面的位置和顺序（0.58.0 起）**。在 MCP 的 `reference_snapshot` 中设置 `"check_guide_intersections":true`，并在各开放曲线或边的 `geometry` 行增加 `polyline_mm`。每行放 2–1025 个按曲线方向排列的模型坐标系 XYZ 毫米点。首末样点按顺序分别落在 `endpoints_mm` 两端的 `tolerance_mm` 内（默认 0.01 mm）。组链时预检会按端点结果翻转成员，两段折线相接处的采样坐标须相同。MCP 的 `sections` 和 `guides` 放在快照外。CLI 的 JSON 则将它们与 `geometry`、`revision` 和开关放在同一层。省略开关时按端点检查。
 
 已有 `creo_inspect_surface_quality(include_samples=true)` 边接缝回执时，从同一模型和修订的 `seam.samples` 按 `edge_id` 分组、按 `t_self` 升序排列。每条边应有 `seam.samples_per_edge` 个完整的 `point_self_mm`，参数覆盖 0 到 1，再将其作为该边的 `polyline_mm`。`point_other_mm` 是对侧最近点。空间样条的输入控制点和单独的端点也不足以确定曲线内部走向。
 
