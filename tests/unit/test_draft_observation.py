@@ -59,7 +59,7 @@ class NativeDraftContractTests(unittest.TestCase):
     def test_failure_carries_element_evidence_and_a_classification(self):
         source = native_source("advanced.cpp")
         start = source.index("static J generic_draft(")
-        end = source.index("static void generic_sweep(", start)
+        end = source.index("static J generic_sweep(", start)
         body = source[start:end]
         for token in (
             "draft_failure",
@@ -75,7 +75,7 @@ class NativeDraftContractTests(unittest.TestCase):
     def test_failure_note_offers_a_next_action(self):
         source = native_source("advanced.cpp")
         start = source.index("static J generic_draft(")
-        body = source[start : source.index("static void generic_sweep(", start)]
+        body = source[start : source.index("static J generic_sweep(", start)]
         self.assertIn("smaller angle", body)
         self.assertIn("creo_inspect_model", body)
 

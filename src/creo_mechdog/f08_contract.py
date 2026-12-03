@@ -44,12 +44,9 @@ SCOPE_ALLOWED_KEYS = ("kind", "body_ids")
 MIN_BODY_ID = 1
 MAX_BODY_ID = (1 << 31) - 1
 INITIAL_BODY_ID = -5778
-#: B4 pre-implementation check (2026-11-10): the Creo 12 Toolkit extrude body
-#: branch exposes only ``PRO_E_BODY_USE`` + ``PRO_E_BODY_SELECT``, and that
-#: element is a single ``PRO_VALUE_TYPE_SELECTION`` (``ProBodyOpts.h``). A cut
-#: therefore names exactly one target body; several targets need several cut
-#: operations. The list shape is kept for forward compatibility.
-MAX_BODY_IDS = 1
+#: Feedback 2026-12-03 S3: ProBodyOpts.h supports selecting one or more target
+#: bodies in ``PRO_E_BODY_SELECT`` for a cut feature.
+MAX_BODY_IDS = 100
 
 SUBMISSION_ERROR_CODES = (
     "F08_SCOPE_INVALID_SHAPE",
@@ -85,8 +82,8 @@ ERROR_MESSAGES = {
         "scope.body_ids must not repeat a body ID; submit each target body once"
     ),
     "F08_SCOPE_TOO_MANY_BODIES": (
-        "scope.body_ids names exactly one target body per cut; the native body branch "
-        "has a single body selection, so split several targets into separate cut operations"
+        "scope.body_ids supports at most 100 target bodies per cut; "
+        "split larger selections into separate cut operations"
     ),
     "F08_SCOPE_MODE_UNSUPPORTED": (
         "scope applies only to extrude cuts; remove scope from other operations "
@@ -111,8 +108,8 @@ ERROR_MESSAGES = {
 
 LIMITATION_ID = "cut_scope"
 LIMITATION_NOTE = (
-    "one body ID per cut (positive or -5778; blind or through_all); "
-    "feature-label scope, revolve cuts, new_body and multiple targets are unsupported"
+    "one or more body IDs per cut (up to 100; positive or -5778; blind or through_all); "
+    "feature-label scope, revolve cuts and new_body are unsupported"
 )
 
 APPLIED_RECEIPT_FIELDS = (

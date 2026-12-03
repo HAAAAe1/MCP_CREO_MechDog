@@ -160,6 +160,21 @@ def job_page(
     """Build one bounded ``detail=full`` view of a job manifest."""
     if not type(limit) is int or not 1 <= limit <= PAGE_LIMIT_MAX:
         raise ValueError(f"limit must be 1-{PAGE_LIMIT_MAX}")
+    if section == "status":
+        if cursor is not None:
+            raise ValueError("section='status' does not accept a cursor")
+        res = manifest.get("result") if isinstance(manifest.get("result"), dict) else {}
+        insp = res.get("inspection") if isinstance(res.get("inspection"), dict) else {}
+        return {
+            **_summary(manifest),
+            "detail": "full",
+            "section": "status",
+            "complete": True,
+            "volume_mm3": res.get("volume_mm3", insp.get("volume_mm3")),
+            "total_surface_area_mm2": insp.get("total_surface_area_mm2"),
+            "bounding_box_mm": insp.get("bounding_box_mm"),
+            "counts": insp.get("counts"),
+        }
     if section is not None and section not in SECTIONS:
         raise ValueError(f"Unknown section {section!r}; choose one of {list(SECTIONS)}")
     token = decode_cursor(cursor)

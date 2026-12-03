@@ -145,7 +145,14 @@ class DependencyCoverage(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             feature_state.validate_plan(
                 self.record,
-                [{"op": "feature_state", "action": "delete", "targets": ["pad"]}],
+                [
+                    {
+                        "op": "feature_state",
+                        "action": "delete",
+                        "targets": ["pad"],
+                        "include_dependencies": False,
+                    }
+                ],
             )
         message = str(caught.exception)
         self.assertIn("do not cover every affected dependency", message)
@@ -342,7 +349,15 @@ class ResumeBoundaries(unittest.TestCase):
         )
         with self.assertRaises(ValueError) as caught:
             feature_state.validate_plan(
-                record, [{"op": "feature_state", "action": "resume", "targets": [2]}]
+                record,
+                [
+                    {
+                        "op": "feature_state",
+                        "action": "resume",
+                        "targets": [2],
+                        "include_dependencies": False,
+                    }
+                ],
             )
         self.assertIn("suppressed parents", str(caught.exception))
         feature_state.validate_plan(
@@ -490,7 +505,14 @@ class SubmitAdmission(unittest.TestCase):
     def test_dependency_refusal_creates_no_job(self):
         with self.assertRaises(ValueError) as caught:
             general.submit(
-                [{"op": "feature_state", "action": "delete", "targets": ["pad"]}],
+                [
+                    {
+                        "op": "feature_state",
+                        "action": "delete",
+                        "targets": ["pad"],
+                        "include_dependencies": False,
+                    }
+                ],
                 model_id=self.model_id,
                 expected_revision=1,
             )

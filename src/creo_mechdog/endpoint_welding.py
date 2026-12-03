@@ -49,6 +49,11 @@ SAMPLE_LIMIT = 20
 # closure; it decides which endpoints may be considered one point, not whether
 # the kernel welds them.
 CLUSTER_TOLERANCE_MM = 1e-4
+# Feedback 2026-12-03 S6: a sub-micrometre seam (2.58e-7 mm) below the kernel
+# epsilon used to reach the native sketch and be refused even though the caller
+# never asked for snapping. Report mode now snaps joins up to this bound on its
+# own; anything larger keeps the old report-only behaviour.
+AUTO_MICRO_GAP_SNAP_MM = 1e-3
 # The weld plan handed to the native side is bounded like every other receipt field.
 WELD_PLAN_LIMIT = 200
 # The 2026-10-31 feedback: the kernel welded an 8.215e-7 mm gap on Creo 12.4,
@@ -933,18 +938,55 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
     """Refuse a profile the policy rejects, before a job exists.
 
     "reject" refuses the plan when the requested endpoints could be welded;
-    "report" and the default change nothing. The receipt itself is published
-    with the job result, not here, so the plan payload stays the caller's.
+    "report" rewrites only sub-micrometre (<= AUTO_MICRO_GAP_SNAP_MM) seams and
+    reports them, while wider pairs and explicitly requested welding keep the
+    documented policy behaviour. The receipt itself is published with the job
+    result, not here, so the plan payload stays the caller's.
     """
     for operation in operations:
         if operation.get("op") not in SKETCH_OPS:
             continue
         policy = operation.get("endpoint_policy", "report")
         snap = bool(operation.get("snap_endpoints"))
-        if policy == "report" and not snap:
-            continue
         cluster_tol = operation.get("closure_tolerance_mm")
         max_move = operation.get("max_endpoint_move_mm")
+        if policy == "report" and not snap:
+            # Feedback 2026-12-03 S6: close sub-micrometre seams even when the
+            # caller left snapping off. Without this, a 2.58e-7 mm gap passed
+            # the 1e-4 closure scale untouched and the native sketch refused the
+            # profile. Only reports/rewrites joins inside the 1e-3 mm bound; a
+            # failed rewrite (e.g. arc-arc) leaves the request unchanged.
+            micro = prepare_endpoint_weld(
+                operation.get("entities", []),
+                policy="report",
+                max_move_mm=max_move,
+                snap=True,
+                cluster_tolerance_mm=max(
+                    float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM,
+                    AUTO_MICRO_GAP_SNAP_MM,
+                ),
+            )
+            micro_snapped = micro.pop("_snapped_entities", None)
+            micro_failure = (micro.get("snap") or {}).get("failure_reason")
+            if micro_snapped is not None and not micro_failure:
+                micro["applied_by"] = "python_default_microgap"
+                micro["note"] = (
+                    "endpoint_policy=report left snapping off, so Python closed joins up to "
+                    f"{AUTO_MICRO_GAP_SNAP_MM:g} mm that would otherwise be rejected by the "
+                    "native sketch epsilon; pass snap_endpoints=false with an explicit "
+                    "max_endpoint_move_mm=0 to opt out"
+                )
+                operation["entities"] = micro_snapped
+                operation["snap_endpoint_receipt"] = micro
+                operation["endpoint_weld_eligibility"] = weld_eligibility(
+                    operation.get("entities", []),
+                    max_move,
+                    cluster_tolerance_mm=max(
+                        float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM,
+                        AUTO_MICRO_GAP_SNAP_MM,
+                    ),
+                )
+            continue
         # BUG-228: when a caller explicitly opts into snap_endpoints with
         # max_endpoint_move_mm and omits closure_tolerance_mm, search for pairs
         # up to 2 * max_endpoint_move_mm so seams wider than 1e-4 mm (such as

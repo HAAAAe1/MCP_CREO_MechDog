@@ -82,10 +82,18 @@ def load_plan_operations(path: Any) -> tuple[list[dict[str, Any]], dict[str, Any
         )
     except json.JSONDecodeError as exc:
         raise ValueError(f"plan_file is not valid JSON: {exc}") from None
+    if isinstance(data, dict):
+        raise ValueError(
+            "PLAN_FILE_NOT_ARRAY: plan_file top-level JSON must be a bare operations array "
+            '([...]), not an object wrapper such as {"operations": [...]}. Put only the array '
+            "in the file and pass model_id/model_name/expected_revision/assertions/timeout as "
+            "explicit tool arguments."
+        )
     if not isinstance(data, list):
         raise ValueError(
-            "plan_file must contain the operations array (a JSON list); model/revision/"
-            "assertions/timeout stay as explicit tool arguments"
+            "PLAN_FILE_NOT_ARRAY: plan_file must contain the operations array (a JSON list), "
+            f"not {type(data).__name__}; model/revision/assertions/timeout stay as explicit "
+            "tool arguments."
         )
     for index, entry in enumerate(data):
         if not isinstance(entry, dict):

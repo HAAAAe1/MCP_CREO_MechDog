@@ -185,19 +185,26 @@ class QuiltNativeSourceTests(unittest.TestCase):
         mirror = source[
             source.index("static J generic_mirror") : source.index("static J draft_reference_json")
         ]
-        guard = mirror[mirror.index('if (kind == "feature")') : mirror.index("bool known = false")]
+        guard = mirror[
+            mirror.index('if (kind == "feature" || kind == "quilt_feature")') : mirror.index(
+                "bool known = false"
+            )
+        ]
+        # Feedback 2026-12-03 S4: feature/quilt_feature references are resolved to owned
+        # PRO_QUILT / PRO_CURVE geometry items; raw PRO_FEATURE is never passed to create(),
+        # and unresolved solid features are still refused before create().
         for marker in (
-            "PRO_E_MIRROR_REF_ITEMS",
-            "hangs Creo's main thread",
-            "{kind:'quilt',id:N}",
+            "PRO_QUILT",
+            "PRO_CURVE",
+            "ProMirror.h forbids raw PRO_FEATURE",
             "{kind:'part'}",
             "Nothing was created or modified",
         ):
             self.assertIn(marker, guard)
-        self.assertEqual(guard.count("throw std::runtime_error"), 2)
-        self.assertNotIn("++feature_references", mirror)
-        # Both refusals precede creation, so no mirror feature can be attempted.
-        self.assertGreater(mirror.index("ProFeature f = create(root)"), mirror.index("hangs Creo"))
+        self.assertGreater(
+            mirror.index("ProFeature f = create(root)"),
+            mirror.index("ProMirror.h forbids raw PRO_FEATURE"),
+        )
 
 
 if __name__ == "__main__":

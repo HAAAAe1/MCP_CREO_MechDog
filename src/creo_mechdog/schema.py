@@ -2195,6 +2195,8 @@ class MirrorOp(StrictModel):
             "curve",
             "axis",
             "quilt",
+            "quilt_feature",
+            "feature",
             "csys",
             "point",
             "part",
@@ -2204,13 +2206,8 @@ class MirrorOp(StrictModel):
         }
         if any(r.get("kind") not in allowed for r in self.references):
             raise ValueError(
-                "Toolkit mirror accepts curves, axes, quilts, datum planes, coordinate systems, "
-                "points or the whole part; a feature reference is not a mirror item and hangs "
-                "Creo. Workarounds: (1) mirror the whole solid with references=[{kind:'part'}]; "
-                "(2) mirror a surface quilt with references=[{kind:'quilt', id:N}]; or "
-                "(3) to mirror an individual solid boss/cut feature across a plane, recreate "
-                "the sketch/extrude with coordinates reflected across the mirror plane (or build "
-                "it as a separate body/quilt and merge)."
+                "Mirror accepts curves, axes, quilts, quilt_feature, feature, datum planes, "
+                "coordinate systems, points or the whole part."
             )
         if any(r.get("kind") == "part" for r in self.references) and len(self.references) != 1:
             raise ValueError("Whole-part mirror cannot mix reference types")
@@ -2218,6 +2215,18 @@ class MirrorOp(StrictModel):
 
 
 class SweepOp(StrictModel):
+    """Constant-section sweep along a trajectory sketch/curve.
+
+    Section coordinate frame (``PRO_FRAME_NORM_ORIGIN`` + ``PRO_FRAME_MIN`` +
+    ``PRO_FRAME_DEFAULT_START_X``):
+    - ``origin``: trajectory start point.
+    - ``normal``: trajectory tangent at the start point.
+    - ``u_axis``: projection of global X onto the normal plane (or Y when tangent // X).
+    - ``v_axis``: ``normal x u_axis`` (right-handed).
+    The exact runtime frame and vertex deviation check are returned in
+    ``sweep_geometry``.
+    """
+
     op: Literal["sweep"]
     label: Label
     trajectory: str | int | list[dict[str, Any]]
@@ -3132,14 +3141,16 @@ class FeatureStateOp(StrictModel):
     include_dependencies: Annotated[
         bool,
         Field(
-            default=False,
+            default=True,
             description=(
-                "BUG-178: opt-in dependency expansion (default false). When true, "
-                "non-system-required dependent/companion features affected by Creo are "
-                "automatically included and reported in auto_included_dependencies."
+                "Feedback 2026-12-03 S8: dependency expansion is on by default. Creo also "
+                "deletes/suppresses auto-created (no_name) support datums that the first "
+                "dependency listing does not name, so requiring the caller to re-submit the "
+                "listed ids made every delete a two-step failure. Set false to keep the old "
+                "explicit-two-step behaviour."
             ),
         ),
-    ] = False
+    ] = True
 
     @field_validator("include_dependencies", mode="before")
     @classmethod

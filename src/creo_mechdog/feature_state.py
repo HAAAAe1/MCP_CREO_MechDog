@@ -304,7 +304,7 @@ def _check_dependencies(
     features: list[dict],
     path: str,
     *,
-    include_dependencies: bool = False,
+    include_dependencies: bool = True,
     raw_targets: list | None = None,
 ) -> None:
     targets = {item["feature_id"]: item["feature"] for item in resolved}
@@ -425,7 +425,7 @@ def validate_plan(model: dict | None, operations: list[dict]) -> None:
             resolved.append(_resolve_target(model, features, target, f"{path}.targets[{position}]"))
         for item in resolved:
             _validate_target_rules(model, item, action, features, path)
-        include_deps = operation.get("include_dependencies", False)
+        include_deps = operation.get("include_dependencies", True)
         if type(include_deps) is not bool:
             raise _error(path, "include_dependencies must be true or false")
         _check_dependencies(

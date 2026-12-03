@@ -378,11 +378,19 @@ def main() -> int:
     rev_arc = j_cut["revision"]
     assert abs(model_volume(mid_arc) - (expected_major_vol - 500.0)) < 0.5
 
-    # First try deleting only sk_cut WITHOUT include_dependencies -> pre-dispatch rejects with suggested_targets!
+    # First try deleting only sk_cut with include_dependencies=false -> pre-dispatch
+    # rejects with suggested_targets (the default is now true per feedback 2026-12-03 S8).
     suggested_msg = ""
     try:
         general.submit(
-            [{"op": "feature_state", "action": "delete", "targets": ["sk_cut"]}],
+            [
+                {
+                    "op": "feature_state",
+                    "action": "delete",
+                    "targets": ["sk_cut"],
+                    "include_dependencies": False,
+                }
+            ],
             model_id=mid_arc,
             expected_revision=rev_arc,
         )

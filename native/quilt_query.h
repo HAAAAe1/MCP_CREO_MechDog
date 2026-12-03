@@ -107,7 +107,28 @@ static J quilt_record(ProSolid solid, int quilt_id, const J &feature_ids,
         closed_json = true;
     else if (is_open)
         closed_json = false;
-    J record = {{"quilt_id", quilt_id},
+    J feature_names = J::array();
+    std::string primary_name;
+    if (feature_ids.is_array()) {
+        for (const auto &fid_json : feature_ids) {
+            if (!fid_json.is_number_integer())
+                continue;
+            ProFeature feat;
+            if (ProFeatureInit(solid, fid_json.get<int>(), &feat) == PRO_TK_NO_ERROR) {
+                ProName fname = L"";
+                if (ProModelitemNameGet(&feat, fname) == PRO_TK_NO_ERROR && fname[0] != L'\0') {
+                    std::string utf8_name = utf8(fname);
+                    feature_names.push_back(utf8_name);
+                    if (primary_name.empty())
+                        primary_name = utf8_name;
+                }
+            }
+        }
+    }
+    J record = {{"id", quilt_id},
+                {"quilt_id", quilt_id},
+                {"name", primary_name.empty() ? J(nullptr) : J(primary_name)},
+                {"feature_names", feature_names},
                 {"feature_ids", feature_ids},
                 {"face_count", visit_code ? nullptr : J(faces.face_count)},
                 {"surface_ids", visit_code ? nullptr : J(surface_ids)},

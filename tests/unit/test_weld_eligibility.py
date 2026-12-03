@@ -256,11 +256,15 @@ class SubmissionGateTests(unittest.TestCase):
         self.assertEqual(prepared[0]["snap_endpoint_receipt"]["applied"], True)
         self.assertEqual(prepared[0]["endpoint_weld_eligibility"]["verdict"], "weldable")
 
-    def test_report_policy_never_raises_and_never_moves_geometry(self):
+    def test_report_policy_never_raises_and_auto_closes_micro_seams(self):
+        # Feedback 2026-12-03 S6: report mode now closes sub-micrometre seams
+        # instead of forwarding them to the kernel, which rejected them.
         entities = lens()
         prepared = prepare_operations([sketch(entities, endpoint_policy="report")])
-        self.assertEqual(prepared[0]["entities"], lens())
         self.assertNotIn("weld_pairs", prepared[0])
+        receipt = prepared[0]["snap_endpoint_receipt"]
+        self.assertEqual(receipt["applied_by"], "python_default_microgap")
+        self.assertLessEqual(receipt["snap"]["residual_max_mm"], 1e-9)
 
 
 class RemediationTextTests(unittest.TestCase):

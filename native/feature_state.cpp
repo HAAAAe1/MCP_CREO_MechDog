@@ -191,7 +191,7 @@ static J generic_feature_state(const J &op) {
         requested.push_back(target);
     }
 
-    const bool include_dependencies = op.value("include_dependencies", false);
+    const bool include_dependencies = op.value("include_dependencies", true);
     J auto_included = J::array();
     auto build_suggested_targets = [&](const std::vector<int> &extra_ids) -> J {
         J suggested = op.at("targets");
@@ -201,7 +201,8 @@ static J generic_feature_state(const J &op) {
     };
 
     // Dependency coverage: every affected descendant must be an explicit
-    // target unless include_dependencies=true is explicitly requested (BUG-178).
+    // target unless include_dependencies is true (the default since feedback
+    // 2026-12-03 S8; pass false for the explicit two-step behaviour, BUG-178).
     // Grouped members cannot be listed individually, so they follow their header
     // instead of being required as separate targets.
     std::set<int> missing;

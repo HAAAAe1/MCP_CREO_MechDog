@@ -285,12 +285,12 @@ class Bug177SketchUsabilityAndPlaneDocTests(unittest.TestCase):
 class Bug178FeatureStateComponentNoiseAndEmptyPlanTests(unittest.TestCase):
     def test_feature_state_op_include_dependencies_validation(self):
         default_op = schema.FeatureStateOp(op="feature_state", action="delete", targets=["cut1"])
-        self.assertFalse(default_op.include_dependencies)
+        self.assertTrue(default_op.include_dependencies)
 
-        opt_in = schema.FeatureStateOp(
-            op="feature_state", action="delete", targets=["cut1"], include_dependencies=True
+        opt_out = schema.FeatureStateOp(
+            op="feature_state", action="delete", targets=["cut1"], include_dependencies=False
         )
-        self.assertTrue(opt_in.include_dependencies)
+        self.assertFalse(opt_out.include_dependencies)
 
         with self.assertRaisesRegex(ValueError, "true or false"):
             schema.FeatureStateOp(
@@ -363,12 +363,12 @@ class Bug178FeatureStateComponentNoiseAndEmptyPlanTests(unittest.TestCase):
         self.assertIn(("c14", "added"), ops)
 
     def test_execute_plan_empty_assembly_returns_clear_tool_error(self):
-        with self.assertRaisesRegex(ValueError, "creo_new_assembly"):
+        with self.assertRaisesRegex(server.ToolError, "creo_new_assembly"):
             asyncio.run(
                 server.creo_execute_plan(operations=[], model_name="assem2", model_type="assembly")
             )
 
-        with self.assertRaisesRegex(ValueError, "creo_new_part"):
+        with self.assertRaisesRegex(server.ToolError, "creo_new_part"):
             asyncio.run(
                 server.creo_execute_plan(operations=[], model_name="part2", model_type="part")
             )

@@ -119,7 +119,7 @@ def normalize_mass_properties(raw: dict[str, Any] | None) -> dict[str, Any]:
             f"(PRO_MP_DENS_DEFAULT) returned {mass_code}. Check the assigned material and its "
             "density in Creo. Supply density_g_cm3 to calculate an explicit what-if mass."
         )
-    return {
+    result = {
         "model_type": model_type,
         "volume_mm3": volume,
         "surface_area_mm2": surface_area,
@@ -143,6 +143,9 @@ def normalize_mass_properties(raw: dict[str, Any] | None) -> dict[str, Any]:
             "units": raw.get("units_query_code"),
         },
     }
+    if isinstance(raw.get("inertia"), dict):
+        result["inertia"] = raw["inertia"]
+    return result
 
 
 def _number_or_none(value: Any, field: str) -> float | None:

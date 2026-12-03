@@ -1052,6 +1052,35 @@ static J mass_properties_json(const J &op) {
                                     mp.center_of_gravity[1] * length_scale.scale,
                                     mp.center_of_gravity[2] * length_scale.scale});
     };
+    auto build_inertia_json = [&](const ProMassProperty &mp, double scale, const char *unit,
+                                  const char *source) -> J {
+        auto tensor_block = [&](const double t[3][3]) -> J {
+            return {{"ixx", t[0][0] * scale},
+                    {"iyy", t[1][1] * scale},
+                    {"izz", t[2][2] * scale},
+                    {"ixy", t[0][1] * scale},
+                    {"ixz", t[0][2] * scale},
+                    {"iyz", t[1][2] * scale},
+                    {"tensor",
+                     J::array({J::array({t[0][0] * scale, t[0][1] * scale, t[0][2] * scale}),
+                               J::array({t[1][0] * scale, t[1][1] * scale, t[1][2] * scale}),
+                               J::array({t[2][0] * scale, t[2][1] * scale, t[2][2] * scale})})}};
+        };
+        return {
+            {"unit", unit},
+            {"source", source},
+            {"about_cg", tensor_block(mp.cg_inertia_tensor)},
+            {"about_csys", tensor_block(mp.coor_sys_inertia_tensor)},
+            {"principal_moments",
+             J::array({mp.principal_moments[0] * scale, mp.principal_moments[1] * scale,
+                       mp.principal_moments[2] * scale})},
+            {"principal_axes", J::array({J::array({mp.principal_axes[0][0], mp.principal_axes[0][1],
+                                                   mp.principal_axes[0][2]}),
+                                         J::array({mp.principal_axes[1][0], mp.principal_axes[1][1],
+                                                   mp.principal_axes[1][2]}),
+                                         J::array({mp.principal_axes[2][0], mp.principal_axes[2][1],
+                                                   mp.principal_axes[2][2]})})}};
+    };
     ProMassProperty unit_density{};
     ProError volume_code = PRO_TK_NO_ERROR;
     volume_code = ProSolidMassPropertyWithDensityGet((ProSolid)board, nullptr,
@@ -1063,8 +1092,11 @@ static J mass_properties_json(const J &op) {
         // geometric centre: with mixed component densities it stays distinct
         // from the mass centroid reported further down.
         set_centroid("center_of_mass_mm", "center_of_mass_model_units", unit_density);
-        if (length_scale.known)
+        if (length_scale.known) {
             out["center_of_volume_mm"] = out["center_of_mass_mm"];
+            out["inertia"] = build_inertia_json(unit_density, std::pow(length_scale.scale, 5),
+                                                "mm^5", "unit_density_geometric");
+        }
         if (auto mm3 = length_units.volume_mm3(unit_density.volume)) {
             volume_mm3 = *mm3;
             out["volume_mm3"] = volume_mm3;
@@ -1118,6 +1150,19 @@ static J mass_properties_json(const J &op) {
         ProMassProperty material_density{};
         ProError mass_code = ProSolidMassPropertyWithDensityGet(
             (ProSolid)board, nullptr, PRO_MP_DENS_DEFAULT, 0.0, &material_density);
+        if (mass_code != PRO_TK_NO_ERROR) {
+            // Feedback 2026-12-03 Item 3: on Creo 10, ProSolidMassPropertyWithDensityGet
+            // with PRO_MP_DENS_DEFAULT + 0.0 can return PRO_TK_GENERAL_ERROR (-1); fall
+            // back to ProSolidMassPropertyGet which uses the model's assigned material.
+            ProMassProperty fallback_mp{};
+            ProError fallback_code =
+                ProSolidMassPropertyGet((ProSolid)board, nullptr, &fallback_mp);
+            if (fallback_code == PRO_TK_NO_ERROR && fallback_mp.mass > 0.0 &&
+                fallback_mp.density > 0.0) {
+                material_density = fallback_mp;
+                mass_code = PRO_TK_NO_ERROR;
+            }
+        }
         out["mass_query_code"] = (int)mass_code;
         auto mass_unit = inspect_mass_unit(board);
         out["units_query_code"] = (int)mass_unit.code;
@@ -1140,6 +1185,12 @@ static J mass_properties_json(const J &op) {
                 // as such instead of passing for a component material.
                 out["density_is_effective_average"] = assembly;
                 set_centroid("center_of_mass_mm", "center_of_mass_model_units", material_density);
+                if (length_scale.known) {
+                    out["inertia"] = build_inertia_json(material_density,
+                                                        (*grams_per_unit) * length_scale.scale *
+                                                            length_scale.scale,
+                                                        "g*mm^2", "native");
+                }
                 return out;
             }
         }
@@ -1175,6 +1226,11 @@ static J mass_properties_json(const J &op) {
             out["mass_source"] = "computed_from_density";
             out["mass_unavailable_reason"] = nullptr;
             out["hint"] = nullptr;
+            if (!volume_code && length_scale.known) {
+                out["inertia"] = build_inertia_json(
+                    unit_density, std::pow(length_scale.scale, 5) * (density / 1000.0), "g*mm^2",
+                    "computed_from_density");
+            }
             return out;
         }
         out["mass_unavailable_reason"] = "volume_unavailable";
@@ -1523,13 +1579,37 @@ static J inspection(bool require_healthy) {
     if (require_healthy && !healthy) {
         // Preserve the offending features (id/name/type/type_name/status/
         // incomplete/geometry_items) before unwinding so the failure
-        // response can publish them (BUG-082 H4).
+        // response can publish them (BUG-082 H4, feedback 2026-12-03 S2).
         for (const auto &f : gfeatures)
             if (!accepted_state(f))
                 failed_features.push_back(f);
         log("UNHEALTHY_FEATURES=%s\n", gfeatures.dump().c_str());
+        std::string detail;
+        for (size_t i = 0; i < failed_features.size() && i < 5; i++) {
+            const auto &ff = failed_features[i];
+            if (i > 0)
+                detail += "; ";
+            std::string fname = ff.value("name", "");
+            std::string ftype = ff.value("type_name", "feature");
+            int fid = ff.value("id", -1);
+            int st = ff.value("status", -1);
+            bool inc = ff.value("incomplete", false);
+            std::string reason = inc                            ? "incomplete"
+                                 : st == PRO_FEAT_INVALID       ? "failed_regeneration"
+                                 : st == PRO_FEAT_SUPPRESSED    ? "suppressed"
+                                 : st == PRO_FEAT_UNREGENERATED ? "unregenerated"
+                                                                : ("status=" + std::to_string(st));
+            detail += (fname.empty() ? ("#" + std::to_string(fid))
+                                     : (fname + " (#" + std::to_string(fid) + ")")) +
+                      " [" + ftype + ": " + reason + "]";
+        }
+        if (failed_features.size() > 5)
+            detail += " (+" + std::to_string(failed_features.size() - 5) + " more)";
+        if (detail.empty())
+            throw std::runtime_error(
+                "Regeneration produced a failed, suppressed or incomplete feature");
         throw std::runtime_error(
-            "Regeneration produced a failed, suppressed or incomplete feature");
+            "Regeneration produced a failed, suppressed or incomplete feature: " + detail);
     }
     J bodies = J::array();
     bool isasm = assembly_model(), solid = false;
@@ -2158,16 +2238,31 @@ static J non_target_bodies_unchanged(const J &before, const J &after, const J &r
             return false;
     return unknown ? J(nullptr) : J(true);
 }
-static int scope_body_id(const J &op) {
-    const J &value = op.at("scope").at("body_ids").at(0);
-    if (value.is_number_integer()) {
-        constexpr int initial_body_id = -5778;
+static std::vector<int> scope_body_ids(const J &op) {
+    const J &arr = op.at("scope").at("body_ids");
+    if (!arr.is_array() || arr.empty())
+        throw std::runtime_error(
+            "F08_SCOPE_INVALID_SHAPE: scope.body_ids must be a non-empty list");
+    std::vector<int> result;
+    std::set<int> seen;
+    constexpr int initial_body_id = -5778;
+    for (const auto &value : arr) {
+        if (!value.is_number_integer())
+            throw std::runtime_error(
+                "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial body "
+                "ID");
         const double id = value.get<double>();
-        if (id == initial_body_id || (id > 0 && id <= std::numeric_limits<int>::max()))
-            return value.get<int>();
+        if (!(id == initial_body_id || (id > 0 && id <= std::numeric_limits<int>::max())))
+            throw std::runtime_error(
+                "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial body "
+                "ID");
+        int bid = value.get<int>();
+        if (!seen.insert(bid).second)
+            throw std::runtime_error(
+                "F08_SCOPE_DUPLICATE_BODY_ID: scope.body_ids must not repeat a body ID");
+        result.push_back(bid);
     }
-    throw std::runtime_error(
-        "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial body ID");
+    return result;
 }
 // The requested body must exist and hold material before the feature is built;
 // otherwise the feature would report success while removing nothing.
@@ -2200,14 +2295,30 @@ static void body_options(ProElement root, const J &op) {
     ProElement b = node(root, PRO_E_BODY);
     if (mode == "cut") {
         if (op.contains("scope")) {
-            int target = scope_body_id(op);
-            require_scopable_body(target);
+            std::vector<int> targets = scope_body_ids(op);
+            for (int target : targets)
+                require_scopable_body(target);
             integer(b, PRO_E_BODY_USE, PRO_BODY_USE_SELECTED);
-            // Explicit scope is an exact ID. The generic resolver interprets
-            // negative IDs as a request for the current default body.
-            ProSelection s = selection(target, PRO_BODY);
-            ref(b, PRO_E_BODY_SELECT, s);
-            ProSelectionFree(&s);
+            if (targets.size() == 1) {
+                // Explicit scope is an exact ID. The generic resolver interprets
+                // negative IDs as a request for the current default body.
+                ProSelection s = selection(targets[0], PRO_BODY);
+                ref(b, PRO_E_BODY_SELECT, s);
+                ProSelectionFree(&s);
+            } else {
+                // Feedback 2026-12-03 S3: ProBodyOpts.h allows PRO_E_BODY_SELECT
+                // to reference multiple selected bodies for a cut feature.
+                ProReference *values = nullptr;
+                CK(ProArrayAlloc((int)targets.size(), sizeof(ProReference), 1,
+                                 (ProArray *)&values));
+                for (size_t i = 0; i < targets.size(); i++) {
+                    ProSelection s = selection(targets[i], PRO_BODY);
+                    CK(ProSelectionToReference(s, &values[i]));
+                    ProSelectionFree(&s);
+                }
+                CK(ProElementReferencesSet(node(b, PRO_E_BODY_SELECT), values));
+                ProArrayFree((ProArray *)&values);
+            }
         } else
             integer(b, PRO_E_BODY_USE, PRO_BODY_USE_ALL);
         return;
@@ -4768,23 +4879,47 @@ static J scope_applied_report(const J &op, ProFeature f, const J &before) {
                 code = PRO_TK_BAD_INPUTS;
             else {
                 ProElement select = get_path(body, J::array({PRO_E_BODY_SELECT}));
-                ProReference reference = nullptr;
-                code = ProElementReferenceGet(select, nullptr, &reference);
-                if (code == PRO_TK_NO_ERROR && reference) {
-                    ProType type = PRO_TYPE_UNUSED;
-                    int id = -1;
-                    ProError type_code = ProReferenceTypeGet(reference, &type);
-                    ProError id_code = ProReferenceIdGet(reference, &id);
-                    code = type_code ? type_code : id_code;
-                    // A same-numbered reference of another kind is not the body.
-                    if (code == PRO_TK_NO_ERROR && type != PRO_BODY)
+                ProReference *refs = nullptr;
+                code = ProElementReferencesGet(select, nullptr, &refs);
+                if (code == PRO_TK_NO_ERROR && refs) {
+                    int rcount = 0;
+                    code = ProArraySizeGet((ProArray)refs, &rcount);
+                    J applied_ids = J::array();
+                    for (int ri = 0; code == PRO_TK_NO_ERROR && ri < rcount; ri++) {
+                        ProType type = PRO_TYPE_UNUSED;
+                        int id = -1;
+                        ProError type_code = ProReferenceTypeGet(refs[ri], &type);
+                        ProError id_code = ProReferenceIdGet(refs[ri], &id);
+                        code = type_code ? type_code : id_code;
+                        if (code == PRO_TK_NO_ERROR && type != PRO_BODY)
+                            code = PRO_TK_BAD_INPUTS;
+                        if (code == PRO_TK_NO_ERROR)
+                            applied_ids.push_back(id);
+                    }
+                    if (code == PRO_TK_NO_ERROR && !applied_ids.empty())
+                        report["applied_body_ids"] = applied_ids;
+                    else if (code == PRO_TK_NO_ERROR)
                         code = PRO_TK_BAD_INPUTS;
-                    if (code == PRO_TK_NO_ERROR)
-                        report["applied_body_ids"] = J::array({id});
-                } else if (code == PRO_TK_NO_ERROR)
-                    code = PRO_TK_BAD_INPUTS;
-                if (reference)
-                    ProReferenceFree(reference);
+                    ProReferencearrayFree(refs);
+                } else {
+                    ProReference reference = nullptr;
+                    code = ProElementReferenceGet(select, nullptr, &reference);
+                    if (code == PRO_TK_NO_ERROR && reference) {
+                        ProType type = PRO_TYPE_UNUSED;
+                        int id = -1;
+                        ProError type_code = ProReferenceTypeGet(reference, &type);
+                        ProError id_code = ProReferenceIdGet(reference, &id);
+                        code = type_code ? type_code : id_code;
+                        // A same-numbered reference of another kind is not the body.
+                        if (code == PRO_TK_NO_ERROR && type != PRO_BODY)
+                            code = PRO_TK_BAD_INPUTS;
+                        if (code == PRO_TK_NO_ERROR)
+                            report["applied_body_ids"] = J::array({id});
+                    } else if (code == PRO_TK_NO_ERROR)
+                        code = PRO_TK_BAD_INPUTS;
+                    if (reference)
+                        ProReferenceFree(reference);
+                }
             }
         } catch (ProError missing) {
             // get_path throws when the created feature has no such element;
@@ -5543,9 +5678,19 @@ static J extrude_or_revolve(const J &op, bool revolve) {
         // The receipt is evidence, not a formality: a scope the created feature
         // does not carry (unreadable element, "all bodies", or a different id)
         // must fail instead of reporting success for geometry it never scoped.
-        bool resolved = applied["query_code"] == PRO_TK_NO_ERROR &&
-                        applied["applied_body_ids"].is_array() &&
-                        applied["applied_body_ids"] == op.at("scope").at("body_ids");
+        auto sorted_ids = [](const J &arr) -> std::vector<int> {
+            std::vector<int> v;
+            if (arr.is_array()) {
+                for (const auto &x : arr)
+                    if (x.is_number_integer())
+                        v.push_back(x.get<int>());
+            }
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        bool resolved =
+            applied["query_code"] == PRO_TK_NO_ERROR && applied["applied_body_ids"].is_array() &&
+            sorted_ids(applied["applied_body_ids"]) == sorted_ids(op.at("scope").at("body_ids"));
         if (!resolved) {
             J staged = has_staged_operation_result ? staged_operation_result : J::object();
             staged["scope_applied"] = applied;
@@ -7320,6 +7465,11 @@ static J generic_round(const J &op, bool chamfer) {
     }
     remember(op, f);
     J details = J::object();
+    // Feedback 2026-12-03 Item 5: explicitly record whether the edges were solved
+    // together as one continuous set (with automatic corner transitions) or as a
+    // single discrete edge.
+    details["solving_mode"] = multi_ref ? "single_set_chain" : "single_edge";
+    details["reference_count"] = (int)resolved_refs.size();
     if (two_distance_chamfer) {
         details["chamfer_type"] = "d1_d2";
         details["distance_1"] = op.at("distance_1");
@@ -8321,9 +8471,9 @@ static void execute_operation_body(const J &op) {
     else if (kind == "draft")
         details = generic_draft(op);
     else if (kind == "sweep")
-        generic_sweep(op);
+        details = generic_sweep(op);
     else if (kind == "loft")
-        generic_loft(op);
+        details = generic_loft(op);
     else if (kind == "udf_inspect" || kind == "udf_create")
         generic_udf(op);
     else if (kind == "datum_csys")
