@@ -548,7 +548,10 @@ async def creo_get_job(
         Field(
             description=(
                 "Compact-only list of result block names to retain (e.g. "
-                '["operations", "inspection_summary", "preview"]). An empty array [] omits '
+                '["operations", "inspection_summary", "preview"]). Recommended for concise '
+                'polling: detail="compact", sections=["inspection_summary"] (keeps status, '
+                "revision, volume, area, CG, bounding_box and saved_file_reloaded_and_verified "
+                "without large operation dumps). An empty array [] omits "
                 'inspection_summary as well; include "inspection_summary" explicitly when you '
                 "need volume/bounding_box. "
                 'Requires detail="compact" (rejected when detail="full").'
@@ -1230,9 +1233,17 @@ async def creo_execute_plan(
     round/chamfer use `size` (mm); as a standalone-tool alias they also accept
     radius (round) or distance (chamfer), but providing the alias together with
     size is rejected instead of silently preferring one.
-    reorder_features is supported inside operations alongside datum_axis and
-    axis_pattern. mirror supports geometry/whole-part references only (ProMirror.h
-    disallows feature references).
+    reorder_features is supported inside operations alongside datum_axis,
+    axis_pattern and linear_pattern. mirror supports geometry/whole-part references
+    only (ProMirror.h disallows feature references).
+    Quick field examples for common plan-only/lifecycle ops:
+    - feature_state: {"op":"feature_state","action":"delete"|"suppress"|"resume","targets":["label_or_id",...],"include_dependencies":false}
+    - linear_pattern: {"op":"linear_pattern","label":"pat","leader":"feat_label","direction":[1,0,0],"spacing":20.0,"count":4}
+    - axis_pattern: {"op":"axis_pattern","label":"pat","leader":"feat_label","axis":{"kind":"datum_axis_feature","label":"ax"},"count":4,"increment_deg":90,"regen_method":"general"}
+    - mirror: {"op":"mirror","label":"mir","plane":{"kind":"datum_feature","label":"RIGHT"}}
+    A plan supports at most 200 operations (hard limit; exceeding 200 raises an
+    error and is never truncated). Receipts report operations_received alongside
+    operation_count/operations_accepted.
 
     plan_file is an alternative to operations: an absolute local JSON file holding
     just the operations array. The file is read once (UTF-8, optional BOM), its
@@ -1484,13 +1495,14 @@ async def creo_axis_pattern(
     datum axis and creo_reorder_features (or put datum_axis, reorder_features and
     axis_pattern in one creo_execute_plan) if necessary.
 
-    regen_method is the pattern's native regeneration option (BUG-211):
-    'general' (default; the historical behaviour, instances may intersect each
-    other and other features), 'varying' (instances may vary in size but may
-    not intersect each other) or 'identical' (instances identical to the
-    leader, the fastest option). It only changes that option: a leader whose
-    pattern the kernel refuses (measured on Creo 10: a round as leader) still
-    fails with Toolkit code -25 and rolls back under all three values.
+    regen_method is the pattern's native regeneration option (BUG-211/BUG-230):
+    'general' (default; boolean-merges intersecting instances with the model),
+    'varying' (instances may vary in size but may not intersect each other) or
+    'identical' (skips geometry intersection and produces non-manifold overlapping
+    shells with ~count*volume if instances intersect — always use 'general' when
+    instances overlap). Each pattern receipt reports volume_before_mm3,
+    volume_after_mm3, volume_delta_mm3 and regen_method (with
+    non_merged_overlap_warning if identical produces ~count*volume).
     """
     return await invoke(
         general.submit,
@@ -1503,6 +1515,44 @@ async def creo_axis_pattern(
                 count=count,
                 increment_deg=increment_deg,
                 regen_method=regen_method,
+            )
+        ],
+        model_id,
+        None,
+        expected_revision,
+    )
+
+
+@mcp.tool(annotations=CREATE)
+async def creo_linear_pattern(
+    model_id: str,
+    expected_revision: int,
+    label: str,
+    leader: str | int,
+    direction: list[float],
+    spacing: float,
+    count: int = 2,
+    flip: bool = False,
+) -> dict[str, Any]:
+    """Create a native direction-driven linear pattern of a solid feature or MCP feature group.
+
+    direction is a unit vector [dx,dy,dz] in model coordinates (bound to an
+    existing straight edge or planar face normal); spacing is centre-to-centre
+    distance in mm; count includes the leader (>= 2); flip reverses direction.
+    Always regenerates with PRO_PAT_GENERAL so overlapping instances boolean-merge
+    and reports volume_before_mm3, volume_after_mm3, volume_delta_mm3.
+    """
+    return await invoke(
+        general.submit,
+        [
+            dict(
+                op="linear_pattern",
+                label=label,
+                leader=leader,
+                direction=direction,
+                spacing=spacing,
+                count=count,
+                flip=flip,
             )
         ],
         model_id,
@@ -1905,6 +1955,18 @@ async def creo_round(
             description="Optional assertion: reject and roll back if material_delta_mm3 sign differs",
         ),
     ] = None,
+    reference_mode: Annotated[
+        Literal["single_feature", "sequential"] | None,
+        Field(
+            default=None,
+            description=(
+                "Multi-reference execution mode (BUG-231): 'single_feature' (default) creates "
+                "one round feature with all sets; 'sequential' creates one round feature per "
+                "reference in order, avoiding cross-set interaction conflicts while keeping "
+                "atomic rollback if any reference fails."
+            ),
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Create a native constant-radius fillet on edges or face pairs. Each set is {edge:reference} or {surfaces:[reference,reference]}.
 
@@ -1928,6 +1990,8 @@ async def creo_round(
         op["expected_round_kind"] = expected_round_kind
     if expected_material_delta_sign is not None:
         op["expected_material_delta_sign"] = expected_material_delta_sign
+    if reference_mode is not None:
+        op["reference_mode"] = reference_mode
     return await invoke(
         general.submit,
         [op],
@@ -2785,6 +2849,7 @@ async def creo_assemble_component(
     placement: Literal["fixed", "default", "constraints", "packaged"] = "fixed",
     constraints: list[dict[str, Any]] | None = None,
     rotation_matrix: RotationMatrix | None = None,
+    rotation_input: Literal["as_given", "orthonormalize"] | None = None,
 ) -> dict[str, Any]:
     """Insert a revision snapshot of a verified MCP part/sheetmetal model as a native assembly component.
 
@@ -2792,9 +2857,13 @@ async def creo_assemble_component(
     Alternatively use a nested 3x3 rotation_matrix: row vectors, local to parent,
     p_parent = p_local * rotation_matrix + translation. Matrix and explicit Euler
     are mutually exclusive; matrix must be finite, orthogonal and det +1 within 1e-7.
-    The matrix is applied exactly as given (never repaired), so orthonormalize a
-    pose table rounded to a few decimals on the client first:
-    x = normalize(X); y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z].
+    By default (rotation_input="as_given") the matrix is applied verbatim without
+    repair (orthonormalize on the client first: x = normalize(X);
+    y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z]); or pass
+    rotation_input="orthonormalize" (FEAT-115) to explicitly Gram-Schmidt
+    orthonormalize a rounded right-handed pose table (residual <= 1e-3)
+    and record {applied, original_residual, final_residual, max_angle_deg,
+    max_scale_error} in orthonormalized.
     Sources must be ready and saved; later source edits do not update the component snapshot.
     Native placement can be fixed, packaged (positioned at the given transform with zero constraints), default or mate/align/insert/csys constraints. A managed assembly may also be a source: it is copied like a part, so its own file and components are never moved, and the receipt names source_model_type, source_snapshot and component_count (drawings are refused).
     """
@@ -2808,6 +2877,7 @@ async def creo_assemble_component(
                 "translation": translation or [0, 0, 0],
                 **({"rotation": rotation} if rotation is not None else {}),
                 **({"rotation_matrix": rotation_matrix} if rotation_matrix is not None else {}),
+                **({"rotation_input": rotation_input} if rotation_input is not None else {}),
                 "placement": placement,
                 "constraints": constraints or [],
             }
@@ -2826,14 +2896,17 @@ async def creo_component_placement(
     translation: list[float],
     rotation: list[float] | None = None,
     rotation_matrix: RotationMatrix | None = None,
+    rotation_input: Literal["as_given", "orthonormalize"] | None = None,
 ) -> dict[str, Any]:
     """Replace component constraints with fixed placement. Translation is XYZ mm.
 
     Use XYZ Euler rotation degrees (X then Y then Z), or a nested 3x3 rotation_matrix,
     never both. Row-vector mapping: p_parent = p_local * rotation_matrix + translation.
-    Matrix requires finite real numbers, orthogonality and det +1 within 1e-7; it is
-    applied exactly as given, so orthonormalize a rounded table on the client first
-    (x = normalize(X); y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z]).
+    Matrix requires finite real numbers, orthogonality and det +1 within 1e-7; by
+    default (rotation_input="as_given") it is applied verbatim (client formula:
+    x = normalize(X); y = normalize(Y - (Y.x)*x); z = cross(x, y); rows = [x, y, z]),
+    or pass rotation_input="orthonormalize" (FEAT-115) to explicitly Gram-Schmidt
+    orthonormalize a rounded right-handed pose table (residual <= 1e-3).
     """
     return await invoke(
         general.submit,
@@ -2844,6 +2917,7 @@ async def creo_component_placement(
                 "translation": translation,
                 **({"rotation": rotation} if rotation is not None else {}),
                 **({"rotation_matrix": rotation_matrix} if rotation_matrix is not None else {}),
+                **({"rotation_input": rotation_input} if rotation_input is not None else {}),
             }
         ],
         model_id,

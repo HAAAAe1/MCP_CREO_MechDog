@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.55.1
+# MCP_CREO_MechDog 0.56.0
 
-![version](https://img.shields.io/badge/version-0.55.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.56.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.55.1**（PATCH，公开工具 117，内置验证放样种子 12 枚）。交付 [BUG-221](docs/work-items/BUG-221.md)–[BUG-229](docs/work-items/BUG-229.md) 与 [FEAT-112](docs/work-items/FEAT-112.md)（`ExtrudeOp.through_all`/对称总深与 `draft_angle` 语义及 `DRAFT_COLLAPSES_SECTION` 预检、草图 `endpoint_policy="weld"`/`max_endpoint_move_mm` 耦合与斜壁支撑 `u_axis`/`v_axis` 推导规则、`creo_list_components` 非法字段不再被掩码、`creo_get_job(detail="full")` 每页顶层回传 `saved_file_reloaded_and_verified`、`creo_new_loft_part` 截面预检支持 `snap_endpoints`/`weld`、`BLEND_CALLBACK_SETUP_REQUIRED` 12 枚种子与装配替代路径、以及 `rotation_matrix` 客户端 Gram–Schmidt 示例）。[版本说明](docs/release-notes/RELEASE_NOTES_0.55.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.55.1)
+当前正式版 **0.56.0**（MINOR，公开工具 118，内置验证放样种子 12 枚）。交付 [BUG-230](docs/work-items/BUG-230.md)–[BUG-236](docs/work-items/BUG-236.md) 与 [FEAT-115](docs/work-items/FEAT-115.md)–[FEAT-116](docs/work-items/FEAT-116.md)（`axis_pattern`/`linear_pattern` 纳入 `material_op` 回传体积前后值与 `identical` 重叠未合并告警、多组 `round` 一次性 `geometry_selector` 巡检缓存与 `reference_mode="sequential"` 串行模式及探测心跳、`full_circle: true` 360° 整圆闭合严格校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING` 预检、提交回执 `operations_received`/`operations_accepted` 与计划示例、草图 `arc`/字典 `plane` 字段建议与 `creo_get_job` 精简轮询提示、显式 `rotation_input="orthonormalize"` 姿态正交归一与独立工具 `creo_linear_pattern`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.56.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.56.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

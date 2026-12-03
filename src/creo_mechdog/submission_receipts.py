@@ -39,6 +39,8 @@ _COMPACT_KEYS = (
     "watch_files",
     "job_directory",
     "output_directory",
+    "operations_received",
+    "operations_accepted",
     "region_adaptation",
     "b_spline_cut_adaptation",
     "mirror_adaptation",

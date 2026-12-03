@@ -160,6 +160,21 @@ class AssemblyPose(StrictModel):
             "with code -2 and is refused. The native helper applies the same effective value."
         ),
     )
+    rotation_input: Literal["as_given", "orthonormalize"] | None = Field(
+        default=None,
+        description=(
+            "FEAT-115: how rotation_matrix is admitted. 'as_given' (default) applies the "
+            "matrix verbatim and enforces the 1e-7 kernel gate without repair. "
+            "'orthonormalize' explicitly Gram-Schmidt orthonormalizes a near-orthonormal "
+            "right-handed pose table (orthogonality residual and |det-1| <= 1e-3) before "
+            "the 1e-7 gate and records {applied, original_residual, final_residual, "
+            "max_angle_deg, max_scale_error} in orthonormalized."
+        ),
+    )
+    orthonormalized: dict[str, Any] | None = Field(
+        default=None,
+        description="Receipt populated when rotation_input='orthonormalize' repaired a rounded matrix.",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -168,6 +183,9 @@ class AssemblyPose(StrictModel):
             return data
         tolerance = validate_tolerance(data.get("rotation_tolerance"))
         convention = data.get("rotation_convention")
+        rotation_input = data.get("rotation_input")
+        if rotation_input not in (None, "as_given", "orthonormalize"):
+            raise ValueError("rotation_input must be 'as_given' or 'orthonormalize'")
         if data.get("rotation_matrix") is None:
             if data.get("rotation_tolerance") is not None:
                 raise ValueError(
@@ -178,6 +196,11 @@ class AssemblyPose(StrictModel):
                 raise ValueError(
                     "rotation_convention only applies to an explicit rotation_matrix; the Euler "
                     "expansion is always row-vector"
+                )
+            if rotation_input is not None:
+                raise ValueError(
+                    "rotation_input only applies to an explicit rotation_matrix; the Euler "
+                    "expansion is always orthonormal"
                 )
             return data
         # FEAT-012/T2: the gate always measures the canonical row matrix. A column
@@ -196,6 +219,18 @@ class AssemblyPose(StrictModel):
                 canonical = matrix
         else:
             raise ValueError("rotation_convention must be row or column")
+        if rotation_input == "orthonormalize":
+            from creo_mechdog.rotation_admission import orthonormalize_rotation_matrix
+
+            data = dict(data)
+            ortho, receipt = orthonormalize_rotation_matrix(canonical)
+            canonical = ortho
+            if convention == "column":
+                data["rotation_matrix"] = [list(column) for column in zip(*ortho, strict=True)]
+            else:
+                data["rotation_matrix"] = ortho
+            if not isinstance(data.get("orthonormalized"), dict):
+                data["orthonormalized"] = receipt
         try:
             _rotation_matrix(canonical, tolerance)
         except ValueError as error:
@@ -280,6 +315,30 @@ class Arc(Circle):
     # the sketch-local frame (the legacy start/end meaning); -1 sweeps
     # clockwise. The default keeps every legacy request's geometry unchanged.
     dir: Annotated[int, BeforeValidator(_strict_arc_dir)] = 1
+
+    @model_validator(mode="before")
+    @classmethod
+    def _hint_arc_field_names(cls, data: Any) -> Any:
+        # BUG-235: give direct field-name suggestions for common arc typos
+        # instead of opaque "Extra inputs are not permitted".
+        if not isinstance(data, dict):
+            return data
+        aliases = {
+            "start_deg": "start_angle (degrees)",
+            "end_deg": "end_angle (degrees)",
+            "direction": "dir (1 for ccw, -1 for cw)",
+            "clockwise": "dir (-1 for cw, 1 for ccw)",
+            "ccw": "dir (1 for ccw, -1 for cw)",
+        }
+        hints = [f"'{k}' -> use {aliases[k]}" for k in sorted(data) if k in aliases]
+        if hints:
+            raise ValueError(
+                "Unknown arc field(s): "
+                + "; ".join(hints)
+                + ". Valid arc fields: type, name, center, radius, start_angle, end_angle, "
+                "sweep_deg, start, end, dir, construction"
+            )
+        return data
 
     @model_validator(mode="after")
     def span(self):
@@ -925,8 +984,16 @@ class AxisPatternOp(StrictModel):
     axis: PatternAxis
     count: Annotated[int, Field(ge=2, le=360)] = 2
     increment_deg: Annotated[float, Field(gt=-360, le=360)] = 180
-    # Creo's pattern regeneration option; "general" is the historical behavior.
-    regen_method: Literal["general", "varying", "identical"] = "general"
+    regen_method: Literal["general", "varying", "identical"] = Field(
+        default="general",
+        description=(
+            "Creo pattern regeneration method (BUG-211/BUG-230): 'general' (default) "
+            "boolean-merges intersecting instances with the model; 'varying' allows size "
+            "variation but instances may not intersect; 'identical' skips geometry "
+            "intersection and produces non-manifold overlapping shells (~count*volume) "
+            "if instances intersect each other — always use 'general' when instances overlap."
+        ),
+    )
 
     @model_validator(mode="after")
     def nonzero_angle(self):
@@ -1604,6 +1671,18 @@ class RoundOp(StrictModel):
             default=None,
             description="Optional assertion (FEAT-091): reject and roll back if measured "
             "material_delta_mm3 sign differs",
+        ),
+    ] = None
+    reference_mode: Annotated[
+        Literal["single_feature", "sequential"] | None,
+        Field(
+            default=None,
+            description=(
+                "Multi-reference execution mode (BUG-231): 'single_feature' (default) creates "
+                "one round feature with all sets; 'sequential' creates one round feature per "
+                "reference in order, avoiding cross-set interaction conflicts while keeping "
+                "atomic rollback if any reference fails."
+            ),
         ),
     ] = None
 

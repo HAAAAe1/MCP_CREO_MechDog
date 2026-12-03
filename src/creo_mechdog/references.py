@@ -293,7 +293,11 @@ def validate_sketch_plane_frame(value: dict[str, Any], path: str) -> None:
     """Check the dictionary wrapper and numeric frame before native resolution."""
     reference = value.get("reference")
     if not isinstance(reference, dict) or not isinstance(reference.get("kind"), str):
-        raise ValueError(f"{path}.reference requires a {{kind:...}} support selection")
+        raise ValueError(
+            f"{path}.reference requires a {{kind:...}} support selection "
+            '(for main coordinate planes pass plane="XY"|"XZ"|"YZ" with offset in mm, '
+            'or pass reference={"kind":"datum_feature","label":...} / {"kind":"surface","id":N})'
+        )
     for key in ("origin", "u_axis", "v_axis"):
         if key not in value:
             continue

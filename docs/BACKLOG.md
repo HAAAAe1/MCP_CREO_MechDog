@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.55.0**（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](work-items/FEAT-106.md)–[FEAT-110](work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part` 紧凑回执、B 样条切除采样、`ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、`creo_recolor_part` 及 12 枚验证放样种子）与 [FEAT-086](work-items/FEAT-086.md)/[FEAT-029](work-items/FEAT-029.md) 放样离线预检与就绪诊断；新增登记 [BUG-220](work-items/BUG-220.md) 与 [FEAT-111](work-items/FEAT-111.md)。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.56.0**（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-230](work-items/BUG-230.md)–[BUG-236](work-items/BUG-236.md) 与 [FEAT-115](work-items/FEAT-115.md)–[FEAT-116](work-items/FEAT-116.md)（阵列体积回执与 `identical` 未合并告警、多组 `round` 一次性巡检缓存/`reference_mode="sequential"`/探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **332**（BUG **175**、FEAT **111**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **341**（BUG **182**、FEAT **113**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 134 |
+| 已有修复但待验收 | 143 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -77,6 +77,15 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-235](work-items/BUG-235.md) | P2 | 已有修复但待验收 | 0.56.0 | `Arc` 校验对 `start_deg`/`end_deg`/`direction`/`clockwise`/`ccw` 直接建议 `start_angle`/`end_angle`/`dir`，字典 `plane.reference` 报错补充 `"XY"|"XZ"|"YZ" + offset` 快捷写法提示；单测通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-236](work-items/BUG-236.md) | P3 | 已有修复但待验收 | 0.56.0 | `creo_get_job.sections` 描述明确推荐 `detail="compact", sections=["inspection_summary"]` 精简轮询组合；单测通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-230](work-items/BUG-230.md) | P1 | 已有修复但待验收 | 0.56.0 | `axis_pattern`/`linear_pattern` 纳入 `material_op` 回传 `volume_before_mm3`/`volume_after_mm3`/`volume_delta_mm3`/`regen_method`，`identical` 产生 `~count*V` 时输出 `non_merged_overlap_warning`，schema 与工具说明明确 `general` 合并语义；Creo 10 实机（`f508a13c`/`f314f3bd`/`f767c182`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-231](work-items/BUG-231.md) | P1 | 已有修复但待验收 | 0.56.0 | `generic_round` 新增 `ScopedSelectorInspectionCache` 一次性预解析全部 `geometry_selector`（消除多组 48× 重复全量巡检）、`probe_round_references` 补阶段心跳、`RoundOp`/`creo_round` 新增 `reference_mode="sequential"`；Creo 10 实机 4 边串行圆角（`82320a96`，9.63 s，`-231.770 mm³`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-232](work-items/BUG-232.md) | P1 | 已有修复但待验收 | 0.56.0 | `full_circle: true` 严格校验命中同圆弧总包角 ≥359°，截断弧直接拒收并列实测包角/弧长与周长对比，命中时回显 `length_mm`/`sweep_deg`/`is_closed`/`is_full_circle`；Creo 10 实机（`5d80d0b0` 整圆通过、`f389ba78` 321.06° 截断弧拒绝）通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-233](work-items/BUG-233.md) | P2 | 已有修复但待验收 | 0.56.0 | `revolve` 缺显式轴且草图无构造中心线时在 Python 预检与 C++ 原生均直接报 `REVOLVE_AXIS_MISSING` 并给添加 `centerline` 或显式 `axis` 指引；单测通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-234](work-items/BUG-234.md) | P2 | 已有修复但待验收 | 0.56.0 | 提交回执与 compact 投影补 `operations_received`/`operations_accepted`，`creo_execute_plan` 文档明示 200 操作硬上限与 `feature_state`/`linear_pattern`/`axis_pattern`/`mirror` 单行示例；Creo 10 4-op 实机（`f508a13c`）与单测通过，待 WorkBuddy 黑盒验收。 |
+| [FEAT-115](work-items/FEAT-115.md) | P2 | 已有修复但待验收 | 0.56.0 | `assemble_component`/`component_placement` 新增显式 `rotation_input="orthonormalize"`（仅对残差 ≤1e-3 的右手矩阵做 Gram-Schmidt 并回传 `orthonormalized` 指标，默认 `as_given` 严格 1e-7 不变）；Creo 10 实机装配（`b454e952`，1.17e-6→2.22e-16）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [FEAT-116](work-items/FEAT-116.md) | P2 | 已有修复但待验收 | 0.56.0 | 新增独立工具 `creo_linear_pattern`（公开工具 117→118）；Creo 10 实机 3 孔线性阵列（`f767c182`，`-1570.8 mm³`）与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-225](work-items/BUG-225.md) | P2 | 已有修复但待验收 | 0.55.1 | `BLEND_CALLBACK_SETUP_REQUIRED` 内置种子列表更新为 12 枚（`2/3/4/5/6 straight & 2/3/4/5/6/7/8 smooth`）并补无回调多零件装配提示（`creo_new_loft_part` + `creo_new_assembly` + `assemble_component`）；Creo 10 实机与单测通过，待 WorkBuddy 黑盒核对。 |
 | [BUG-226](work-items/BUG-226.md) | P1 | 已有修复但待验收 | 0.55.1 | `extrude draft_angle` 补齐中性面/正外扩负内缩/`2*delta`/椭圆曲率半径描述，新增提交前 `_check_draft_collapse` 预检（圆/椭圆 `b^2/a`/矩形/槽口/多边形退化以 `DRAFT_COLLAPSES_SECTION` 拒绝并附最大安全角）；Creo 10 圆锥台公式实证、椭圆退化拒绝与 `-2.0°` 安全角实建（`64a183c9…`）及单测通过，待 WorkBuddy 黑盒核对。 |
 | [BUG-227](work-items/BUG-227.md) | P2 | 已有修复但待验收 | 0.55.1 | `SketchOp.plane` 与 `creo_create_sketch` 补齐平面支撑默认 `u_axis`/`v_axis` 确定性推导及双轴显式锁定规则；Creo 10 实机 15° 斜壁一次性贴出 3 块窗片（`48186c84…`，体积精确 +72,000,000 mm³）与单测通过，待 WorkBuddy 黑盒核对。 |

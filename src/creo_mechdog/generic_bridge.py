@@ -1531,6 +1531,54 @@ def _watch_worker_log(
         return
 
 
+def _check_revolve_axis_missing(operations: list[dict], aliases: dict | None) -> None:
+    """BUG-233: reject revolve without explicit axis when its sketch has no centerline.
+
+    Checks both sketches created earlier in the same plan and existing model
+    sketch aliases whose recorded ``geometry`` is known, preventing opaque
+    native ``ProFeatureWithoptionsCreate=-1`` failures.
+    """
+    sketch_has_centerline: dict[str, bool] = {}
+    if isinstance(aliases, dict):
+        for name, meta in aliases.items():
+            if not isinstance(name, str) or not isinstance(meta, dict):
+                continue
+            geom = meta.get("geometry")
+            if isinstance(geom, list):
+                has_cl = any(
+                    isinstance(e, dict) and e.get("type") == "centerline" for e in geom
+                ) or isinstance(meta.get("revolve_centerline_id"), int)
+                sketch_has_centerline[name.lower()] = has_cl
+    for index, op in enumerate(operations):
+        kind = op.get("op")
+        if kind == "sketch" and isinstance(op.get("label"), str):
+            entities = op.get("entities") or []
+            sketch_has_centerline[op["label"].lower()] = any(
+                isinstance(e, dict) and e.get("type") == "centerline" for e in entities
+            )
+            continue
+        if kind == "update_sketch_geometry" and isinstance(op.get("sketch"), str):
+            entities = op.get("entities") or []
+            sketch_has_centerline[op["sketch"].lower()] = any(
+                isinstance(e, dict) and e.get("type") == "centerline" for e in entities
+            )
+            continue
+        if kind != "revolve" or op.get("axis") is not None:
+            continue
+        sketch_ref = op.get("sketch")
+        if not isinstance(sketch_ref, str):
+            continue
+        has_cl = sketch_has_centerline.get(sketch_ref.lower())
+        if has_cl is False:
+            raise ValueError(
+                f"operations[{index}]: REVOLVE_AXIS_MISSING: revolve without an explicit axis "
+                f"requires a construction centerline in sketch {sketch_ref!r} (found 0 "
+                "centerlines). Add a {'type': 'centerline', 'name': ..., 'start': [u1, v1], "
+                "'end': [u2, v2]} entity to the sketch or pass an explicit axis (e.g. "
+                "{'kind': 'sketch_points', 'points': [[u1, v1], [u2, v2]]} or a datum axis)."
+            )
+
+
 def _check_draft_collapse(operations: list[dict]) -> None:
     """BUG-226: reject inward draft_angle that analytically collapses the section.
 
@@ -1699,6 +1747,10 @@ def submit(
 
     detail = submission_receipts.normalize_detail(response_detail)
     timeout_seconds = validate_executor_timeout(timeout_seconds)
+    # BUG-234: record the caller's raw operation count before any plan expansion
+    # (region / b_spline_cut / mirror_plane) so submission receipts always show
+    # operations_received beside operation_count.
+    operations_received = len(operations) if isinstance(operations, list) else 0
     # FEAT-069/P1: an extrude.region is resolved against the plan's own sketch
     # and replaced by a derived single-loop sketch before admission, so the
     # worker never receives an operation it cannot interpret.
@@ -2044,6 +2096,9 @@ def submit(
         operations = endpoint_welding.prepare_operations(operations)
         # BUG-226: fail fast when an inward draft_angle collapses the section.
         _check_draft_collapse(operations)
+        # BUG-233: fail fast when revolve omits an explicit axis and its sketch
+        # has no construction centerline (instead of opaque native -1).
+        _check_revolve_axis_missing(operations, aliases)
         # FEAT-035: native receives the frozen hole-table row (fastener id, tap
         # drill, nominal, limit) instead of deriving any of it itself.
         from creo_mechdog import hole_standards
@@ -2186,6 +2241,8 @@ def submit(
             # (defaults applied, extrude omissions marked in defaulted_fields).
             # Label it so a receipt reader never mistakes it for the raw request.
             "operations": operations,
+            "operations_received": operations_received,
+            "operations_accepted": len(operations),
             "operations_view": "normalized",
             "job_directory": str(directory),
             "output_directory": str(directory / "output"),

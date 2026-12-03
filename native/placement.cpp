@@ -167,7 +167,10 @@ static void generic_axis_pattern(const J &op) {
     wcscpy_s(name, wide(op["label"]).c_str());
     CK(ProModelitemNameSet(&head, name));
     remember(op, head,
-             {{"leader_id", leader.id}, {"count", op["count"]}, {"increment_deg", increment}});
+             {{"leader_id", leader.id},
+              {"count", op["count"]},
+              {"increment_deg", increment},
+              {"regen_method", regen}});
 }
 
 static ProFeature axis_on_csys(const J &coordinate_system, int axis, const std::string &name) {
