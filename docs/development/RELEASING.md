@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.57.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-237](../work-items/BUG-237.md)–[BUG-239](../work-items/BUG-239.md) 与 [FEAT-117](../work-items/FEAT-117.md)–[FEAT-118](../work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/包围盒与顶点对应防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。[版本说明](../release-notes/RELEASE_NOTES_0.57.0.md) · [发布记录](../validation/RELEASE-0.57.0.md)
+当前版本为 0.58.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。本版交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](../work-items/FEAT-099.md) 与 [FEAT-101](../work-items/FEAT-101.md) · [版本说明](../release-notes/RELEASE_NOTES_0.58.0.md) · [发布记录](../validation/RELEASE-0.58.0.md)
+
+此前的 0.57.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-237](../work-items/BUG-237.md)–[BUG-239](../work-items/BUG-239.md) 与 [FEAT-117](../work-items/FEAT-117.md)–[FEAT-118](../work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/包围盒与顶点对应防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。[版本说明](../release-notes/RELEASE_NOTES_0.57.0.md) · [发布记录](../validation/RELEASE-0.57.0.md)
 
 此前的 0.56.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-230](../work-items/BUG-230.md)–[BUG-236](../work-items/BUG-236.md) 与 [FEAT-115](../work-items/FEAT-115.md)–[FEAT-116](../work-items/FEAT-116.md)（`axis_pattern`/`linear_pattern` 体积回执与 `identical` 未合并告警、多组 `round` 一次性巡检缓存与 `reference_mode="sequential"` 及探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。[版本说明](../release-notes/RELEASE_NOTES_0.56.0.md) · [发布记录](../validation/RELEASE-0.56.0.md)
 
