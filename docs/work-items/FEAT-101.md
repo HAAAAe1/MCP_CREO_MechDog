@@ -53,6 +53,14 @@
 
 ## 实现与证据
 
+### 2026-12-03 双边接缝 G2 离线检查
+
+分支 `codex/FEAT-101-offline-seam-g2` 接续上一轮 G1 提交 `8799d468`。用双三次 Bézier 控制点解析求导，或读取同一接缝站已给出的一、二阶导数。输入曲率容差来自调用方，单位 1/mm。[使用示例及覆盖范围](../REFERENCE_SYNTAX.md#双边接缝的采样-g2)
+
+- 平面与 R20 圆柱在接触母线的解析导数给出曲率差 0.05/mm。随附的平面与抛物柱面样例通过 CLI 和真实 stdio MCP 核验，17 站均相切，在 0.001/mm 容差下 G2 失败。将两片改为同曲率延续时最大差为 1.85×10⁻¹⁷/mm，通过；另一个变曲率样件将最大差定位在接缝中点。
+- 对 240 对解析曲面局部导数改变 UV 方向、比例和斜度，用每站 8192 个切向的独立扫描核对最大曲率差。随机种子 31012，最大差异 6.51×10⁻⁸/mm 以内。四份历史原生回执中三份已有 G1 反例，贴合样件证据不足，四份均无可报告的曲率差。本机报告为 `build/feat101_g2_oracle.json`、`build/feat101_g2_replay.json`。
+- 冻结受测提交 `3cc4b929009c048d531b834ebaa68152ae40716a`，`dirty=false`。Windows / Python 3.12.10 运行 `.venv/Scripts/python.exe tools/dev_check.py --work-item FEAT-101`，4862 项单测含 15 项跳过，失败 0、错误 0，三项离线验收通过。门禁源码 SHA256 为 `654632dbab9f07b862d8f4ad243bd0b087edbdee340a3de5146fd186cd4a229e`，单测源码指纹为 `f79b03134939fdb943da38bfc879b06901cc9822ed34a9546dc7ee8dec0265e7`。完整报告保存在 `build/feat101_g2_development_check.json` 与 `build/feat101_g2_unit_test_report.json`。本轮未连接 Creo，实机接缝导数采集、G2 边界约束施加及保存重载仍待宿主验证。
+
 - 分支：`codex/feat-101-loft-smoothness`（基于 `main` `36d57a3f`）。
 - 2026-11-30：登记 BACKLOG 与本卡；3A–3D 按 `.trae/documents/feat-101-loft-smoothness.md` 执行。
 - **3A 实机前置——回调自启动（2026-11-30，本机 Creo 10.0.0.0，开发者实机，非产品行为）**：
