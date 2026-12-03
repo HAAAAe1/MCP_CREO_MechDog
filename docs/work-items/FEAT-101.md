@@ -60,6 +60,7 @@
 - 两个罩壳样例只有一个内部点相差 1 mm。正例的四对折线各有一个交点。负例在第二条导线与第二个截面测到 0.837218 mm 间隙，其他三对仍各有一个交点。实跑 CLI 与 stdio MCP，移除必需样点后均为 `incomplete`。
 - 回放历史开槽板修订 2 的四条直线边（作业 `0a8fbb7541f54ac0aa0084741fde11fe`），四个角点距离均为 0 mm。另一个通用八截面放样样件（修订 1，作业 `f2ddaa75e8144810947abebb1cd75393`）的四条边各有 65 个样点，各对最近距为 2.35×10⁻¹⁷ 至 9.18×10⁻¹⁶ mm。四对均属于容差内接近，折线交点无法确认。核对原快照 SHA256、模型修订及毫米比例后直接回放，本机来源与结果见 `build/feat101_mesh_replay/provenance.json`。
 - 用独立有理数方程核对 4200 对普通平面折线的分类和最短距、720 组截面顺序，差异均为 0。种子为 `6041226`。共线和顶点情形另有定向回归。此次验收范围为离线采样，Creo 内核建面、保存重载及 G1/G2 单列待实机核验。
+- 统一门禁运行在 Windows / Python 3.12.10，基于 0.55.0，受测提交 `d0bfa19ef60b9f8eb410a5643b5b47f8aa459799`，`dirty=false`。运行 `.venv/Scripts/python.exe tools/dev_check.py --work-item FEAT-101`，4844 项单测中 15 项跳过，失败 0、错误 0。三项离线验收及风格检查通过。门禁源码 SHA256 为 `9014cc95c85d0fc603b40dcef278c462641bafff082c64f0c3094509a80192ba`，单测受控源码指纹为 `616b5d51365448242d550913c2b85450485adcacec1c96ab11f458cd2f07641b`。本机完整报告保存在 `build/feat101_mesh_development_check.json` 与 `build/feat101_mesh_unit_test_report.json`。
 
 ### 3A、3B 和 3C 历史记录
 
