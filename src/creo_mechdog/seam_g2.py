@@ -93,7 +93,7 @@ def _limits(gap, angle, curvature):
         )
 
 
-def _measure(rows, g1, gap_tol, angle_tol, tol, expected):
+def _measure(rows, g1, gap_tol, angle_tol, tol, expected, *, analytic_roundoff_ulps=0):
     result = {
         "status": "incomplete",
         "g1_status": g1,
@@ -107,6 +107,10 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected):
         "reasons": [],
     }
     reasons = result["reasons"]
+    angle_limit = angle_tol
+    if analytic_roundoff_ulps and angle_tol:
+        angle_limit += analytic_roundoff_ulps * math.ulp(angle_tol)
+    chosen_jump = None
     if g1 == "failed":
         reasons.append("g1_failed")
     elif g1 != "passed":
@@ -115,6 +119,8 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected):
         station = {"t_self": row.get("t_self")}
         if "edge_id" in row:
             station["edge_id"] = row["edge_id"]
+        elif "t_other" in row:
+            station["t_other"] = row["t_other"]
         try:
             if row.get("paired") is not True:
                 raise ValueError("unpaired_station")
@@ -129,9 +135,9 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected):
             if type(fold) not in (int, float) or not 0 <= fold <= 180:
                 raise ValueError("unmeasured tangent angle")
             angle = fold
-            if fold <= angle_tol:
+            if fold <= angle_limit:
                 angle, jump = compare_jets(row["jet_self"], row["jet_other"])
-            if angle > angle_tol:
+            if angle > angle_limit:
                 result["g1_status"] = "failed"
                 result.setdefault("first_g1_failure", station)
                 if "tangent_plane_mismatch" not in reasons:
@@ -142,9 +148,25 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected):
                 result["first_unmeasured"] = station
             continue
         result["measured_stations"] += 1
-        if result["max_jump_per_mm"] is None or jump > result["max_jump_per_mm"]:
-            result.update(max_jump_per_mm=jump, worst_station={**station, "point_mm": list(p)})
-    if result["max_jump_per_mm"] is not None and result["max_jump_per_mm"] > tol:
+        maximum = max(jump, result["max_jump_per_mm"] or 0.0)
+        result["max_jump_per_mm"] = maximum
+        tie = analytic_roundoff_ulps * math.ulp(maximum)
+        if (
+            chosen_jump is None
+            or maximum - chosen_jump > tie
+            or (
+                analytic_roundoff_ulps
+                and maximum - jump <= tie
+                and list(p) < result["worst_station"]["point_mm"]
+            )
+        ):
+            result["worst_station"] = {**station, "point_mm": list(p)}
+            chosen_jump = jump
+    jump = result["max_jump_per_mm"]
+    # Analytic patch derivatives can round differently under a UV change. Keep
+    # measured receipt thresholds exact and keep the actual jump in the result.
+    allowance = analytic_roundoff_ulps * math.ulp(tol) if tol else 0.0
+    if jump is not None and jump - tol > allowance:
         reasons.append("curvature_jump_exceeds_tolerance")
     if any(
         r in reasons

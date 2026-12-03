@@ -248,6 +248,9 @@ async def main(
                     (ROOT / "examples/seam_g2/tangent_parabolic_strip.json").read_text("utf-8")
                 )
                 snapshot.update(model_id="offline_patch", curvature_tolerance_per_mm=0.001)
+                for row, x in zip(snapshot["patches"][1]["control_points_mm"], (3, 2.7, 0.3, 0)):
+                    for p in row:
+                        p[0] = x
                 reply = await client.call_tool(
                     "creo_inspect_surface_quality",
                     {
@@ -261,6 +264,9 @@ async def main(
                 assert checked["live_verified"] is False and "job_id" not in checked, checked
                 assert g2["g1_status"] == "passed" and g2["status"] == "failed", checked
                 assert abs(g2["max_jump_per_mm"] - 0.05) < 1e-12, checked
+                assert g2["pairing"]["direction"] == "reverse" and g2["measured_stations"] == 17, (
+                    checked
+                )
                 report["offline_seam_g2_verified"] = True
             assert "ready_to_build" in report["environment"], report["environment"]
             if skip_session:

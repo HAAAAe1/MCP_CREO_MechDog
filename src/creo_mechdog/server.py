@@ -123,6 +123,7 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/seam_g1.py",
     "src/creo_mechdog/seam_g2.py",
     "src/creo_mechdog/seam_bezier.py",
+    "src/creo_mechdog/seam_pairing.py",
     "src/creo_mechdog/terminal_effect.py",
     "src/creo_mechdog/failure_context.py",
     "src/creo_mechdog/inspection_refs.py",
