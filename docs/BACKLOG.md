@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.55.0**（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](work-items/FEAT-106.md)–[FEAT-110](work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part` 紧凑回执、B 样条切除采样、`ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、`creo_recolor_part` 及 12 枚验证放样种子）与 [FEAT-086](work-items/FEAT-086.md)/[FEAT-029](work-items/FEAT-029.md) 放样离线预检与就绪诊断；新增登记 [BUG-220](work-items/BUG-220.md) 与 [FEAT-111](work-items/FEAT-111.md)。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.56.0**（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-230](work-items/BUG-230.md)–[BUG-236](work-items/BUG-236.md) 与 [FEAT-115](work-items/FEAT-115.md)–[FEAT-116](work-items/FEAT-116.md)（阵列体积回执与 `identical` 未合并告警、多组 `round` 一次性巡检缓存/`reference_mode="sequential"`/探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
