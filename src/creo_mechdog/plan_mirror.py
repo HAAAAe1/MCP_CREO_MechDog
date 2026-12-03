@@ -281,3 +281,218 @@ def adapt_mirrored_extrudes(
         out.append(op)
 
     return out, adaptations
+
+
+def _principal_plane_from_mirror_spec(
+    plane: Any,
+    datum_planes: dict[str, dict[str, Any]],
+) -> str | None:
+    """Resolve a mirror plane reference to 'XY', 'XZ', or 'YZ' if it is a zero-offset principal plane."""
+    if plane in ("XY", "XZ", "YZ"):
+        return str(plane)
+    if isinstance(plane, dict):
+        kind = plane.get("kind")
+        if kind == "datum_plane":
+            axis = str(plane.get("axis", "")).lower()
+            return {"z": "XY", "y": "XZ", "x": "YZ"}.get(axis)
+        if kind in ("datum_feature", "feature"):
+            label = plane.get("label")
+            if isinstance(label, str) and label in datum_planes:
+                dp = datum_planes[label]
+                if float(dp.get("offset", 0.0) or 0.0) == 0.0:
+                    return _principal_plane_from_mirror_spec(
+                        dp.get("reference") or dp.get("plane"), datum_planes
+                    )
+    return None
+
+
+def adapt_feature_mirrors(
+    operations: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Expand feature-level ``mirror`` ops targeting same-plan extrudes (Feedback 2026-12-03 S4).
+
+    Creo's ``PRO_E_MIRROR_REF_ITEMS`` rejects raw ``PRO_FEATURE`` items, so
+    mirroring an individual solid extrude feature across a principal plane is
+    expanded here into a mirrored sketch + mirrored extrude pair.  References
+    to quilts, ``quilt_feature``, curves or features not defined as extrudes in
+    this plan pass through untouched to native ``generic_mirror``.
+    """
+    if not any(
+        isinstance(op, dict)
+        and op.get("op") == "mirror"
+        and any(
+            isinstance(r, dict) and r.get("kind") == "feature" for r in (op.get("references") or [])
+        )
+        for op in operations
+    ):
+        return operations, []
+
+    used_labels = {
+        op["label"]
+        for op in operations
+        if isinstance(op, dict) and isinstance(op.get("label"), str)
+    }
+    sketches_by_label: dict[str, dict[str, Any]] = {}
+    extrudes_by_label: dict[str, dict[str, Any]] = {}
+    datum_planes: dict[str, dict[str, Any]] = {}
+    out: list[dict[str, Any]] = []
+    adaptations: list[dict[str, Any]] = []
+
+    for op in operations:
+        if not isinstance(op, dict):
+            out.append(op)
+            continue
+        kind = op.get("op")
+        if kind == "sketch" and isinstance(op.get("label"), str):
+            sketches_by_label[op["label"]] = op
+            out.append(op)
+            continue
+        if kind == "extrude" and isinstance(op.get("label"), str):
+            extrudes_by_label[op["label"]] = op
+            out.append(op)
+            continue
+        if kind == "datum_plane" and isinstance(op.get("label"), str):
+            datum_planes[op["label"]] = op
+            out.append(op)
+            continue
+        if kind == "mirror":
+            refs = op.get("references") or []
+            mirror_plane = _principal_plane_from_mirror_spec(op.get("plane"), datum_planes)
+            if (
+                mirror_plane is not None
+                and refs
+                and all(
+                    isinstance(r, dict)
+                    and r.get("kind") == "feature"
+                    and isinstance(r.get("label"), str)
+                    and r["label"] in extrudes_by_label
+                    for r in refs
+                )
+            ):
+                expanded_ops: list[dict[str, Any]] = []
+                can_expand = True
+                for idx, ref in enumerate(refs):
+                    src_ext = extrudes_by_label[ref["label"]]
+                    src_sk_label = src_ext.get("sketch")
+                    if not isinstance(src_sk_label, str) or src_sk_label not in sketches_by_label:
+                        can_expand = False
+                        break
+                    src_sketch = sketches_by_label[src_sk_label]
+                    sk_plane = src_sketch.get("plane", "XY")
+                    if (
+                        not isinstance(sk_plane, str)
+                        or sk_plane not in ("XY", "XZ", "YZ")
+                        or src_sketch.get("dimensions")
+                        or src_sketch.get("constraints")
+                    ):
+                        can_expand = False
+                        break
+                    flip_offset, flip_dir, flip_u, flip_v = _mirror_mapping(sk_plane, mirror_plane)
+                    base_label = str(op.get("label") or src_ext["label"])
+                    mir_sk_label = _unique_label(src_sk_label, "_mir", used_labels)
+                    if len(refs) == 1:
+                        mir_ext_label = base_label
+                    else:
+                        mir_ext_label = _unique_label(base_label, f"_{idx + 1}", used_labels)
+                    mir_sketch = copy.deepcopy(src_sketch)
+                    mir_sketch["label"] = mir_sk_label
+                    if flip_offset:
+                        mir_sketch["offset"] = -float(src_sketch.get("offset", 0.0))
+                    mir_sketch["entities"] = [
+                        _mirror_entity(ent, flip_u, flip_v)
+                        for ent in src_sketch.get("entities", [])
+                    ]
+                    mir_ext = copy.deepcopy(src_ext)
+                    mir_ext["label"] = mir_ext_label
+                    mir_ext["sketch"] = mir_sk_label
+                    if flip_dir:
+                        mir_ext["direction"] = _flip_direction(src_ext.get("direction", "positive"))
+                    sketches_by_label[mir_sk_label] = mir_sketch
+                    extrudes_by_label[mir_ext_label] = mir_ext
+                    expanded_ops.append(mir_sketch)
+                    expanded_ops.append(mir_ext)
+                    adaptations.append(
+                        {
+                            "mirror_label": op.get("label"),
+                            "mirror_plane": mirror_plane,
+                            "source_feature": ref["label"],
+                            "source_sketch": src_sk_label,
+                            "mirrored_sketch": mir_sk_label,
+                            "mirrored_extrude": mir_ext_label,
+                            "flipped_offset": flip_offset,
+                            "flipped_direction": flip_dir,
+                        }
+                    )
+                if can_expand:
+                    out.extend(expanded_ops)
+                    continue
+        out.append(op)
+
+    return out, adaptations
+
+
+def adapt_symmetric_draft_extrudes(
+    operations: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split blind ``direction='symmetric'`` extrudes with ``draft_angle`` into two halves (S7).
+
+    Creo rejects a symmetric blind extrusion with a draft angle during
+    regeneration; splitting it into a ``positive`` half and a ``negative`` half
+    of ``depth / 2`` on the same sketch produces the intended symmetric drafted
+    solid cleanly.
+    """
+    if not any(
+        isinstance(op, dict)
+        and op.get("op") == "extrude"
+        and op.get("direction") == "symmetric"
+        and op.get("depth_type", "blind") == "blind"
+        and op.get("draft_angle") is not None
+        and abs(float(op["draft_angle"])) > 1e-9
+        for op in operations
+    ):
+        return operations, []
+
+    used_labels = {
+        op["label"]
+        for op in operations
+        if isinstance(op, dict) and isinstance(op.get("label"), str)
+    }
+    out: list[dict[str, Any]] = []
+    adaptations: list[dict[str, Any]] = []
+
+    for op in operations:
+        if (
+            isinstance(op, dict)
+            and op.get("op") == "extrude"
+            and op.get("direction") == "symmetric"
+            and op.get("depth_type", "blind") == "blind"
+            and op.get("draft_angle") is not None
+            and abs(float(op["draft_angle"])) > 1e-9
+            and isinstance(op.get("depth"), (int, float))
+            and float(op["depth"]) > 0
+        ):
+            half_depth = float(op["depth"]) / 2.0
+            pos_op = {**copy.deepcopy(op), "direction": "positive", "depth": half_depth}
+            neg_label = _unique_label(str(op["label"]), "_neg", used_labels)
+            neg_op = {
+                **copy.deepcopy(op),
+                "label": neg_label,
+                "direction": "negative",
+                "depth": half_depth,
+                "new_body": False,
+            }
+            out.append(pos_op)
+            out.append(neg_op)
+            adaptations.append(
+                {
+                    "source_extrude": op["label"],
+                    "positive_extrude": pos_op["label"],
+                    "negative_extrude": neg_label,
+                    "half_depth_mm": half_depth,
+                    "draft_angle": float(op["draft_angle"]),
+                }
+            )
+            continue
+        out.append(op)
+
+    return out, adaptations

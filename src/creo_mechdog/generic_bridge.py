@@ -604,6 +604,7 @@ def inspect_model(
     cursor: str | None = None,
     near: list[float] | None = None,
     max_distance_mm: float | None = None,
+    label: str | None = None,
 ) -> dict:
     return inspect_page(
         model_info(model_id),
@@ -613,6 +614,7 @@ def inspect_model(
         cursor,
         near=near,
         max_distance_mm=max_distance_mm,
+        label=label,
     )
 
 
@@ -1579,6 +1581,181 @@ def _check_revolve_axis_missing(operations: list[dict], aliases: dict | None) ->
             )
 
 
+def _sketch_plane_normal_and_offset(
+    plane: object, offset: object
+) -> tuple[tuple[float, float, float], float] | None:
+    """Return ``(unit_normal, signed_offset)`` when the sketch plane is statically known."""
+    off = float(offset) if isinstance(offset, (int, float)) else 0.0
+    if plane == "XY":
+        return (0.0, 0.0, 1.0), off
+    if plane == "XZ":
+        return (0.0, -1.0, 0.0), off
+    if plane == "YZ":
+        return (1.0, 0.0, 0.0), off
+    if isinstance(plane, dict):
+        normal = plane.get("normal")
+        origin = plane.get("origin")
+        if (
+            isinstance(normal, (list, tuple))
+            and isinstance(origin, (list, tuple))
+            and len(normal) == 3
+            and len(origin) == 3
+        ):
+            try:
+                nx, ny, nz = (float(v) for v in normal)
+                ox, oy, oz = (float(v) for v in origin)
+            except (TypeError, ValueError):
+                return None
+            length = math.sqrt(nx * nx + ny * ny + nz * nz)
+            if length <= 1e-12:
+                return None
+            un = (nx / length, ny / length, nz / length)
+            return un, ox * un[0] + oy * un[1] + oz * un[2] + off
+    return None
+
+
+def _check_loft_sections(operations: list[dict]) -> None:
+    """Refuse Blend inputs that hang the Creo dashboard before a job exists.
+
+    Feedback 2026-12-03 C1/C2: direct solid ``loft`` accepts arbitrary parallel
+    section planes (XY, YZ, XZ or custom parallel datums) with strictly
+    monotonic offsets along the first section's normal, and every section must
+    form one closed non-degenerate contour before the job is queued.
+    """
+    from creo_mechdog.profile_checks import closed_profile
+    from creo_mechdog.profile_diagnostics import CLOSURE_TOLERANCE_MM
+
+    sketches: dict[str, dict] = {}
+    for op in operations:
+        if op.get("op") in ("sketch", "airfoil_sketch") and isinstance(op.get("label"), str):
+            sketches[op["label"]] = op
+    for index, op in enumerate(operations):
+        if op.get("op") != "loft":
+            continue
+        label = op.get("label") or f"operations[{index}]"
+        string_sections = [
+            section for section in op.get("sections") or [] if isinstance(section, str)
+        ]
+        ref_normal: tuple[float, float, float] | None = None
+        offsets: list[float] = []
+        order_checkable = True
+        for section in string_sections:
+            sketch = sketches.get(section)
+            if sketch is None:
+                order_checkable = False
+                continue
+            plane = sketch.get("plane", "XY")
+            frame = _sketch_plane_normal_and_offset(plane, sketch.get("offset", 0.0))
+            if frame is not None:
+                normal, signed_offset = frame
+                if ref_normal is None:
+                    ref_normal = normal
+                    offsets.append(signed_offset)
+                else:
+                    dot_n = (
+                        normal[0] * ref_normal[0]
+                        + normal[1] * ref_normal[1]
+                        + normal[2] * ref_normal[2]
+                    )
+                    if abs(dot_n) < 1.0 - 1e-6:
+                        raise ValueError(
+                            f"LOFT_SECTION_FRAME_UNSUPPORTED: loft '{label}' section '{section}' "
+                            f"lies on {plane!r}, which is not parallel to the first section plane."
+                        )
+                    # Project onto the first section's normal orientation.
+                    offsets.append(signed_offset if dot_n > 0 else -signed_offset)
+            else:
+                order_checkable = False
+            if sketch.get("dimensions") or sketch.get("constraints"):
+                # Solved coordinates are not in the plan; native owns this check.
+                continue
+            tolerance = float(sketch.get("closure_tolerance_mm") or CLOSURE_TOLERANCE_MM)
+            if sketch.get("endpoint_policy") == "weld":
+                move = sketch.get("max_endpoint_move_mm")
+                if isinstance(move, (int, float)):
+                    tolerance = max(tolerance, 2.0 * float(move))
+            try:
+                closed_profile(sketch.get("entities") or [], tolerance=tolerance)
+            except ValueError as error:
+                raise ValueError(
+                    f"LOFT_SECTION_NOT_CLOSED: loft '{label}' section '{section}' is not one "
+                    f"closed contour ({error}). This input can hang the Creo Blend dashboard "
+                    "until the job timeout; fix the sketch (snap_endpoints) or switch to "
+                    "surface_loft + surface_fill + quilt_merge + solidify."
+                ) from error
+        if order_checkable and len(offsets) == len(string_sections) and len(offsets) >= 2:
+            deltas = [later - earlier for earlier, later in zip(offsets, offsets[1:])]
+            if any(abs(d) <= 1e-6 for d in deltas) or not (
+                all(d > 0 for d in deltas) or all(d < 0 for d in deltas)
+            ):
+                raise ValueError(
+                    f"LOFT_SECTION_ORDER: loft '{label}' section offsets must be strictly "
+                    f"monotonic along the section plane normal; got {offsets}. Reorder sections."
+                )
+
+
+_PANEL_SINGLE_CURVE_TYPES = {"line", "arc", "spline", "b_spline", "bspline"}
+_PANEL_COMPOSITE_TYPES = {
+    "polyline",
+    "rectangle",
+    "rounded_rectangle",
+    "slot",
+    "circle",
+    "ellipse",
+    "closed_spline",
+}
+
+
+def _check_panel_surface_loft_sections(operations: list[dict]) -> None:
+    """Refuse resident-panel sections that would raise PANEL_CURVE_AMBIGUOUS."""
+    sketches: dict[str, dict] = {}
+    for op in operations:
+        if op.get("op") in ("sketch", "airfoil_sketch") and isinstance(op.get("label"), str):
+            sketches[op["label"]] = op
+    for index, op in enumerate(operations):
+        if op.get("op") != "surface_loft" or op.get("creation_route") != "resident_panel":
+            continue
+        label = op.get("label") or f"operations[{index}]"
+        for field in ("sections", "guides"):
+            for position, section in enumerate(op.get(field) or []):
+                if isinstance(section, str):
+                    section_label = section
+                elif isinstance(section, dict):
+                    if section.get("kind") == "datum_point_feature":
+                        continue
+                    section_label = section.get("label")
+                else:
+                    continue
+                if not isinstance(section_label, str):
+                    continue
+                sketch = sketches.get(section_label)
+                if sketch is None:
+                    continue
+                curves = [
+                    entity
+                    for entity in sketch.get("entities") or []
+                    if not entity.get("construction")
+                ]
+                where = f"surface_loft '{label}' {field}[{position}] sketch '{section_label}'"
+                if len(curves) != 1:
+                    raise ValueError(
+                        f"PANEL_CURVE_AMBIGUOUS: {where} holds {len(curves)} non-construction "
+                        "curves; the resident-panel route selects exactly one open "
+                        "non-composite curve per sketch (a polyline is split into segments "
+                        "when selected). Put one line/arc/spline in this sketch."
+                    )
+                curve_type = curves[0].get("type")
+                if (
+                    curve_type in _PANEL_COMPOSITE_TYPES
+                    or curve_type not in _PANEL_SINGLE_CURVE_TYPES
+                ):
+                    raise ValueError(
+                        f"PANEL_CURVE_AMBIGUOUS: {where} uses a {curve_type!r} entity; the "
+                        "resident-panel route needs one open non-composite curve. Use a single "
+                        "line, arc, or spline entity instead."
+                    )
+
+
 def _check_draft_collapse(operations: list[dict]) -> None:
     """BUG-226: reject inward draft_angle that analytically collapses the section.
 
@@ -1652,10 +1829,12 @@ def _check_draft_collapse(operations: list[dict]) -> None:
                 )
             continue
 
-        # Bounding-box half-span check for rectangle / rounded_rectangle / slot /
-        # polyline / line+arc sections.
+        # Bounding-box half-span and corner-fillet self-intersection check
+        # (BUG-226, feedback 2026-12-03 S7).
         us: list[float] = []
         vs: list[float] = []
+        fillet_radii: list[tuple[str, float]] = []
+        arc_candidates: list[tuple[str, float, float, float]] = []
         supported_bbox = True
         for e in entities:
             etype = e.get("type")
@@ -1665,8 +1844,13 @@ def _check_draft_collapse(operations: list[dict]) -> None:
             elif etype == "rounded_rectangle":
                 us.extend((float(e["min"][0]), float(e["max"][0])))
                 vs.extend((float(e["min"][1]), float(e["max"][1])))
+                if e.get("radius") is not None:
+                    fillet_radii.append(
+                        (str(e.get("name", "rounded_rectangle")), float(e["radius"]))
+                    )
             elif etype == "slot":
                 r = float(e["radius"])
+                fillet_radii.append((str(e.get("name", "slot")), r))
                 for pt in (e["start"], e["end"]):
                     us.extend((float(pt[0]) - r, float(pt[0]) + r))
                     vs.extend((float(pt[1]) - r, float(pt[1]) + r))
@@ -1683,11 +1867,14 @@ def _check_draft_collapse(operations: list[dict]) -> None:
                 r = float(e["radius"])
                 us.extend((cx - r, cx + r))
                 vs.extend((cy - r, cy + r))
+                arc_candidates.append((str(e.get("name", "arc")), r, cx, cy))
             else:
                 supported_bbox = False
                 break
         if supported_bbox and us and vs:
-            min_half = min(max(us) - min(us), max(vs) - min(vs)) / 2.0
+            min_u, max_u = min(us), max(us)
+            min_v, max_v = min(vs), max(vs)
+            min_half = min(max_u - min_u, max_v - min_v) / 2.0
             if min_half > 0 and delta >= min_half - 1e-6:
                 max_deg = math.degrees(math.atan(min_half / effective_depth))
                 raise ValueError(
@@ -1698,6 +1885,22 @@ def _check_draft_collapse(operations: list[dict]) -> None:
                     f"2*delta={2 * delta:.3f} mm). Reduce |draft_angle| strictly below "
                     f"{max_deg:.2f} deg (or shorten depth)."
                 )
+            # Convex corner arcs (center strictly inside the profile bounding box)
+            # shrink by delta under inward draft and self-intersect when delta >= r.
+            for aname, r, cx, cy in arc_candidates:
+                if min_u + 1e-6 < cx < max_u - 1e-6 and min_v + 1e-6 < cy < max_v - 1e-6:
+                    fillet_radii.append((aname, r))
+            for fname, r in fillet_radii:
+                if r > 0 and delta >= r - 1e-6:
+                    max_deg = math.degrees(math.atan(r / effective_depth))
+                    raise ValueError(
+                        f"DRAFT_FILLET_SELF_INTERSECTION: extrude '{label}' inward "
+                        f"draft_angle={draft_angle} deg over effective_depth={effective_depth:g} "
+                        f"mm offsets each wall inward by delta={delta:.3f} mm (>= corner fillet "
+                        f"radius {r:g} mm on '{fname}'), causing profile fillet self-intersection "
+                        f"during regeneration. Reduce |draft_angle| strictly below "
+                        f"{max_deg:.2f} deg, shorten depth, or enlarge the corner radius."
+                    )
 
 
 def callback_free_route_hint(*, has_loft: bool, has_panel: bool) -> str:
@@ -1755,10 +1958,21 @@ def submit(
     # and replaced by a derived single-loop sketch before admission, so the
     # worker never receives an operation it cannot interpret.
     operations, region_adaptation = adapt_region_extrudes(operations)
-    from creo_mechdog.plan_mirror import adapt_bspline_cut_extrudes, adapt_mirrored_extrudes
+    from creo_mechdog.contour_union import auto_union_touching_contours
+    from creo_mechdog.plan_mirror import (
+        adapt_bspline_cut_extrudes,
+        adapt_feature_mirrors,
+        adapt_mirrored_extrudes,
+        adapt_symmetric_draft_extrudes,
+    )
 
     operations, bspline_cut_adaptation = adapt_bspline_cut_extrudes(operations)
     operations, mirror_adaptation = adapt_mirrored_extrudes(operations)
+    operations, feature_mirror_adaptation = adapt_feature_mirrors(operations)
+    if feature_mirror_adaptation:
+        mirror_adaptation = list(mirror_adaptation) + list(feature_mirror_adaptation)
+    operations, _symmetric_draft_adaptation = adapt_symmetric_draft_extrudes(operations)
+    operations, _contour_union_adaptation = auto_union_touching_contours(operations)
     operations = validate_operations(operations)
     require_available(operations)
     # BUG-124/C1: the documented importer creates the model itself. A plan that
@@ -2094,6 +2308,11 @@ def submit(
         from creo_mechdog import endpoint_welding
 
         operations = endpoint_welding.prepare_operations(operations)
+        # Feedback 2026-12-03 C2/S1: Blend and resident-panel section inputs
+        # that hang the dashboard or raise PANEL_CURVE_AMBIGUOUS are refused
+        # here, before a job exists.
+        _check_loft_sections(operations)
+        _check_panel_surface_loft_sections(operations)
         # BUG-226: fail fast when an inward draft_angle collapses the section.
         _check_draft_collapse(operations)
         # BUG-233: fail fast when revolve omits an explicit axis and its sketch

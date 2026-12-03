@@ -1224,11 +1224,12 @@ async def creo_execute_plan(
     (committed/rolled_back/no_effect/unknown); succeeded only reports execution, not
     the final transaction outcome.
     feature_state delete/suppress/resume changes existing part/sheetmetal features by
-    explicit label or nonnegative feature ID. By default (include_dependencies=false),
-    every affected dependency must be listed; a missing one returns the dependency list
-    and a copyable suggested_targets array and refuses the plan. Set
-    include_dependencies=true to opt into automatically including non-system-required
-    dependent/companion features (reported in auto_included_dependencies). Deleted labels
+    explicit label or nonnegative feature ID. By default (include_dependencies=true),
+    non-system-required dependent/companion features are included automatically and
+    reported in auto_included_dependencies; this also covers the auto-created no_name
+    support datums Creo removes with the parent. Set include_dependencies=false to
+    require every affected dependency to be listed (a missing one returns the
+    dependency list and a copyable suggested_targets array). Deleted labels
     are tombstones and cannot be reused; resume applies only to suppressed targets.
     round/chamfer use `size` (mm); as a standalone-tool alias they also accept
     radius (round) or distance (chamfer), but providing the alias together with
@@ -1237,7 +1238,7 @@ async def creo_execute_plan(
     axis_pattern and linear_pattern. mirror supports geometry/whole-part references
     only (ProMirror.h disallows feature references).
     Quick field examples for common plan-only/lifecycle ops:
-    - feature_state: {"op":"feature_state","action":"delete"|"suppress"|"resume","targets":["label_or_id",...],"include_dependencies":false}
+    - feature_state: {"op":"feature_state","action":"delete"|"suppress"|"resume","targets":["label_or_id",...],"include_dependencies":true}
     - linear_pattern: {"op":"linear_pattern","label":"pat","leader":"feat_label","direction":[1,0,0],"spacing":20.0,"count":4}
     - axis_pattern: {"op":"axis_pattern","label":"pat","leader":"feat_label","axis":{"kind":"datum_axis_feature","label":"ax"},"count":4,"increment_deg":90,"regen_method":"general"}
     - mirror: {"op":"mirror","label":"mir","plane":{"kind":"datum_feature","label":"RIGHT"}}
@@ -1246,7 +1247,13 @@ async def creo_execute_plan(
     operation_count/operations_accepted.
 
     plan_file is an alternative to operations: an absolute local JSON file holding
-    just the operations array. The file is read once (UTF-8, optional BOM), its
+    just the operations array, for example:
+        [
+          {"op": "sketch", "label": "sk1", "plane": "XY", "entities": [...]},
+          {"op": "extrude", "label": "b1", "sketch": "sk1", "depth": 10}
+        ]
+    Do NOT wrap the file in {"operations": [...]}; an object wrapper is rejected
+    with PLAN_FILE_NOT_ARRAY. The file is read once (UTF-8, optional BOM), its
     bytes are hashed and reported back as plan_file.sha256, and duplicate keys,
     non-finite numbers, UNC/device paths and files over 16 MiB are refused. The
     parsed array then passes the same capability, revision, busy and transaction
@@ -1265,23 +1272,28 @@ async def creo_execute_plan(
     revision, status and operation results from creo_get_job with this job_id.
     """
     plan_file_record: dict[str, Any] | None = None
-    if plan_file is not None:
-        if operations:
-            raise ValueError("creo_execute_plan accepts either operations or plan_file, not both")
-        operations, plan_file_record = plan_files.load_plan_operations(plan_file)
-        payload = operations
-    else:
-        if not operations:
-            hint_tool = {
-                "assembly": "creo_new_assembly",
-                "sheetmetal": "creo_new_sheetmetal",
-                "drawing": "creo_new_drawing",
-            }.get(model_type, "creo_new_part")
-            raise ValueError(
-                "creo_execute_plan requires a non-empty operations list or plan_file; "
-                f"to create an empty {model_type} model use {hint_tool}"
-            )
-        payload = dump_plan_operations(operations)
+    try:
+        if plan_file is not None:
+            if operations:
+                raise ValueError(
+                    "creo_execute_plan accepts either operations or plan_file, not both"
+                )
+            operations, plan_file_record = plan_files.load_plan_operations(plan_file)
+            payload = operations
+        else:
+            if not operations:
+                hint_tool = {
+                    "assembly": "creo_new_assembly",
+                    "sheetmetal": "creo_new_sheetmetal",
+                    "drawing": "creo_new_drawing",
+                }.get(model_type, "creo_new_part")
+                raise ValueError(
+                    "creo_execute_plan requires a non-empty operations list or plan_file; "
+                    f"to create an empty {model_type} model use {hint_tool}"
+                )
+            payload = dump_plan_operations(operations)
+    except (ValueError, OSError) as exc:
+        raise ToolError(str(exc)) from None
     result = await invoke(
         general.submit,
         payload,
@@ -1937,7 +1949,11 @@ async def creo_round(
                 "[{'surfaces':[{'kind':'surface','id':A},{'kind':'surface','id':B}]}] "
                 "where A/B are two existing faces of the current model that share the "
                 "edge to round (example: [{'surfaces':[{'kind':'surface','id':11},"
-                "{'kind':'surface','id':13}]}]). Bare edge objects are not sets."
+                "{'kind':'surface','id':13}]}]). Bare edge objects are not sets. "
+                "All references in one round op are solved together as a single continuous set "
+                "(solving_mode='single_set_chain') with automatic spherical/swept corner "
+                "transitions; splitting adjacent edges into separate round ops produces "
+                "different corner topology and surface area."
             )
         ),
     ],
@@ -2227,8 +2243,13 @@ async def creo_mirror(
 ) -> dict[str, Any]:
     """Create native geometry/whole-part mirror about a planar reference. Omit references for whole part.
 
-    Toolkit geometry references are curves, axes, quilts, points, csys or a part.
-    Feature-subtree mirroring is not supported by this API; do not supply feature selections.
+    Toolkit geometry references are curves, axes, quilts, quilt_feature, points, csys or a part.
+    For solid feature-level mirroring: inside creo_execute_plan, a mirror op referencing a
+    same-plan coordinate extrude (or ExtrudeOp.mirror_plane) is automatically expanded into a
+    mirrored sketch + extrude across principal planes (XY/XZ/YZ), including chained mirrors.
+    Creo's PRO_E_MIRROR_REF_ITEMS forbids raw PRO_FEATURE items on previously saved solid
+    features; for those, use whole-part mirror ({kind:'part'}), explicit sketch/extrude
+    rebuild, or quilt mirror + solidify/boolean_bodies.
     """
     return await invoke(
         general.submit,
@@ -2865,6 +2886,9 @@ async def creo_assemble_component(
     and record {applied, original_residual, final_residual, max_angle_deg,
     max_scale_error} in orthonormalized.
     Sources must be ready and saved; later source edits do not update the component snapshot.
+    Disk footprint note: each assemble_component call creates an independent physical copy
+    (c_<job>_<n>.prt.1) inside the assembly output directory — N instances of the same source
+    part produce N physical copy files (not shared references).
     Native placement can be fixed, packaged (positioned at the given transform with zero constraints), default or mate/align/insert/csys constraints. A managed assembly may also be a source: it is copied like a part, so its own file and components are never moved, and the receipt names source_model_type, source_snapshot and component_count (drawings are refused).
     """
     return await invoke(
@@ -3456,6 +3480,16 @@ async def creo_inspect_model(
             ),
         ),
     ] = None,
+    label: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description=(
+                "Feedback 2026-12-03 S10: exact feature label lookup. Requires detail='full' "
+                "and section='features'; returns only records whose label (or name) matches."
+            ),
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Read a saved verified snapshot, compact by default (identity/revision/status/volume/total_surface_area_mm2/bounding_box_mm/counts/merged_counts).
 
@@ -3488,6 +3522,9 @@ async def creo_inspect_model(
     distance_source='curve_polyline' denotes an approximation from saved edge samples.
     Use creo_refresh_model(write_back_snapshot=True) to acquire samples for older snapshots.
     near_filter lists up to 512 skipped_edge_ids and indicates whether the list is truncated.
+    For an exact feature lookup, pass label='feature_label' with section='features' and
+    detail='full'; only records whose label or name matches are returned and
+    label_filter reports matched_total.
     Drawings also support sheets/views/notes/tables/models/shown_dimensions;
     metadata preserves additional inspection fields.
     Feature sections omit nested collections, available separately. Pages are
@@ -3495,7 +3532,15 @@ async def creo_inspect_model(
     Model changes invalidate cursors. Use refresh_model for live Creo inspection.
     """
     response = await invoke(
-        general.inspect_model, model_id, detail, section, limit, cursor, near, max_distance_mm
+        general.inspect_model,
+        model_id,
+        detail,
+        section,
+        limit,
+        cursor,
+        near,
+        max_distance_mm,
+        label,
     )
     if detail != "full" or not isinstance(response, dict):
         return response
@@ -3561,12 +3606,14 @@ async def creo_refresh_model(
 @mcp.tool(annotations=READ)
 async def creo_list_models(
     limit: int = 10,
-    detail: Literal["compact", "full"] = "compact",
+    detail: Literal["compact", "full", "status"] = "compact",
     cursor: str | None = None,
     status: str | None = None,
 ) -> dict[str, Any]:
-    """List owned models, compact by default. Optional status matches exactly (e.g. 'failed'
-    or 'ready'). Repeat next_cursor with the same detail and status.
+    """List owned models, compact by default. Pass detail='status' for a lightweight scalar-only
+    view (<300 bytes/model: id, name, type, status, revision, volume, area, bbox, counts).
+    Optional status matches exactly (e.g. 'failed' or 'ready'). Repeat next_cursor with the same
+    detail and status.
 
     limit remains 1–50; 32 KiB budget can return fewer models. complete describes
     the list page, while each full model may have its own inspection next_cursor.

@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.56.0**（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-230](work-items/BUG-230.md)–[BUG-236](work-items/BUG-236.md) 与 [FEAT-115](work-items/FEAT-115.md)–[FEAT-116](work-items/FEAT-116.md)（阵列体积回执与 `identical` 未合并告警、多组 `round` 一次性巡检缓存/`reference_mode="sequential"`/探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.57.0**（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-237](work-items/BUG-237.md)–[BUG-239](work-items/BUG-239.md) 与 [FEAT-117](work-items/FEAT-117.md)–[FEAT-118](work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化报错、再生失败特征名、原生 `inertia` 惯性张量、`sweep` 帧与偏差校验、切除多实体作用域、特征级与 `quilt_feature` 镜像及 `inspect quilts` ID、对称拔模拆分与圆角自交预检、相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **341**（BUG **182**、FEAT **113**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **346**（BUG **185**、FEAT **115**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 143 |
+| 已有修复但待验收 | 148 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -77,6 +77,11 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-237](work-items/BUG-237.md) | P1 | 已有修复但待验收 | 0.57.0 | 实体 `loft` 放开任意平行截面（XY/YZ/XZ/自定义平行面）且沿法向单调、原生闭合/零面积预检与面板主动取消、包围盒与侧边顶点对应防扭曲后验（`LOFT_TWIST_DETECTED`）；Creo 10 YZ 实机放样（`37333.33 mm³`、`crossed=0`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-238](work-items/BUG-238.md) | P1 | 已有修复但待验收 | 0.57.0 | `plan_file` 对象包装报 `PLAN_FILE_NOT_ARRAY` 且入口转 `ToolError`、再生失败拼接特征名与原因、`feature_state` 默认 `include_dependencies=true`、`inspect_model(section="features", label=...)`、亚微米圆弧焊接与 panel 多曲线预检；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-239](work-items/BUG-239.md) | P2 | 已有修复但待验收 | 0.57.0 | 原生质量属性 `PRO_MP_DENS_DEFAULT` 失败回退 `ProSolidMassPropertyGet` 并输出完整 `inertia` 张量（`about_cg`/`about_csys`/`principal_moments`/`principal_axes`）；`sweep` 截面坐标系文档化与求解顶点偏差校验（`SWEEP_PROFILE_DEVIATION`）；Creo 10 实机立方体惯性张量（`16.6667 g·mm²`）与 `+Y` 扫描通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [FEAT-117](work-items/FEAT-117.md) | P1 | 已有修复但待验收 | 0.57.0 | 切除作用域 `scope.body_ids` 支持最多 100 实体（`ProElementReferencesSet`/`Get`）；同计划特征级镜像自动展开（含链式镜像）与原生 `quilt_feature` 安全解析、`inspect quilts` 暴露 `id`/`name`；Creo 10 实机多实体切除与特征/曲面镜像通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [FEAT-118](work-items/FEAT-118.md) | P2 | 已有修复但待验收 | 0.57.0 | 对称带拔模自动拆两段拉伸与圆角自交预检（`DRAFT_FILLET_SELF_INTERSECTION`）、同草图相接闭合多边形自动 2D 并集（`contour_union.py`）、轻量 `status` 视图（<1 KB）、`round` 集合链标记 `solving_mode` 及装配副本磁盘口径；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-235](work-items/BUG-235.md) | P2 | 已有修复但待验收 | 0.56.0 | `Arc` 校验对 `start_deg`/`end_deg`/`direction`/`clockwise`/`ccw` 直接建议 `start_angle`/`end_angle`/`dir`，字典 `plane.reference` 报错补充 `"XY"|"XZ"|"YZ" + offset` 快捷写法提示；单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-236](work-items/BUG-236.md) | P3 | 已有修复但待验收 | 0.56.0 | `creo_get_job.sections` 描述明确推荐 `detail="compact", sections=["inspection_summary"]` 精简轮询组合；单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-230](work-items/BUG-230.md) | P1 | 已有修复但待验收 | 0.56.0 | `axis_pattern`/`linear_pattern` 纳入 `material_op` 回传 `volume_before_mm3`/`volume_after_mm3`/`volume_delta_mm3`/`regen_method`，`identical` 产生 `~count*V` 时输出 `non_merged_overlap_warning`，schema 与工具说明明确 `general` 合并语义；Creo 10 实机（`f508a13c`/`f314f3bd`/`f767c182`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |

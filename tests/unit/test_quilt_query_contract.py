@@ -84,11 +84,12 @@ class QuiltSectionTests(unittest.TestCase):
         self.assertIn("quilts", SECTIONS)
         self.assertIn("quilts", COUNT_KEYS)
         model = synthetic_model([QUILT_RECORD])
-        self.assertEqual(section_records(model, "quilts"), [QUILT_RECORD])
+        expected_quilt = {**QUILT_RECORD, "id": QUILT_RECORD["quilt_id"]}
+        self.assertEqual(section_records(model, "quilts"), [expected_quilt])
         summary = inspection_summary(model["inspection"])
         self.assertEqual(summary["counts"]["quilts"], 1)
         page = inspect_page(model, "full", section="quilts")
-        self.assertEqual(page["data"]["quilts"], [QUILT_RECORD])
+        self.assertEqual(page["data"]["quilts"], [expected_quilt])
         self.assertIn("quilts", page["sections_available"])
         # A legacy snapshot keeps its surfaces section untouched; the new
         # section is additive (FEAT-055: old fields never change meaning).

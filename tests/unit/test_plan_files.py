@@ -129,11 +129,11 @@ class ExecutePlanPlanFileTests(unittest.IsolatedAsyncioTestCase):
     def test_operations_and_plan_file_are_mutually_exclusive(self):
         path = self.root / "plan.json"
         path.write_text(json.dumps(OPERATIONS), encoding="utf-8")
-        with self.assertRaises(ValueError):
+        with self.assertRaises(server.ToolError):
             asyncio.run(server.creo_execute_plan(operations=[OPERATIONS[0]], plan_file=str(path)))
 
     def test_missing_both_sources_is_refused(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(server.ToolError):
             asyncio.run(server.creo_execute_plan())
 
 

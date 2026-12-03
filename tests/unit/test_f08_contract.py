@@ -96,7 +96,7 @@ class F08BackwardCompatibility(unittest.TestCase):
         self.assertFalse(verdict["defaulted"])
         self.assertEqual(verdict["body_ids"], [12])
         self.assertEqual(operation["scope"], {"kind": "bodies", "body_ids": [12]})
-        self.assertEqual(f08_contract.MAX_BODY_IDS, 1)
+        self.assertEqual(f08_contract.MAX_BODY_IDS, 100)
 
     def test_contract_does_not_reuse_boolean_targets(self):
         boolean_fields = schema.BooleanOp.model_json_schema()["properties"]
@@ -206,10 +206,9 @@ class F08PublicSurfaceEnabled(unittest.TestCase):
                 dumped = validate_operations([cut_op(scope=scope(body_id))])
                 self.assertEqual(dumped[0]["scope"], {"kind": "bodies", "body_ids": [body_id]})
 
-    def test_plan_path_rejects_several_bodies_before_any_job(self):
-        with self.assertRaises(ValueError) as caught:
-            validate_operations([cut_op(scope=scope(7, 8))])
-        self.assertIn("exactly one target body", str(caught.exception))
+    def test_plan_path_accepts_several_bodies_in_scope(self):
+        dumped = validate_operations([cut_op(scope=scope(7, 8))])
+        self.assertEqual(dumped[0]["scope"], {"kind": "bodies", "body_ids": [7, 8]})
 
     def test_plan_path_rejects_scope_outside_cut(self):
         with self.assertRaises(ValueError) as caught:
@@ -260,7 +259,8 @@ class F08NativeWiring(unittest.TestCase):
         self.assertIn("integer(b, PRO_E_BODY_USE, PRO_BODY_USE_SELECTED);", self.source)
         self.assertIn("PRO_E_BODY_SELECT", self.source)
         self.assertIn("require_scopable_body(target)", self.source)
-        self.assertIn("selection(target, PRO_BODY)", self.source)
+        self.assertIn("selection(targets[0], PRO_BODY)", self.source)
+        self.assertIn("ProElementReferencesSet(node(b, PRO_E_BODY_SELECT), values)", self.source)
 
     def test_applied_scope_is_read_from_the_feature_tree(self):
         self.assertIn("scope_applied_report", self.source)
@@ -280,7 +280,8 @@ class F08NativeWiring(unittest.TestCase):
         # Readback is evidence: an element that reads as "all bodies", a
         # different id, an unreadable reference or a same-numbered reference of
         # another kind must not report success.
-        self.assertIn('applied["applied_body_ids"] == op.at("scope").at("body_ids")', self.source)
+        self.assertIn('sorted_ids(applied["applied_body_ids"]) ==', self.source)
+        self.assertIn('sorted_ids(op.at("scope").at("body_ids"))', self.source)
         self.assertIn('applied["query_code"] == PRO_TK_NO_ERROR', self.source)
         self.assertIn("if (!resolved)", self.source)
         self.assertIn("feature_tree_unreadable", self.source)

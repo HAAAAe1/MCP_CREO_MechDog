@@ -67,20 +67,28 @@ class Feat080ShellMirrorInspectTests(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 ShellOp.model_validate({**base, "body_id": bad})
 
-    def test_mirror_feature_ref_error_lists_workarounds(self):
-        with self.assertRaises(ValidationError) as ctx:
-            MirrorOp.model_validate(
-                {
-                    "op": "mirror",
-                    "label": "m1",
-                    "plane": {"kind": "datum_plane", "label": "RIGHT"},
-                    "references": [{"kind": "feature", "label": "boss1"}],
-                }
-            )
-        msg = str(ctx.exception)
-        self.assertIn("kind:'part'", msg)
-        self.assertIn("kind:'quilt'", msg)
-        self.assertIn("recreate", msg.lower())
+    def test_mirror_accepts_feature_and_quilt_feature_refs(self):
+        # Feedback 2026-12-03 S4: feature and quilt_feature references are accepted
+        # at schema level (expanded at plan level for solid extrudes or resolved to
+        # owned PRO_QUILT / PRO_CURVE in native).
+        op = MirrorOp.model_validate(
+            {
+                "op": "mirror",
+                "label": "m1",
+                "plane": {"kind": "datum_plane", "label": "RIGHT"},
+                "references": [{"kind": "feature", "label": "boss1"}],
+            }
+        )
+        self.assertEqual(op.references, [{"kind": "feature", "label": "boss1"}])
+        qop = MirrorOp.model_validate(
+            {
+                "op": "mirror",
+                "label": "m2",
+                "plane": {"kind": "datum_plane", "label": "RIGHT"},
+                "references": [{"kind": "quilt_feature", "label": "q1"}],
+            }
+        )
+        self.assertEqual(qop.references, [{"kind": "quilt_feature", "label": "q1"}])
 
     def test_inspect_page_includes_total_count_and_page_count(self):
         model = {

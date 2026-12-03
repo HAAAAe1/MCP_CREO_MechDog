@@ -610,6 +610,32 @@ def section_records(model: dict[str, Any], section: str) -> list[Any] | None:
         return None
     if section == "bodies":
         return _body_records(values)
+    if section == "quilts":
+        features_by_id = {
+            f.get("id"): f.get("name") or f.get("label")
+            for f in (state.get("features") or [])
+            if isinstance(f, dict) and isinstance(f.get("id"), int)
+        }
+        normalized_quilts = []
+        for record in values:
+            if not isinstance(record, dict):
+                normalized_quilts.append(record)
+                continue
+            item = dict(record)
+            if item.get("id") is None and item.get("quilt_id") is not None:
+                item["id"] = item["quilt_id"]
+            if not item.get("name"):
+                fids = item.get("feature_ids") or []
+                names = [
+                    features_by_id[fid]
+                    for fid in fids
+                    if isinstance(fid, int) and features_by_id.get(fid)
+                ]
+                if names:
+                    item["name"] = names[0]
+                    item.setdefault("feature_names", names)
+            normalized_quilts.append(item)
+        return normalized_quilts
     if section == "components":
         # FEAT-023/T09A: project business labels and source identity onto the
         # physical-copy records at query time (join key: model identity plus
@@ -799,6 +825,23 @@ def _record_distance(
     return None
 
 
+def _status_view(model: dict[str, Any]) -> dict[str, Any]:
+    """Minimal <1 KiB scalar status view of one model (Feedback 2026-12-03 Item 4)."""
+    summary = summary_of_model(model)
+    return {
+        "model_id": model.get("model_id"),
+        "model_name": model.get("model_name"),
+        "model_type": model.get("model_type") or summary.get("model_type"),
+        "status": model.get("status"),
+        "revision": model.get("revision"),
+        "volume_mm3": summary.get("volume_mm3"),
+        "total_surface_area_mm2": summary.get("total_surface_area_mm2"),
+        "bounding_box_mm": summary.get("bounding_box_mm"),
+        "counts": summary.get("counts"),
+        "body_counts": summary.get("body_counts"),
+    }
+
+
 def inspect_page(
     model: dict[str, Any],
     detail: str = "compact",
@@ -807,9 +850,26 @@ def inspect_page(
     cursor: str | None = None,
     near: list[float] | None = None,
     max_distance_mm: float | None = None,
+    label: str | None = None,
 ) -> dict[str, Any]:
     if detail not in ("compact", "full"):
         raise ValueError("detail must be compact or full")
+    if section == "status":
+        if (
+            cursor is not None
+            or near is not None
+            or max_distance_mm is not None
+            or label is not None
+        ):
+            raise ValueError(
+                "section='status' does not accept cursor, near, max_distance_mm or label"
+            )
+        return {
+            **_status_view(model),
+            "detail": detail,
+            "section": "status",
+            "complete": True,
+        }
     if not 1 <= limit <= 200:
         raise ValueError("limit must be 1–200")
     if section is not None and section not in SECTIONS:
@@ -820,6 +880,16 @@ def inspect_page(
         raise ValueError("section/cursor/near require detail=full")
     if max_distance_mm is not None and near is None:
         raise ValueError("max_distance_mm requires near=[x, y, z]")
+    if label is not None:
+        # Feedback 2026-12-03 S10: an exact-label lookup is a feature query, not
+        # a generic page filter. Refusing other sections keeps the paging
+        # identity honest instead of silently returning an unfiltered page.
+        if detail != "full":
+            raise ValueError("label requires detail=full")
+        if section != "features":
+            raise ValueError("label filter requires section=features")
+        if not isinstance(label, str) or not label:
+            raise ValueError("label must be a non-empty feature label")
     near_point: list[float] | None = None
     near_limit: float | None = None
     if near is not None:
@@ -839,6 +909,8 @@ def inspect_page(
         "snapshot_hash": fingerprint(model),
         "section": section,
     }
+    if label is not None:
+        identity["label"] = label
     if near_point is not None:
         identity["near"] = near_point
         if near_limit is not None:
@@ -990,6 +1062,13 @@ def inspect_page(
         records = [
             (name, record) for name in names for record in (section_records(model, name) or [])
         ]
+        if label is not None:
+            records = [
+                (name, record)
+                for name, record in records
+                if record.get("label") == label or record.get("name") == label
+            ]
+            response["label_filter"] = {"label": label, "matched_total": len(records)}
     start = token["offset"] if token else 0
     if start > len(records):
         raise ValueError("Invalid query cursor offset")
@@ -1052,8 +1131,8 @@ def list_page(
     *,
     status: str | None = None,
 ) -> dict[str, Any]:
-    if detail not in ("compact", "full") or not 1 <= limit <= 50:
-        raise ValueError("detail must be compact/full and limit must be 1–50")
+    if detail not in ("compact", "full", "status") or not 1 <= limit <= 50:
+        raise ValueError("detail must be compact/full/status and limit must be 1–50")
     identity = {"detail": detail, "snapshot_hash": fingerprint(models)}
     if status is not None:
         identity["status"] = status
@@ -1076,6 +1155,8 @@ def list_page(
             if model_summary(current) != model:
                 raise ValueError("Model list changed; restart listing without cursor")
             item = inspect_page(current, "full")
+        elif detail == "status":
+            item = _status_view(model)
         else:
             item = model
         # full lists may include a first detail page; each model exposes its own cursor.

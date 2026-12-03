@@ -108,6 +108,26 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 
 0.9.0 外部报告用 `−54°` 得到正 Y 法向，原报告也记录该轴实测方向为 `−Z`。0.44.0 外部报告用 `+54°` 得到相同法向。本机在 Creo 10 已用 `−Z` 和 `+Z` 分别复现两种结果。轴方向足以解释这组差异，同一有向轴下两个 MCP 历史版本是否存在行为差异尚未对跑。 [BUG-094 实机与历史记录](work-items/BUG-094.md#2026-11-25-基准面角度与位置复核)
 
+## 扫描（sweep）截面坐标系与偏差校验（2026-12-03 S5）
+
+`sweep` 使用 Creo 恒定截面扫描帧（`PRO_FRAME_NORM_ORIGIN` + `PRO_FRAME_MIN` + `PRO_FRAME_DEFAULT_START_X`）：
+
+- `origin`：轨迹起点。
+- `normal`：轨迹起点的切向向量。
+- `u_axis`：全局 `+X` 轴在截面法平面内的投影（当轨迹起点切向平行于 `X` 轴时退回全局 `Y` 轴投影）。
+- `v_axis`：`normal × u_axis`（右手坐标系）。
+
+例如 Creo 10 实测沿 `+Y` 方向的直线轨迹：`normal = (0, 1, 0)`，`u_axis = (-1, 0, 0)`，`v_axis = (0, 0, 1)`。实际运行时由 Creo 返回的真实截面坐标系与顶点偏差校验结果会记录在操作回执的 `sweep_geometry`（包含 `section_frame`、`max_vertex_deviation_mm`、`post_check_passed`）中；未加显式尺寸/约束且求解顶点偏离请求轮廓超过容差时，返回 `SWEEP_PROFILE_DEVIATION` 并回滚，避免静默生成翻转轮廓。
+
+## 圆角/倒角多边集合链与装配实例副本口径（2026-12-03）
+
+- **单次 `round` / `chamfer` 的多边集合求解**：在同一次 `round` 或 `chamfer` 操作中传入的多条相邻边会作为一个连续边集合联合求解（回执 `solving_mode="single_set_chain"`，`reference_count=N`），角部自动做球面/扫掠过渡；若拆成 N 条独立操作顺序求解，角部拓扑与总表面积会不同。
+- **特征级镜像配方**：
+  - 同计划内对坐标草图拉伸的特征镜像：直接使用 `mirror`（`references=[{"kind":"feature","label":"<extrude>"}]`）或 `ExtrudeOp.mirror_plane`，支持跨主平面（XY/XZ/YZ）及链式两次镜像（先跨 x=0 再跨 y=0）。
+  - 曲面特征镜像：可直接传 `{"kind":"quilt_feature","label":"<surf_feat>"}`，原生自动解析为所属 `PRO_QUILT`；或在 `creo_inspect_model(section="quilts")` 读取 `id`/`name`。
+  - 历史已保存实体特征：Creo `PRO_E_MIRROR_REF_ITEMS` 不接受裸 `PRO_FEATURE`，可改用整件镜像 `{"kind":"part"}`、独立实体镜像后 `boolean_bodies` 合并，或显式镜像草图重建。
+- **装配插入的物理副本磁盘口径**：每次 `assemble_component` 均在装配目录生成独立的物理副本（`c_<job>_<n>.prt.1`），同一零件插入 N 次会产生 N 份副本文件，源件后续修改不会自动同步到既有装配实例。
+
 ## 钣金展开固定面（fixed_surface，P05）
 
 `sheetmetal_unbend`/`sheetmetal_flat_pattern`/`sheetmetal_bend_back` 的 `fixed_surface` 是一个**裸面引用**（与其他引用同一解析语义），如：
@@ -378,7 +398,7 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 - **巡检面积、包围盒与合并计数（FEAT-078）**：`creo_inspect_model` 摘要直接返回 `total_surface_area_mm2`、`bounding_box_mm`（`min`/`max`/`size`，零件与装配均支持）、`merged_counts`（将同轴拆半圆柱面与同圆拆半圆弧边分组计数）与 `counts_convention`；`detail="full", section="surfaces"` 逐面返回 `area_mm2`。
 - **多集圆角/倒角失败定位（FEAT-079）**：多引用 `round`/`chamfer` 再生失败时，原生在安全上限（前 20 集）内逐集探测并清理探针，失败回执输出 `failed_reference_index`、`failed_reference` 与 `round_failure`，事务仍完整回滚。
 - **优弧张角与样条面积（BUG-177）**：草图 `arc` 支持有符号 `sweep_deg`（`0 < |sweep_deg| < 360`）替代 `end_angle` 表达 >180° 优弧；含 `spline` 的闭合草图通过平滑插值采样给出数值 `material_area_mm2`；`coordinates` 模式超差拒绝消息附带 `shifted_sample`。
-- **特征状态依赖展开（BUG-178）**：`feature_state` 支持显式 `"include_dependencies": true`（默认 `false` 不变），自动纳入非系统必需的受影响子特征/伴随基准并记录 `auto_included_dependencies`；默认 `false` 缺依赖拒绝时在回执与消息中给出可直接复制的 `suggested_targets`。
+- **特征状态依赖展开（BUG-178，S8 默认调整）**：`feature_state` 默认 `"include_dependencies": true`，自动纳入非系统必需的受影响子特征/伴随基准并记录 `auto_included_dependencies`，同时覆盖 Creo 一并删除的 `no_name` 支撑基准；显式 `"include_dependencies": false` 可恢复两段式显式列举，缺依赖拒绝时在回执与消息中给出可直接复制的 `suggested_targets`。
 
 XZ 的法向是 negative Y，因此 `direction="positive"` 会让实体向更小的 Y 增长；切料方向与草图全局位置必须同时核对。字典引用内部的 `offset`（平面筛选条件，见上文）与本表的 `plane_coordinate` 不是同一个字段。
 

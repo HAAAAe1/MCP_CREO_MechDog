@@ -20,11 +20,10 @@ class AdvancedValidation(unittest.TestCase):
         self.assertEqual(quilt["references"], [{"kind": "quilt", "id": 144}])
         part = self.valid({**base, "references": [{"kind": "part"}]})
         self.assertEqual(part["references"], [{"kind": "part"}])
-        # BUG-143: PRO_FEATURE is not a mirror item (ProMirror.h) and hung Creo
-        # twice on 2026-11-21, so the contract refuses it before any worker runs.
-        with self.assertRaises(ValueError) as caught:
-            self.valid({**base, "references": [{"kind": "feature", "label": "solid"}]})
-        self.assertIn("hangs Creo", str(caught.exception))
+        # Feedback 2026-12-03 S4: feature and quilt_feature references are accepted
+        # (resolved safely in plan/native without passing raw PRO_FEATURE to Creo).
+        feat = self.valid({**base, "references": [{"kind": "feature", "label": "solid"}]})
+        self.assertEqual(feat["references"], [{"kind": "feature", "label": "solid"}])
         self.invalid({**base, "references": [{"kind": "feature"}]})
         self.invalid({**base, "references": [{"kind": "part"}, {"kind": "curve", "id": 1}]})
 

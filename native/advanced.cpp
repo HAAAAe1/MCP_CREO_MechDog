@@ -75,45 +75,45 @@ static J generic_mirror(const J &op) {
     bool whole = false;
     int feature_references = 0;
     J kinds = J::array();
+    J resolved_refs = J::array();
     for (auto r : refs) {
         std::string kind = r.at("kind");
         if (kind == "part")
             whole = true;
-        if (kind == "feature") {
-            // Live 2026-11-21 (Creo 10.0.0.0): a `feature` reference reached
-            // ProFeatureWithoptionsCreate as a PRO_E_MIRROR_REF_ITEMS value and
-            // hung Creo's main thread -- 330 s and 240 s with no CPU growth, a
-            // responsive window, then toolkit_code=-38 and worker exit 20. The
-            // same family was already fatal for a surface feature
-            // (EXCEPTION_NONCONTINUABLE_EXCEPTION, traceback.log).
-            // ProMirror.h enumerates the accepted items (PRO_CURVE,
-            // PRO_COMP_CRV, PRO_AXIS, PRO_QUILT, PRO_DATUM_PLANE, PRO_CSYS,
-            // PRO_POINT, PRO_PART) and states PRO_FEATURE items are unsupported
-            // since Wildfire 2.0, so no feature reference is mirrorable whatever
-            // its type. Refuse before create() and name the supported route; a
-            // surface feature additionally points at its own quilt, which is a
-            // real mirror item.
-            ProFeature target = feature(r.at("label"));
+        if (kind == "feature" || kind == "quilt_feature") {
+            // Feedback 2026-12-03 S4: PRO_E_MIRROR_REF_ITEMS never accepts a raw
+            // PRO_FEATURE (it hangs Creo 10's main thread), so resolve a surface/quilt
+            // or curve feature to its owned PRO_QUILT / PRO_CURVE geometry items
+            // before calling create().
+            feature_references++;
+            ProFeature target = feature(r.contains("label") ? r.at("label") : r.at("id"));
             J owned_quilts = J::array();
             ProFeatureGeomitemVisit(&target, PRO_QUILT, collect_geom_ids, nullptr, &owned_quilts);
-            const std::string tail =
-                " Nothing was created or modified: no mirror feature, no geometry copy and no "
-                "revision change";
-            if (!owned_quilts.empty())
-                throw std::runtime_error(
-                    "mirror does not accept feature references: PRO_E_MIRROR_REF_ITEMS takes "
-                    "curves, axes, quilts, datum planes, coordinate systems, points or the whole "
-                    "part (ProMirror.h), and a feature item hangs Creo's main thread (2026-11-21, "
-                    "10.0.0.0). This feature owns a surface quilt, so mirror that quilt with "
-                    "{kind:'quilt',id:N} from creo_inspect_model(section='quilts')" +
-                    tail);
-            throw std::runtime_error(
-                "mirror does not accept feature references: PRO_E_MIRROR_REF_ITEMS takes curves, "
-                "axes, quilts, datum planes, coordinate systems, points or the whole part "
-                "(ProMirror.h), and a solid feature sent as a mirror item hangs Creo's main "
-                "thread (2026-11-21, 10.0.0.0). Mirror the whole part with "
-                "{kind:'part'} as the only reference" +
-                tail);
+            if (!owned_quilts.empty()) {
+                for (const auto &q : owned_quilts)
+                    resolved_refs.push_back({{"kind", "quilt"}, {"id", q.at("id")}});
+            } else {
+                J owned_curves = J::array();
+                ProFeatureGeomitemVisit(&target, PRO_CURVE, collect_geom_ids, nullptr,
+                                        &owned_curves);
+                if (!owned_curves.empty()) {
+                    for (const auto &c : owned_curves)
+                        resolved_refs.push_back({{"kind", "curve"}, {"id", c.at("id")}});
+                } else {
+                    const std::string tail =
+                        " Nothing was created or modified: no mirror feature, no geometry copy and "
+                        "no revision change";
+                    throw std::runtime_error(
+                        "mirror could not resolve solid feature '" +
+                        r.value("label", std::to_string(target.id)) +
+                        "' to a mirrorable quilt or curve (ProMirror.h forbids raw PRO_FEATURE). "
+                        "For a solid extrude, use mirror in the same plan as the source extrude, "
+                        "set ExtrudeOp.mirror_plane, or mirror the whole part with {kind:'part'}." +
+                        tail);
+                }
+            }
+        } else {
+            resolved_refs.push_back(r);
         }
         bool known = false;
         for (const auto &seen : kinds)
@@ -122,14 +122,14 @@ static J generic_mirror(const J &op) {
         if (!known)
             kinds.push_back(kind);
     }
-    if (whole && refs.size() != 1)
+    if (whole && resolved_refs.size() != 1)
         throw std::runtime_error("Whole-part mirror cannot be mixed with geometry selections");
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, whole ? PRO_FEAT_GEN_MERGE : PRO_FEAT_SRF_MDL);
     integer(root, PRO_E_SRF_TRANS_TYPE,
             whole ? PRO_SURF_TRANS_TYPE_PART_MIRROR : PRO_SURF_TRANS_TYPE_MIRROR);
     text(root, PRO_E_STD_FEATURE_NAME, wide(op["label"]).c_str());
-    set_refs(node(root, PRO_E_MIRROR_REF_ITEMS), refs);
+    set_refs(node(root, PRO_E_MIRROR_REF_ITEMS), resolved_refs);
     ProSelection plane = resolve(op["plane"]);
     ref(root, PRO_E_MIRROR_REF_PLANE, plane);
     ProSelectionFree(&plane);
@@ -392,7 +392,7 @@ static J generic_draft(const J &op) {
     details["reference_application"] = draft_reference_application(f, (int)op["surfaces"].size());
     return details;
 }
-static void generic_sweep(const J &op) {
+static J generic_sweep(const J &op) {
     std::string mode = op.value("mode", "add");
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE,
@@ -451,8 +451,132 @@ static void generic_sweep(const J &op) {
     CK(ProElementSpecialvalueSet(sk, (ProAppData)section));
     redefine(&f, root);
     CK(ProFeatureElemtreeFree(&f, root));
+
+    // Feedback 2026-12-03 S5: report the actual Creo sweep section frame and
+    // verify the solved section vertices against the requested profile when no
+    // explicit dimensions/constraints override coordinates.
+    J sweep_geometry = J::object();
+    ProElement post_tree = nullptr;
+    ProSection solved_sec = nullptr;
+    bool free_solved_sec = false;
+    if (ProFeatureSectionCopy(&f, 0, &solved_sec) == PRO_TK_NO_ERROR && solved_sec) {
+        free_solved_sec = true;
+    } else if (ProFeatureElemtreeExtract(&f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &post_tree) ==
+                   PRO_TK_NO_ERROR &&
+               post_tree) {
+        try {
+            ProElement post_sk = get_path(post_tree, path);
+            if (ProElementSpecialvalueGet(post_sk, nullptr, (ProAppData *)&solved_sec) !=
+                PRO_TK_NO_ERROR)
+                solved_sec = nullptr;
+        } catch (...) {
+            solved_sec = nullptr;
+        }
+    }
+    if (solved_sec) {
+        ProMatrix sloc;
+        if (ProSectionLocationGet(solved_sec, sloc) == PRO_TK_NO_ERROR) {
+            sweep_geometry["section_frame"] = {
+                {"u_axis", J::array({sloc[0][0], sloc[0][1], sloc[0][2]})},
+                {"v_axis", J::array({sloc[1][0], sloc[1][1], sloc[1][2]})},
+                {"normal", J::array({sloc[2][0], sloc[2][1], sloc[2][2]})},
+                {"origin", J::array({sloc[3][0], sloc[3][1], sloc[3][2]})}};
+        }
+        std::vector<std::array<double, 2>> solved_pts;
+        ProIntlist sids = nullptr;
+        int scount = 0;
+        if (ProSectionEntityIdsGet(solved_sec, &sids, &scount) == PRO_TK_NO_ERROR && sids) {
+            for (int i = 0; i < scount; i++) {
+                ProBoolean is_const = PRO_B_FALSE, is_proj = PRO_B_FALSE;
+                if (!ProSectionEntityIsConstruction(solved_sec, sids[i], &is_const) && is_const)
+                    continue;
+                if (!ProSectionEntityIsProjection(solved_sec, sids[i], &is_proj) && is_proj)
+                    continue;
+                Pro2dEntdef *def = nullptr;
+                if (ProSectionEntityGet(solved_sec, sids[i], &def) != PRO_TK_NO_ERROR || !def)
+                    continue;
+                if (def->type == PRO_2D_COORD_SYS || def->type == PRO_2D_POINT ||
+                    def->type == PRO_2D_CENTER_LINE)
+                    continue;
+                ProVector p0 = {0, 0, 0}, p1 = {0, 0, 0};
+                if (ProSectionEntityEval(solved_sec, sids[i], 0.0, p0, nullptr, nullptr) ==
+                    PRO_TK_NO_ERROR)
+                    solved_pts.push_back({p0[0], p0[1]});
+                if (ProSectionEntityEval(solved_sec, sids[i], 1.0, p1, nullptr, nullptr) ==
+                    PRO_TK_NO_ERROR)
+                    solved_pts.push_back({p1[0], p1[1]});
+            }
+            ProArrayFree((ProArray *)&sids);
+        }
+        if (free_solved_sec)
+            ProSectionFree(&solved_sec);
+        if (post_tree) {
+            ProFeatureElemtreeFree(&f, post_tree);
+            post_tree = nullptr;
+        }
+
+        const bool has_explicit_solve = (op.contains("dimensions") && !op["dimensions"].empty()) ||
+                                        (op.contains("constraints") && !op["constraints"].empty());
+        std::vector<std::array<double, 2>> req_pts;
+        if (op.contains("profile") && op["profile"].is_array()) {
+            for (const auto &ent : op["profile"]) {
+                if (!ent.is_object() || ent.value("construction", false))
+                    continue;
+                std::string etype = ent.value("type", "");
+                if (etype == "line") {
+                    req_pts.push_back(
+                        {ent["start"][0].get<double>(), ent["start"][1].get<double>()});
+                    req_pts.push_back({ent["end"][0].get<double>(), ent["end"][1].get<double>()});
+                } else if (etype == "rectangle" || etype == "rounded_rectangle") {
+                    double x0 = ent["min"][0].get<double>(), y0 = ent["min"][1].get<double>();
+                    double x1 = ent["max"][0].get<double>(), y1 = ent["max"][1].get<double>();
+                    if (etype == "rectangle") {
+                        req_pts.push_back({x0, y0});
+                        req_pts.push_back({x1, y0});
+                        req_pts.push_back({x1, y1});
+                        req_pts.push_back({x0, y1});
+                    }
+                } else if (etype == "polyline") {
+                    for (const auto &pt : ent["points"])
+                        req_pts.push_back({pt[0].get<double>(), pt[1].get<double>()});
+                }
+            }
+        }
+        if (!req_pts.empty() && !solved_pts.empty()) {
+            double r_min_u = HUGE_VAL, r_min_v = HUGE_VAL, r_max_u = -HUGE_VAL, r_max_v = -HUGE_VAL;
+            double max_dev = 0.0;
+            for (const auto &rp : req_pts) {
+                r_min_u = std::min(r_min_u, rp[0]);
+                r_min_v = std::min(r_min_v, rp[1]);
+                r_max_u = std::max(r_max_u, rp[0]);
+                r_max_v = std::max(r_max_v, rp[1]);
+                double best = HUGE_VAL;
+                for (const auto &sp : solved_pts)
+                    best = std::min(best, hypot(rp[0] - sp[0], rp[1] - sp[1]));
+                max_dev = std::max(max_dev, best);
+            }
+            double span = std::max(r_max_u - r_min_u, r_max_v - r_min_v);
+            double tol = std::max(0.5, 0.02 * span);
+            sweep_geometry["max_vertex_deviation_mm"] = max_dev;
+            sweep_geometry["deviation_tolerance_mm"] = tol;
+            sweep_geometry["post_check_passed"] = has_explicit_solve || max_dev <= tol;
+            log("SWEEP_POST_CHECK max_vertex_deviation_mm=%.6f tol_mm=%.6f explicit_solve=%d\n",
+                max_dev, tol, has_explicit_solve ? 1 : 0);
+            if (!has_explicit_solve && max_dev > tol) {
+                throw std::runtime_error(
+                    "SWEEP_PROFILE_DEVIATION: Solved sweep section deviated from requested profile "
+                    "vertices by " +
+                    std::to_string(max_dev) + " mm (tolerance " + std::to_string(tol) +
+                    " mm). Creo's unconstrained sketcher can flip vertices in sweep sections; add "
+                    "explicit dimensions/constraints or inspect sweep_geometry.section_frame.");
+            }
+        }
+    }
+
     extra["section_path"] = path;
+    extra["sweep_geometry"] = sweep_geometry;
     remember(op, f, extra);
+    return J{{"sweep_geometry", sweep_geometry}};
 }
 // T03/BUG-032: the first wall is one thin extrusion of one open straight line,
 // converted into a native sheetmetal wall. The conversion re-drives the body from

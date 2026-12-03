@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.56.0
+# MCP_CREO_MechDog 0.57.0
 
-![version](https://img.shields.io/badge/version-0.56.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.57.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.56.0**（MINOR，公开工具 118，内置验证放样种子 12 枚）。交付 [BUG-230](docs/work-items/BUG-230.md)–[BUG-236](docs/work-items/BUG-236.md) 与 [FEAT-115](docs/work-items/FEAT-115.md)–[FEAT-116](docs/work-items/FEAT-116.md)（`axis_pattern`/`linear_pattern` 纳入 `material_op` 回传体积前后值与 `identical` 重叠未合并告警、多组 `round` 一次性 `geometry_selector` 巡检缓存与 `reference_mode="sequential"` 串行模式及探测心跳、`full_circle: true` 360° 整圆闭合严格校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING` 预检、提交回执 `operations_received`/`operations_accepted` 与计划示例、草图 `arc`/字典 `plane` 字段建议与 `creo_get_job` 精简轮询提示、显式 `rotation_input="orthonormalize"` 姿态正交归一与独立工具 `creo_linear_pattern`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.56.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.56.0)
+当前正式版 **0.57.0**（MINOR，公开工具 118，内置验证放样种子 12 枚）。交付 [BUG-237](docs/work-items/BUG-237.md)–[BUG-239](docs/work-items/BUG-239.md) 与 [FEAT-117](docs/work-items/FEAT-117.md)–[FEAT-118](docs/work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板主动取消/包围盒与顶点对应防扭曲后验、`plan_file` 对象包装 `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性 `ProSolidMassPropertyGet` 回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。[版本说明](docs/release-notes/RELEASE_NOTES_0.57.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.57.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
