@@ -2,7 +2,7 @@
 
 ![version](https://img.shields.io/badge/version-0.58.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.58.0**（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。本版交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](docs/work-items/FEAT-099.md) 与 [FEAT-101](docs/work-items/FEAT-101.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.58.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.58.0)
+当前正式版 **0.58.0**（2026-12-04 MINOR，公开工具 118，内置种子 12 枚）。本版交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](docs/work-items/FEAT-099.md) 与 [FEAT-101](docs/work-items/FEAT-101.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.58.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.58.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
