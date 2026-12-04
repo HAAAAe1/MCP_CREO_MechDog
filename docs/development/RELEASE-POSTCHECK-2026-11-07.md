@@ -13,6 +13,23 @@
 
 种子包 SHA256 为 `64aa4f29f1571822aa40fa489870cfdbfa67a96f15ea6a4b9211f7cfe06febc3`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.58.0)
 
+### v0.58.0 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-04T01:00:47+00:00`（北京时间 `2026-12-04T09:00:47+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.58.0) 为 Release `468546318`，发布于 `2026-12-04T00:58:49Z`（北京时间 `2026-12-04T08:58:49+08:00`）。API 确认为公开正式版，Latest 指向 `v0.58.0`。远端附注标签 `f3c227c4ee899300acc53bb95d33ab7900064ce7` 解引用为发布时远端 `main` 的提交 `9d13d6a70ea714b0454f3be840c52d5f2c571494`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.58.0`，退出码 0。另用 `gh release download v0.58.0` 下载四个附件，逐件重算 SHA256 并比对 API 的大小、digest 与本地发布物。使用 API 返回的公开正文和下载目录复核，两个 ZIP 的 sidecar 内容及 Release 正文中的摘要均一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.58.0-source.zip` | 12,348,525 | `9896fef01f295fc998d7a454dc64400e4eb64db4430d330fdb9f726497c3cdc1` |
+| `MCP_CREO_MechDog-0.58.0-source.zip.sha256` | 101 | `7fbb9b99d3bb08fa160aaab4e9980236566ac293cf33c5155d626cfd310f260c` |
+| `MCP_CREO_MechDog-0.58.0-seed-library.zip` | 672,494 | `64aa4f29f1571822aa40fa489870cfdbfa67a96f15ea6a4b9211f7cfe06febc3` |
+| `MCP_CREO_MechDog-0.58.0-seed-library.zip.sha256` | 107 | `e562c07b928c75b2c9be5b5affa7baa51ae7fee49f1301c14a22efa2415cd1fc` |
+
+使用实际发布源码包新建独立 Python 3.12.10 环境，安装 `requirements-dev.txt` 并核实导入来自解压目录。运行 `tools/test_unit.py` 的 4914 项中 17 项跳过，失败与错误均为 0，分发源码指纹 `9080679eaa640267313e361d66faefc02d967bd25b8b3f85a27f45e0e8fa4d6d`（无 Git 元数据）。工作树的 4914 项回归含 15 项跳过。与上一版正式源码包比对，81 份原生源码和许可文件逐字节相同。
+
+已复核 [FEAT-099](../work-items/FEAT-099.md) 的采样 G1 以及 [FEAT-101](../work-items/FEAT-101.md) 的网格预检、采样 G2 和自动配对与本版实际交付相符。原生树、实机 G2 约束及 WorkBuddy 黑盒仍按工作卡跟踪。
+
 ## v0.57.0（2026-12-03，打包时点）
 
 交付 [BUG-237](../work-items/BUG-237.md)–[BUG-239](../work-items/BUG-239.md) 与 [FEAT-117](../work-items/FEAT-117.md)–[FEAT-118](../work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/包围盒与顶点对应防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。[版本说明](../release-notes/RELEASE_NOTES_0.57.0.md) · [发布记录](../validation/RELEASE-0.57.0.md)
