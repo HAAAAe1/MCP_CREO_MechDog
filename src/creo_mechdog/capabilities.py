@@ -32,6 +32,7 @@ REGISTERED_OPERATIONS = (
     "draft",
     "sheetmetal_wall",
     "sheetmetal_planar_wall",
+    "sheetmetal_attached_wall",
     "sheetmetal_base_flange",
     "resize_sheetmetal_planar_wall",
     "sheetmetal_flange",
@@ -41,6 +42,9 @@ REGISTERED_OPERATIONS = (
     "sheetmetal_unbend",
     "sheetmetal_flat_pattern",
     "sheetmetal_bend_back",
+    "sheetmetal_bend",
+    "sheetmetal_rip",
+    "sheetmetal_split_area",
     "assemble_component",
     "component_placement",
     "component_constraints",
@@ -116,10 +120,6 @@ SURFACE_TRIM_OFFSET_LIMIT = (
 )
 
 UNAVAILABLE_OPERATIONS: dict[str, str] = {
-    "sheetmetal_flange_profile": (
-        "DEV-078 multi-entity flange profiles are offline candidates only; "
-        "hem/joggle geometry, sheetmetal identity, flat pattern and saved reload are not verified"
-    ),
     "sheetmetal_corner_relief": (
         "DEV-078 independent three-surface corner relief is an offline candidate only; "
         "a real ripped edge and intersecting bends are prerequisites, not verified inputs"
@@ -1897,8 +1897,10 @@ def families() -> dict:
             "enabled": True,
             "scope": (
                 "first flat wall (thin extrusion + native conversion), native rectangular "
-                "unattached planar wall with in-place resize, attached flange, unbend, "
-                "bend-back and flat pattern"
+                "unattached planar wall with in-place resize, attached flange, custom line-profile "
+                "flange (2-32 line segments), sketched bend "
+                "(bend line from a sketch or an explicit curve chain), unbend, bend-back and "
+                "flat pattern"
             ),
             "native_test": "40 x 30 x 1 wall, 90 degree flange with R2/R3 bend, followed by unfolding and refolding; 100 x 60 x 1 native planar wall resized to 120 x 80 (live 2026-11-04, 6000 -> 9600 mm3, same feature id, saved reload verified)",
             "limits": (
@@ -1932,9 +1934,20 @@ def families() -> dict:
                 "PRO_E_SMT_MTR_CUTS section (literal BLIND width/offset in model units) so "
                 "Creo cuts the end overlap; the four-wall box route is live verified "
                 "2026-11-06 (four walls built, saved and reloaded), while the cut amount "
-                "produced by a given width/offset is not yet quantified; forms, hems and "
-                "jogs are not high-level tools; attaching solid material (bosses, louvers, "
-                "grilles, hinges, door ears) to an existing sheetmetal body is unsupported: "
+                "produced by a given width/offset is not yet quantified; "
+                "sheetmetal_flange.auto_relief (default true, MCP-P10-01) first builds the old "
+                "no-relief tree and only when the receipt measures adjacent material loss deletes "
+                "it and rebuilds once with rip/both: Creo 10 live 2026-12-05 kept the P10 notch "
+                "strip (envelope 44.65 x 41 x 30, adjacent status none) while P08 lips did not "
+                "trigger the rebuild and stayed byte-identical; "
+                "sheetmetal_flange_profile is live verified for a two-line L section (10 mm "
+                "leg + 10 mm lip) on Creo 10 (2026-12-04): created, saved/reloaded, still a "
+                "sheetmetal body and flattened by sheetmetal_flat_pattern (flat envelope "
+                "218.14 x 100 x 1 mm, volume 21814.159265 mm3); admission accepts line sections "
+                "only (arcs refused), relief/miter on this path are not separately measured, and "
+                "forms, hems and jogs are not high-level tools; "
+                "attaching an arbitrary solid (louvers, grilles, hinges, door ears) to an "
+                "existing sheetmetal body is still unsupported: "
                 "on Creo 12.4.0.0 (2026-11-07) an extrude add and a boolean union with the "
                 "sheetmetal body as target both return ProFeatureWithoptionsCreate=-1, and "
                 "the reverse union builds but consumes the sheetmetal body (all wall contours "
@@ -1944,10 +1957,89 @@ def families() -> dict:
                 "body as target fails the same way (ProFeatureWithoptionsCreate=-1, job "
                 "3298360c095d402dbfd62a7793e6ffd3, rollback verified) and the 0.50.0 negative-id "
                 "allowance covers ordinary solid bodies only, so the kernel refusal is verified "
-                "on both Creo 10 and Creo 12.4; an extrude add on an empty sheetmetal template "
-                "used to fail while deleting the empty base body (ProSolidBodyDelete=-1, job "
+                "on both Creo 10 and Creo 12.4. The verified direct route for a planar pad/boss "
+                "is sheetmetal_attached_wall: its Fill tree uses "
+                "PRO_E_BODY_USE=PRO_BODY_USE_SELECTED + PRO_E_BODY_SELECT, keeps one body and the "
+                "part gauge, and on Creo 10 (2026-12-05) added the P10 5.5 x 6.35 x 2 backfill "
+                "into the existing sheetmetal body (volume +69.85 mm3, body count 1 -> 1, "
+                "saved/reloaded verified, report "
+                "build/p10_feedback_fixes/20261205T170009_38e0205e). "
+                "It is a planar rectangle only, writes no SMT_THICKNESS, and does not convert an "
+                "independent solid or a formed feature into sheetmetal; when a hybrid is delivered "
+                "as an explicit fallback, its receipt and documentation must mark it "
+                "non-sheetmetal. An extrude add on an empty sheetmetal template used to fail while "
+                "deleting the empty base body (ProSolidBodyDelete=-1, job "
                 "22f9177f52ba491f83f10c0dbc15d4ed) and now keeps that body with an "
-                "empty_body_cleanup receipt instead of rolling the feature back"
+                "empty_body_cleanup receipt instead of rolling the feature back; "
+                "sheetmetal_bend builds Creo's Bend feature along a line: pass sketch (a "
+                "sketch on the wall face; its straight curve becomes the bend line) or "
+                "curves (an explicit straight curve chain), plus angle_deg, radius and the "
+                "ProBendSide fixed_side/bend_location/direction enums, whose physical side is "
+                "asserted from the measured envelope instead of assumed: each bend receipt "
+                "carries envelope.before/after (tessellated solid union, min/max/size in mm) "
+                "and growth_mm per axis, so a caller can tell which side folded without a "
+                "second inspection. The bend line sketch must "
+                "already be saved: Creo 10 creates the bend but regenerates it as "
+                "unregenerated when the sketch exists only in the current job, so submit the "
+                "sketch first and the bend in a follow-up job (without height the executor refuses "
+                "a same-job sketch by name). Setting bend.height is the MCP-P10-02 direct route for "
+                "a local line that lies on a free edge: the executor matches the single straight "
+                "curve's endpoints to exactly one current model edge and creates the flange "
+                "geometry directly (route=flange_on_free_edge) instead of a Bend that Creo 10 "
+                "would leave unregenerated; live 2026-12-05 the P10 20 mm notch floor with "
+                "height=30, 90 deg, R0.5 produced the ear, kept the adjacent strip and saved/"
+                "reloaded. The native SKETCH-line element form (PRO_E_SEC_USE_SKETCH) "
+                "was refused by Creo 10 with ProFeatureWithoptionsCreate=-1 and no element "
+                "error list on all four face/support variants, so the sketch route is "
+                "delivered through the curve form; a sketch composite curve also fails "
+                "regeneration and the plain line curve is used instead. Live 2026-12-04: "
+                "200 x 100 x 1 planar wall bent 90 deg R1 at mid-length, envelope "
+                "99.93 x 100 x 102 mm, volume 20028.5 mm3 (+0.14%), saved and reloaded verified; "
+                "the receipt measured before [0,0,0]-[200,100,1] and after "
+                "[0,0,-101]-[99.93,100,1] with growth z.min=-101, x.max=-100.07 mm (live "
+                "2026-12-04, job 8951dca1...). "
+                "A second probe with two disjoint parallel lines in one sketch failed at "
+                "ProFeatureWithoptionsCreate=-1 (execute_sheetmetal_bend), so one bend feature "
+                "carries one straight line; split multiple bend lines into separate features. "
+                "relief reuses the flange rectangular notch contract (type='rectangular', "
+                "ends=both/side1/side2, blind width/depth in model units); the created feature is "
+                "read back and must persist type=3/depth_type=-4/width/depth or the job rolls "
+                "back. Live 2026-12-04: 200 x 100 x 1 wall, 90 deg R1, 2 x 2 relief on both "
+                "sides, envelope 99.93 x 100 x 102 mm, volume 20028.539777 mm3, reload verified. "
+                "The C2 equivalent for a folded ear is to include the ear in the flat wall "
+                "profile, fold along its base with sheetmetal_bend (rectangular relief optional), "
+                "then cut the transition/relief with sheetmetal cuts; a planar pad on an already "
+                "folded sheetmetal body can use sheetmetal_attached_wall (live 2026-12-05), but "
+                "arbitrary solid features and no API converting an independent solid body into the "
+                "sheetmetal body remain unsupported. Creo 10 (2026-12-05 P10 probe): "
+                "extrude add plain is refused by the schema, thin=2.0 passes admission but "
+                "ProFeatureWithoptionsCreate returns -1, boolean_bodies returns "
+                "ProSmtedgeContourGet=-8 and breaks unbend, and new_body=true only yields a "
+                "second body; there is no ProSmtAddWall in the installed SDK, so extrude add stays "
+                "hard-blocked and sheetmetal_attached_wall is the direct formed-state pad route. "
+                "When a sheetmetal-plus-solid hybrid is delivered as an "
+                "explicit fallback, its receipt and documentation must mark it non-sheetmetal. "
+                "sheetmetal_rip builds Creo's Regular Rip (PRO_FEAT_RIP + PRO_SMT_RIP_REGULAR) "
+                "from a saved sketch section so a bend can be local instead of folding every "
+                "connected side of the line: sketch names a saved rip-line sketch, normal_dir is "
+                "green/white (ProSmtCutNormDir), projection is one/two (ProSmtProjDir; 'both' "
+                "regenerated unregenerated on Creo 10 and is refused), "
+                "material_side is one/two (ProSketchRipMatSide), and body selects exactly one "
+                "body (default body when omitted). A rip removes no material; submit the sketch, "
+                "the rip and the bend in separate jobs so each is saved before the next consumes "
+                "it. Live 2026-12-04 (Creo 10): a 120 x 80 x 2 wall, a full-width rip section "
+                "(X=60, Y 0..80) regenerated, kept the volume 19200 mm3 and the envelope "
+                "120 x 80 x 2 mm, and saved/reloaded; an interior-ended section (X=40, Y 40..80) "
+                "created but regenerated unregenerated (status 6), so the section must reach a "
+                "sheet edge at both ends; a bend submitted on the same ripped line failed "
+                "unregenerated because the tear removes the material the bend needs. A regular rip "
+                "therefore cannot isolate an interior tab for a local bend; use boundary-reaching "
+                "cut relief (live ear route) instead. "
+                "sheetmetal_split_area builds Creo's Split Area (PRO_FEAT_DEFORM_AREA) from a "
+                "saved sketch section, with normal_dir green/white, projection one/two/both and "
+                "material_side one/two, plus exactly one body; it is the documented route that "
+                "divides one wall into separate areas and is the remaining candidate for a local "
+                "bend. Its live behavior is not yet recorded."
             ),
         },
         "assembly": {

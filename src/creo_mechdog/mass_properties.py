@@ -37,6 +37,24 @@ MASS_UNAVAILABLE_REASONS = (
 #: only be parts, so the default keeps old receipts valid.
 MODEL_TYPES = ("part", "assembly")
 
+#: BUG-240: which link of the mass chain is broken. ``mass_unavailable_reason``
+#: alone could not separate "no material is assigned" from "a material is
+#: assigned but Creo could not read its density", which is the distinction a
+#: caller needs before deciding whether to assign a material or to pass an
+#: explicit density.
+MASS_DIAGNOSES = (
+    "material_not_assigned",
+    "material_assigned_density_query_failed",
+    "material_density_unavailable",
+    "unsupported_mass_unit",
+    "volume_unavailable",
+    "component_material_missing",
+    "component_unavailable",
+    "component_scan_incomplete",
+    "no_components",
+    "no_density",
+)
+
 
 def normalize_mass_properties(raw: dict[str, Any] | None) -> dict[str, Any]:
     """Return the public receipt for one native ``mass_properties`` block."""
@@ -113,11 +131,18 @@ def normalize_mass_properties(raw: dict[str, Any] | None) -> dict[str, Any]:
 
     hint = raw.get("hint")
     mass_code = raw.get("mass_query_code")
+    material_assigned = bool(raw.get("material_assigned"))
     if reason == "material_query_failed" and type(mass_code) is int and mass_code != 0:
         hint = (
             f"Creo mass query ProSolidMassPropertyWithDensityGet "
-            f"(PRO_MP_DENS_DEFAULT) returned {mass_code}. Check the assigned material and its "
-            "density in Creo. Supply density_g_cm3 to calculate an explicit what-if mass."
+            f"(PRO_MP_DENS_DEFAULT) returned {mass_code}. "
+            + (
+                "A material is assigned, so this is a density read failure and not a missing "
+                "assignment: check the assigned material and its density in Creo. "
+                if material_assigned
+                else "No material is assigned to this model. "
+            )
+            + "Supply density_g_cm3 to calculate an explicit what-if mass."
         )
     result = {
         "model_type": model_type,
@@ -130,9 +155,14 @@ def normalize_mass_properties(raw: dict[str, Any] | None) -> dict[str, Any]:
         "density_source": source,
         "density_is_effective_average": effective_average,
         "mass_unavailable_reason": reason,
+        "diagnosis": _diagnosis(reason, material_assigned),
         "center_of_mass_mm": _triple_or_none(raw.get("center_of_mass_mm")),
         "center_of_volume_mm": _triple_or_none(raw.get("center_of_volume_mm")),
-        "material_assigned": bool(raw.get("material_assigned")),
+        "material_assigned": material_assigned,
+        # Feedback 2026-12-04 5.9: the native material name and the density the
+        # kernel reports for it, so "has a material" is checkable and a
+        # material_query_failed names the density it failed to use.
+        "material": _material_block(raw.get("material"), "material"),
         "mass_unit": raw.get("mass_unit"),
         "native_mass_unit": raw.get("mass_unit"),
         "component_scan": component_scan,
@@ -143,9 +173,35 @@ def normalize_mass_properties(raw: dict[str, Any] | None) -> dict[str, Any]:
             "units": raw.get("units_query_code"),
         },
     }
+    if component_scan is not None:
+        # The per-component records are the actionable half of an assembly
+        # material failure; the counts stay next to them.
+        result["component_materials"] = component_scan.pop("components", [])
+        result["component_materials_truncated"] = component_scan.pop("components_truncated", False)
+        result["missing_material"] = component_scan.pop("missing_material", [])
+        result["with_material"] = component_scan.pop("with_material", None)
     if isinstance(raw.get("inertia"), dict):
         result["inertia"] = raw["inertia"]
     return result
+
+
+def _diagnosis(reason: str | None, material_assigned: bool) -> str | None:
+    """Name the broken link behind ``mass_unavailable_reason`` (BUG-240).
+
+    ``material_query_failed`` is the only reason that covers two different
+    situations, so it is split by the recorded assignment flag. A reading
+    without a reason carries no diagnosis, and an unrecognized reason is never
+    re-labelled.
+    """
+    if reason is None:
+        return None
+    if reason == "material_query_failed":
+        return (
+            "material_assigned_density_query_failed"
+            if material_assigned
+            else "material_not_assigned"
+        )
+    return reason if reason in MASS_DIAGNOSES else None
 
 
 def _number_or_none(value: Any, field: str) -> float | None:
@@ -205,15 +261,85 @@ def _component_scan(value: Any) -> dict[str, Any] | None:
     expected_complete = not truncated and not without_material and not unresolved and not codes
     if complete != expected_complete:
         raise ValueError("component_scan.complete disagrees with its recorded evidence")
+    with_material = value.get("with_material")
+    if with_material is not None:
+        with_material = _count(with_material, "component_scan.with_material")
+    components = _component_materials(value.get("components"), "component_scan.components")
+    missing_material = _component_materials(
+        value.get("missing_material"), "component_scan.missing_material"
+    )
+    components_truncated = value.get("components_truncated", False)
+    if not isinstance(components_truncated, bool):
+        raise ValueError("component_scan.components_truncated must be a boolean")
     return {
         "occurrences": occurrences,
         "suppressed": suppressed,
+        "with_material": with_material,
         "without_material": without_material,
+        "missing_material": missing_material,
+        "components": components,
+        "components_truncated": components_truncated,
         "unresolved": unresolved,
         "truncated": truncated,
         "visit_codes": codes,
         "complete": complete,
     }
+
+
+def _material_block(value: Any, field: str) -> dict[str, Any] | None:
+    """One native material reading: name, codes and the reported density."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError(f"{field} must be an object")
+    return {
+        "name": _string_or_none(value.get("name")),
+        "material_code": _code_or_none(value.get("material_code"), f"{field}.material_code"),
+        "density_mass": _number_or_none(value.get("density_mass"), f"{field}.density_mass"),
+        "density_g_cm3": _number_or_none(value.get("density_g_cm3"), f"{field}.density_g_cm3"),
+        "density_query_code": _code_or_none(
+            value.get("density_query_code"), f"{field}.density_query_code"
+        ),
+        "length_unit": _string_or_none(value.get("length_unit")),
+        "mass_unit": _string_or_none(value.get("mass_unit")),
+    }
+
+
+def _component_materials(value: Any, field: str) -> list[dict[str, Any]]:
+    """Per-occurrence material records (bounded by the native executor)."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError(f"{field} must be a list")
+    items: list[dict[str, Any]] = []
+    for index, item in enumerate(value):
+        entry_field = f"{field}[{index}]"
+        if not isinstance(item, dict):
+            raise ValueError(f"{entry_field} must be an object")
+        state = item.get("state")
+        if state not in ("material", "material_unassigned"):
+            raise ValueError(f"{entry_field}.state must be 'material' or 'material_unassigned'")
+        items.append(
+            {
+                "occurrence_path": _occurrence_paths(
+                    [item.get("occurrence_path")], f"{entry_field}.occurrence_path"
+                )[0],
+                "model_name": _string_or_none(item.get("model_name")),
+                "state": state,
+                "material": _material_block(item.get("material"), f"{entry_field}.material"),
+            }
+        )
+    return items
+
+
+def _string_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _code_or_none(value: Any, field: str) -> int | None:
+    if value is None:
+        return None
+    return _code(value, field)
 
 
 def _count(value: Any, field: str) -> int:

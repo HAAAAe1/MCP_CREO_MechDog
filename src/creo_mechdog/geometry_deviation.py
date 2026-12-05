@@ -37,6 +37,12 @@ RIGID_TRANSLATION_LIMIT_MM = 1e-2
 SAMPLE_LIMIT = 20
 
 _STAGES = ("section_regenerate", "complete_feature")
+#: BUG-241: the two stages that run before the native solver sees a profile.
+#: They are measured by Python (the arc normaliser and the analytic profile
+#: check), so they never claim a solver verdict - they only say how far the
+#: submitted profile already is from what the caller wrote.
+PYTHON_STAGES = ("parse", "python_profile_check")
+_ALL_STAGES = PYTHON_STAGES + _STAGES
 _TOLERANCE_SOURCES = ("default_coordinates", "default_autodim", "request")
 _SAMPLE_ENTRY_FIELDS = ("entity", "kind", "measurement", "deviation_mm", "reason")
 
@@ -383,7 +389,7 @@ def normalize_geometry_deviation(block: Any) -> dict[str, Any]:
         )
     stages = {
         name: normalized
-        for name in _STAGES
+        for name in _ALL_STAGES
         if (normalized := _normalize_stage(block.get("stages", {}).get(name))) is not None
     }
     if (
@@ -461,4 +467,342 @@ def normalize_solver_receipt(block: Any) -> dict[str, Any] | None:
     }
     for key in ("completed", "recovered"):
         result[key] = block[key] if type(block.get(key)) is bool else None
+    return result
+
+
+#: BUG-241: the keys a compact failed record keeps from its deviation block.
+#: The stage maxima and the displacement verdict are what a refused sketch needs;
+#: the full per-entity sample stays in the full result.
+COMPACT_GEOMETRY_DEVIATION_KEYS = (
+    "available",
+    "unavailable_reason",
+    "measurement_scope",
+    "warning_threshold_mm",
+    "max_deviation_mm",
+    "exceeds_warning",
+    "enforced",
+    "tolerance_source",
+    "shape_deviation_mm",
+    "residual_mm",
+    "rigid",
+    "translation_mm",
+    "accepted_by_request",
+    "accepted_rigid",
+    "shift_detected",
+    "total",
+    "truncated",
+)
+
+#: Keys of one stage verdict that a compact projection keeps.
+COMPACT_STAGE_KEYS = (
+    "available",
+    "max_deviation_mm",
+    "total",
+    "truncated",
+    "unavailable_reason",
+)
+
+
+def displaced_sample(raw: Any, limit: int = 5) -> list[dict[str, Any]]:
+    """The largest displaced sample entries, or an empty list when none moved."""
+    if not isinstance(raw, list):
+        return []
+    moved = [
+        item
+        for item in raw
+        if isinstance(item, dict)
+        and isinstance(item.get("deviation_mm"), (int, float))
+        and not isinstance(item.get("deviation_mm"), bool)
+        and float(item["deviation_mm"]) > 0
+    ]
+    moved.sort(key=lambda item: float(item["deviation_mm"]), reverse=True)
+    return moved[:limit]
+
+
+def compact_geometry_deviation(block: Any, *, displaced_limit: int = 5) -> dict[str, Any]:
+    """Project one deviation block for a compact record (BUG-241).
+
+    Stage verdicts keep their scalars and drop their per-entity samples; the
+    largest displaced entities of the overall sample are kept so a refusing
+    stage still names the geometry that moved. Nothing is measured or repaired
+    here: an uninterpretable block degrades to an explicit unavailable state.
+    """
+    if not isinstance(block, dict):
+        return {"available": False, "unavailable_reason": "malformed geometry_deviation record"}
+    out: dict[str, Any] = {
+        key: block[key] for key in COMPACT_GEOMETRY_DEVIATION_KEYS if key in block
+    }
+    stages = block.get("stages")
+    if isinstance(stages, dict):
+        out["stages"] = {
+            name: {key: stage[key] for key in COMPACT_STAGE_KEYS if key in stage}
+            for name, stage in stages.items()
+            if isinstance(stage, dict)
+        }
+    moved = displaced_sample(block.get("sample"), displaced_limit)
+    if moved:
+        out["displaced_sample"] = moved
+    return out
+
+
+def _stage_parts(block: dict[str, Any]) -> list[str]:
+    """The measured maximum of every available stage, in reporting order."""
+    parts: list[str] = []
+    stages = block.get("stages")
+    if isinstance(stages, dict):
+        for name in _ALL_STAGES:
+            stage = stages.get(name)
+            if not isinstance(stage, dict) or stage.get("available") is not True:
+                continue
+            value = stage.get("max_deviation_mm")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                parts.append(f"{name} max {float(value):.6f} mm")
+    return parts
+
+
+def geometry_deviation_summary(block: Any) -> str | None:
+    """One line naming the measured deviation of a refused sketch (BUG-241).
+
+    Built only from recorded fields; an unmeasured block says so instead of
+    implying a zero deviation, and a block without any number returns None so
+    no summary is published at all. A record the executor never measured still
+    reports the Python stages that did run.
+    """
+    if not isinstance(block, dict):
+        return None
+    stage_parts = _stage_parts(block)
+    if block.get("available") is not True:
+        reason = block.get("unavailable_reason")
+        if stage_parts:
+            prefix = "native geometry deviation not measured"
+            if isinstance(reason, str) and reason:
+                prefix += f" ({reason})"
+            return f"{prefix}; " + ", ".join(stage_parts)
+        if isinstance(reason, str) and reason:
+            return f"geometry deviation not measured: {reason}"
+        return None
+    parts: list[str] = list(stage_parts)
+    overall = block.get("max_deviation_mm")
+    if isinstance(overall, (int, float)) and not isinstance(overall, bool):
+        parts.append(f"overall max {float(overall):.6f} mm")
+    threshold = block.get("warning_threshold_mm")
+    if isinstance(threshold, (int, float)) and not isinstance(threshold, bool):
+        parts.append(f"threshold {float(threshold):.6f} mm")
+    enforced = block.get("enforced")
+    if enforced is True:
+        parts.append("enforced")
+    elif enforced is False:
+        parts.append("not enforced")
+    shape = block.get("shape_deviation_mm")
+    if isinstance(shape, (int, float)) and not isinstance(shape, bool):
+        parts.append(f"shape deviation {float(shape):.6f} mm")
+    if not parts:
+        return None
+    return ", ".join(parts)
+
+
+def _python_stage(
+    *,
+    available: bool,
+    max_deviation_mm: float | None,
+    total: int | None,
+    sample: list[dict[str, Any]],
+    unavailable_reason: str | None,
+) -> dict[str, Any]:
+    """One pre-solver stage verdict in the native stage shape."""
+    truncated = len(sample) > SAMPLE_LIMIT
+    return {
+        "available": available,
+        "max_deviation_mm": max_deviation_mm if available else None,
+        "total": total,
+        "sample": sample[:SAMPLE_LIMIT],
+        "truncated": truncated,
+        "unavailable_reason": unavailable_reason,
+    }
+
+
+def parse_stage(normalization: Any) -> dict[str, Any]:
+    """Stage evidence of the arc normaliser (BUG-241).
+
+    The record comes from ``schema.arc_endpoint_normalization``: the distance
+    between each requested arc endpoint and the endpoint that will be built.
+    Nothing is recomputed here, and a missing record is an explicit
+    "nothing moved" instead of a zero measurement.
+    """
+    if not isinstance(normalization, dict):
+        return _python_stage(
+            available=False,
+            max_deviation_mm=None,
+            total=None,
+            sample=[],
+            unavailable_reason="no requested arc endpoint was moved by normalization",
+        )
+    sample: list[dict[str, Any]] = []
+    for entry in normalization.get("entities") or []:
+        if not isinstance(entry, dict):
+            continue
+        for end in ("start", "end"):
+            move = _finite_non_negative(entry.get(f"{end}_move_mm"))
+            if move is None:
+                continue
+            sample.append(
+                {
+                    "entity": entry.get("entity") if isinstance(entry.get("entity"), str) else None,
+                    "kind": "arc",
+                    "measurement": f"{end}_endpoint",
+                    "deviation_mm": move,
+                    "reason": "requested endpoint projected onto the declared circle",
+                }
+            )
+    return _python_stage(
+        available=True,
+        max_deviation_mm=max((item["deviation_mm"] for item in sample), default=None),
+        total=len(sample),
+        sample=sample,
+        unavailable_reason=None,
+    )
+
+
+def python_profile_check_stage(
+    entities: Any, closure_tolerance_mm: float | None = None
+) -> dict[str, Any]:
+    """Stage evidence of the analytic profile check (BUG-241).
+
+    ``profile_diagnostics.analyze_profile`` measures the joins of the profile
+    that is actually submitted. The verdict is analytic: it says how far the
+    submitted joins are from closed, never that the kernel solved anything.
+    """
+    if not isinstance(entities, list) or not entities:
+        return _python_stage(
+            available=False,
+            max_deviation_mm=None,
+            total=None,
+            sample=[],
+            unavailable_reason="no profile entity was submitted",
+        )
+    from creo_mechdog.profile_diagnostics import CLOSURE_TOLERANCE_MM, analyze_profile
+
+    tolerance = (
+        float(closure_tolerance_mm)
+        if _optional_finite_positive(closure_tolerance_mm) is not None
+        else CLOSURE_TOLERANCE_MM
+    )
+    try:
+        report = analyze_profile(entities, tolerance)
+    except Exception as error:  # noqa: BLE001 - an unanalyzable profile is a stage fact
+        return _python_stage(
+            available=False,
+            max_deviation_mm=None,
+            total=None,
+            sample=[],
+            unavailable_reason=f"analytic profile check failed: {error}",
+        )
+    sample: list[dict[str, Any]] = []
+    for contour in report.get("contours") or []:
+        if not isinstance(contour, dict):
+            continue
+        gap = _finite_non_negative(contour.get("max_join_gap_mm"))
+        if gap is None:
+            continue
+        names = contour.get("entities")
+        sample.append(
+            {
+                "entity": (
+                    "/".join(str(name) for name in names[:2]) if isinstance(names, list) else None
+                ),
+                "kind": "contour",
+                "measurement": "max_join_gap",
+                "deviation_mm": gap,
+                "reason": "closed contour" if contour.get("closed") else "open contour",
+            }
+        )
+    near = _finite_non_negative(report.get("near_tolerance_max_gap_mm"))
+    if near is not None and near > max((item["deviation_mm"] for item in sample), default=0.0):
+        sample.append(
+            {
+                "entity": None,
+                "kind": "join",
+                "measurement": "near_tolerance_max_gap",
+                "deviation_mm": near,
+                "reason": "endpoints joined only by the closure tolerance",
+            }
+        )
+    return _python_stage(
+        available=True,
+        max_deviation_mm=max((item["deviation_mm"] for item in sample), default=None),
+        total=len(sample),
+        sample=sample,
+        unavailable_reason=None,
+    )
+
+
+def attach_python_stage_evidence(
+    result: dict[str, Any], operations: list[dict[str, Any]] | None
+) -> dict[str, Any]:
+    """Merge the parse and profile-check stage verdicts into sketch records.
+
+    BUG-241: only the native ``section_regenerate`` / ``complete_feature``
+    stages reached a result, so a refused sketch could not be told apart from a
+    profile that was already open before the solver ran. The two Python stages
+    are merged into the record's ``geometry_deviation.stages``; a record the
+    executor never measured gets an explicit unavailable block instead of a
+    fabricated measurement.
+    """
+    records = result.get("operations")
+    if not isinstance(records, list) or not isinstance(operations, list):
+        return result
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        index = record.get("index")
+        if type(index) is not int or not 0 <= index < len(operations):
+            continue
+        operation = operations[index]
+        if not isinstance(operation, dict):
+            continue
+        if operation.get("op") not in ("sketch", "update_sketch_geometry"):
+            continue
+        stages: dict[str, Any] = {}
+        normalization = operation.get("arc_endpoint_normalization")
+        if isinstance(normalization, dict):
+            stages["parse"] = parse_stage(normalization)
+        if isinstance(operation.get("entities"), list) and operation["entities"]:
+            stages["python_profile_check"] = python_profile_check_stage(
+                operation["entities"], operation.get("closure_tolerance_mm")
+            )
+        if not stages:
+            continue
+        block = record.get("geometry_deviation")
+        if not isinstance(block, dict):
+            block = unavailable_geometry_deviation(
+                "the executor reported no geometry deviation for this operation"
+            )
+            record["geometry_deviation"] = block
+        merged = dict(block.get("stages") or {})
+        merged.update(stages)
+        block["stages"] = merged
+    return result
+
+
+def attach_failed_operation_geometry_deviation(result: dict[str, Any]) -> dict[str, Any]:
+    """Copy the deviation summary of the failing record onto ``failed_operation``.
+
+    BUG-241: the compact failure block used to omit the measured deviation, so a
+    refused sketch had to be diagnosed from the full operation record. The key
+    stays absent when no failing index, no record or no measurement exists.
+    """
+    block = result.get("failed_operation")
+    if not isinstance(block, dict):
+        return result
+    index = block.get("index")
+    if type(index) is not int:
+        return result
+    operations = result.get("operations")
+    if not isinstance(operations, list) or not 0 <= index < len(operations):
+        return result
+    record = operations[index]
+    deviation = record.get("geometry_deviation") if isinstance(record, dict) else None
+    summary = geometry_deviation_summary(deviation)
+    if summary:
+        block["geometry_deviation_summary"] = summary
     return result

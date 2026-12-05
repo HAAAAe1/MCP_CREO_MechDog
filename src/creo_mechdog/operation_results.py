@@ -415,6 +415,11 @@ OUTCOME_OPERATION_KEYS = (
     "rib_diagnostics",
     "material_effect",
     "endpoint_weld",
+    # BUG-241: the arc normalization / co-circular moves are small scalars next
+    # to the geometry blocks the trim cuts, and they are the only evidence of
+    # how far the submitted profile is from the requested one.
+    "arc_endpoint_normalization",
+    "arc_cocircular",
 )
 
 #: Failure diagnostics kept in full on the failed record itself. A per-record
@@ -591,21 +596,35 @@ def _status_core(record: dict[str, Any], *, failed: bool) -> dict[str, Any]:
             block = record.get(field)
             if isinstance(block, dict):
                 core[field] = {key: block[key] for key in scalars if key in block}
-                if field == "geometry_deviation" and block.get("exceeds_warning") is True:
-                    raw_sample = block.get("sample")
-                    if isinstance(raw_sample, list):
-                        moved_items = [
-                            item
-                            for item in raw_sample
-                            if isinstance(item, dict)
-                            and isinstance(item.get("deviation_mm"), (int, float))
-                            and item["deviation_mm"] > 0
-                        ]
-                        moved_items.sort(key=lambda item: float(item["deviation_mm"]), reverse=True)
+                if field == "geometry_deviation":
+                    from creo_mechdog.geometry_deviation import (
+                        COMPACT_STAGE_KEYS,
+                        displaced_sample,
+                    )
+
+                    stages = block.get("stages")
+                    if isinstance(stages, dict) and stages:
+                        # BUG-241: the per-stage scalars (including the parse and
+                        # profile-check stages) are what makes a compact record
+                        # say which stage moved the geometry.
+                        core[field]["stages"] = {
+                            name: {key: stage[key] for key in COMPACT_STAGE_KEYS if key in stage}
+                            for name, stage in stages.items()
+                            if isinstance(stage, dict)
+                        }
+                    if block.get("exceeds_warning") is True:
+                        moved_items = displaced_sample(block.get("sample"), 5)
                         if moved_items:
-                            core[field]["displaced_sample"] = moved_items[:5]
+                            core[field]["displaced_sample"] = moved_items
         if isinstance(record.get("b_spline_cut_risk"), dict):
             core["b_spline_cut_risk"] = record["b_spline_cut_risk"]
+    if failed and isinstance(record.get("geometry_deviation"), dict):
+        # BUG-241: a refused record keeps its measured deviation, including the
+        # per-stage verdicts, so the compact failure result says which stage
+        # refused the geometry and by how much.
+        from creo_mechdog.geometry_deviation import compact_geometry_deviation
+
+        core["geometry_deviation"] = compact_geometry_deviation(record["geometry_deviation"])
     core["detail_truncated"] = True
     return core
 
@@ -981,6 +1000,22 @@ def annotate_native_result(
     annotate_sketch_origin_diagnostics(result)
     annotate_sketch_shifted(result)
     annotate_cut_geometry_context(result)
+    # BUG-241: the parse and analytic profile-check stages reach the result next
+    # to the native ones, so a refused sketch can be told apart from a profile
+    # that was already open before the solver ran.
+    if inputs is not None:
+        from creo_mechdog.geometry_deviation import attach_python_stage_evidence
+
+        attach_python_stage_evidence(result, inputs)
+    # BUG-240: keep one line of the cut receipt on the bounded failure block so
+    # a zero-material cut is diagnosable from the compact summary.
+    from creo_mechdog.cut_geometry_context import attach_failed_operation_summary
+
+    attach_failed_operation_summary(result)
+    # BUG-241: the same for the measured geometry deviation of the failing record.
+    from creo_mechdog.geometry_deviation import attach_failed_operation_geometry_deviation
+
+    attach_failed_operation_geometry_deviation(result)
     annotate_material_effect(result)
     if inputs is not None:
         annotate_profiles(result, inputs)

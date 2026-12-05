@@ -816,6 +816,32 @@ def validate_executor_timeout(value: int | None) -> int | None:
     return value
 
 
+def validate_save_position(operations: list[dict]) -> None:
+    """Refuse a mid-plan ``save`` that would look like a checkpoint (FEAT-121).
+
+    The executor saves once after the last operation, and a later failure rolls
+    the job back to the verified baseline. A ``save`` followed by more
+    operations therefore persists nothing midway: it is a silent no-op that a
+    caller can mistake for a local checkpoint (gap 5.3 suggestion 4, whose
+    in-job multi-checkpoint semantics remain frozen). A terminal ``save`` or a
+    save-only plan keeps the old behaviour, including the documented
+    ``creo_save_model`` route.
+    """
+    positions = [
+        index
+        for index, operation in enumerate(operations)
+        if isinstance(operation, dict) and operation.get("op") == "save"
+    ]
+    if positions and positions[-1] != len(operations) - 1:
+        raise ValueError(
+            f"operations[{positions[-1]}].save is terminal: the job saves once after the last "
+            "operation, so a save followed by more operations creates no checkpoint. Remove the "
+            "mid-plan save and split the plan into separate jobs with expected_revision "
+            "(the FEAT-121 recipe); recover a failed job with creo_reconcile_model and "
+            "restore_baseline. No job was created."
+        )
+
+
 def job_timeout_seconds(request: dict) -> int:
     """The budget the runner enforces for an accepted request.
 
@@ -1974,6 +2000,7 @@ def submit(
     operations, _symmetric_draft_adaptation = adapt_symmetric_draft_extrudes(operations)
     operations, _contour_union_adaptation = auto_union_touching_contours(operations)
     operations = validate_operations(operations)
+    validate_save_position(operations)
     require_available(operations)
     # BUG-124/C1: the documented importer creates the model itself. A plan that
     # points it at an existing model, mixes it with other operations, or runs it

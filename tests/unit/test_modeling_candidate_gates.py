@@ -7,6 +7,20 @@ import unittest
 from unittest.mock import patch
 
 
+def profile_operation():
+    return {
+        "op": "sheetmetal_flange_profile",
+        "label": "profile_candidate",
+        "edge": {"kind": "edge", "id": 31},
+        "profile": {
+            "entities": [
+                {"type": "line", "name": "leg1", "start": [0, 0], "end": [10, 0]},
+                {"type": "line", "name": "leg2", "start": [10, 0], "end": [10, 5]},
+            ]
+        },
+    }
+
+
 def candidate_operations():
     return [
         {
@@ -21,17 +35,6 @@ def candidate_operations():
             "op": "sheetmetal_quilt_form",
             "label": "form_candidate",
             "quilt": {"kind": "quilt", "id": 82},
-        },
-        {
-            "op": "sheetmetal_flange_profile",
-            "label": "profile_candidate",
-            "edge": {"kind": "edge", "id": 31},
-            "profile": {
-                "entities": [
-                    {"type": "line", "name": "leg1", "start": [0, 0], "end": [10, 0]},
-                    {"type": "line", "name": "leg2", "start": [10, 0], "end": [10, 5]},
-                ]
-            },
         },
     ]
 
@@ -66,14 +69,38 @@ class ModelingCandidateGateTests(unittest.TestCase):
         # creo_redefine_solidify_body (FEAT-070).
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
-        self.assertEqual(len(names), 118)
+        self.assertEqual(len(names), 119)
         for op in candidate_operations():
             self.assertNotIn("creo_" + op["op"], names)
+
+    def test_profile_flange_is_available_for_line_sections(self):
+        from creo_mechdog.capabilities import require_available
+        from creo_mechdog.schema import validate_operations
+
+        normalized = validate_operations([profile_operation()])
+        require_available(normalized)
+        arc_profile = profile_operation()
+        arc_profile["profile"] = {
+            "entities": [
+                {"type": "line", "name": "leg", "start": [0, 0], "end": [10, 0]},
+                {
+                    "type": "arc",
+                    "name": "round",
+                    "center": [10, 5],
+                    "radius": 5,
+                    "start_angle": 270,
+                    "end_angle": 0,
+                    "dir": 1,
+                },
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "line-only"):
+            validate_operations([arc_profile])
 
     def test_profile_cannot_enter_old_flange_or_override_height_angle(self):
         from creo_mechdog.schema import validate_operations
 
-        profile = candidate_operations()[2]
+        profile = profile_operation()
         for extra in ({"height": 10}, {"angle": 90}):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 validate_operations([profile | extra])
@@ -94,7 +121,7 @@ class ModelingCandidateGateTests(unittest.TestCase):
             {"relief": {"type": "rectangular", "width": 1, "depth": True}},
         ):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
-                validate_operations([candidate_operations()[2] | extra])
+                validate_operations([profile_operation() | extra])
 
 
 if __name__ == "__main__":

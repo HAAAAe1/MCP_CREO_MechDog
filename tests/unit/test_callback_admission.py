@@ -116,7 +116,7 @@ class CallbackAdmission(unittest.TestCase):
         # read-only batch on top of those.
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
-        self.assertEqual(len(tools), 118)
+        self.assertEqual(len(tools), 119)
         self.assertIn("creo_reconcile_model", tools)
         self.assertTrue(tools["creo_callback_status"].annotations.read_only_hint)
         with (

@@ -2777,6 +2777,10 @@ def _read_job(
         from creo_mechdog import rollback_status
 
         rollback_status.ensure_rollback_status(manifest)
+        # BUG-240: separate "the native executor reported a definite failure"
+        # from "the outcome is unknown", and name the reconciliation route when
+        # the model state is still unverified. The protective status is kept.
+        rollback_status.ensure_native_outcome(manifest)
     # BUG-158: running/terminal job views expose the same two budgets the submit
     # receipt froze, so a caller never has to probe with timeout_seconds to learn
     # whether the stall watchdog moved. Read the frozen manifest fields; querying

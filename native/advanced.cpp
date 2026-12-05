@@ -996,6 +996,878 @@ static void generic_sheetmetal_unbend(const J &op) {
     ProElementFree(&root);
     remember(op, f);
 }
+// FEAT-119: the sketched bend (Creo "Bend", PRO_FEAT_BEND). The 2026-12-04 TXT
+// feedback (5.1) named it as the core blocker: the arm is drawn flat and then
+// bent along a line, which sheetmetal_flange cannot express because it needs a
+// free edge. The bend line comes from an existing sketch feature on the wall
+// face (PRO_E_SEC_USE_SKETCH), so the caller keeps this project's own sketch
+// frame instead of an undocumented section frame, and the reference surface is
+// resolved with the same selector contract as every other surface reference.
+//
+// PRO_E_SMT_BEND_FIXED_SIDE / _LOCATION / _DIRECTION are ProBendSide
+// (PRO_SMT_BEND_SIDE_ONE = 0, PRO_SMT_BEND_SIDE_TWO = 1). The SDK does not say
+// which physical side "one" is: it depends on the bend line's direction on the
+// reference surface. The receipt therefore echoes the requested enum values
+// together with the measured post-bend envelope, so a caller that needs the
+// other side can see it instead of guessing.
+static int bend_side_value(const std::string &name, const char *field, bool allow_both = false) {
+    if (name == "one")
+        return PRO_SMT_BEND_SIDE_ONE;
+    if (name == "two")
+        return PRO_SMT_BEND_SIDE_TWO;
+    if (allow_both && name == "both")
+        return PRO_SMT_BEND_BOTH_SIDES;
+    throw std::runtime_error(std::string("sheetmetal_bend ") + field +
+                             (allow_both ? " must be 'one', 'two' or 'both' (ProBendSide); got '"
+                                         : " must be 'one' or 'two' (ProBendSide); got '") +
+                             name + "'");
+}
+// FEAT-119: derive the bend line chain from a sketch feature.
+//
+// The SDK documents PRO_SMT_BEND_LINE_SKETCH with PRO_E_SEC_USE_SKETCH, but the
+// 2026-12-04 live probe on Creo 10 refused that tree with
+// ProFeatureWithoptionsCreate=-1 and an empty element error list for a sketch
+// that was itself created on the reference face (all four side/face variants).
+// The same line accepted as PRO_SMT_BEND_LINE_CURVE bends correctly, so the
+// sketch route is delivered through the curve form: the sketch's own curve
+// chain is read out of the feature and handed to the proven tree. A single
+// composite chain wins; otherwise the sketch's plain curves are passed as the
+// chain and Creo validates that they are linear.
+static J bend_line_curves(ProFeature sketch_f) {
+    J owned = J::array();
+    CK(ProFeatureGeomitemVisit(&sketch_f, PRO_CURVE, collect_geom_ids, nullptr, &owned));
+    J composite = J::array(), plain = J::array();
+    for (auto entry : owned) {
+        const int curve_id = entry.value("id", 0);
+        ProCurve curve;
+        if (ProCurveInit((ProSolid)board, curve_id, &curve) != PRO_TK_NO_ERROR)
+            continue;
+        ProEnttype kind = (ProEnttype)0;
+        if (ProCurveTypeGet(curve, &kind) != PRO_TK_NO_ERROR)
+            continue;
+        double length = 0.0;
+        if (ProCurveLengthEval(curve, &length) == PRO_TK_NO_ERROR && length <= 1e-9)
+            continue;
+        J reference = {{"kind", "curve"}, {"id", curve_id}};
+        if (kind == PRO_ENT_CMP_CRV)
+            composite.push_back(reference);
+        else
+            plain.push_back(reference);
+    }
+    // A single line curve bends correctly; the sketch's composite curve is
+    // refused by regeneration even when it is the same single line, so the
+    // plain curves are the primary chain and the composite is only the
+    // fallback when the sketch holds nothing else.
+    if (plain.size() >= 1)
+        return plain;
+    if (composite.size() == 1)
+        return J::array({composite[0]});
+    throw std::runtime_error(
+        "sheetmetal_bend sketch contains no curve that can serve as the bend line; draw one "
+        "straight line in the sketch, or pass curves explicitly");
+}
+
+// Bend-end relief is shared by sheetmetal_flange and sheetmetal_bend; both use
+// the same rectangular notch with an explicit blind width and depth
+// (ProSmtFlangeWall.h ProBendRlfType). The definitions live here because the
+// bend, declared below, is the first consumer in this translation unit.
+static int bend_relief_type_code(const std::string &name) {
+    if (name == "none")
+        return PRO_BEND_RLF_NONE;
+    if (name == "rip")
+        return PRO_BEND_RLF_RIP;
+    if (name == "stretch")
+        return PRO_BEND_RLF_STRETCH;
+    if (name == "rectangular")
+        return PRO_BEND_RLF_RECTANGULAR;
+    if (name == "obround")
+        return PRO_BEND_RLF_OBROUND;
+    return -1;
+}
+
+static bool bend_relief_uses_dimensions(int type_code) {
+    return type_code == PRO_BEND_RLF_RECTANGULAR || type_code == PRO_BEND_RLF_OBROUND;
+}
+
+static void flange_relief_side(ProElement relief, int side, int type_code, double width,
+                               double depth) {
+    ProElement item = node(relief, side);
+    integer(item, PRO_E_BEND_RELIEF_TYPE, type_code);
+    if (!bend_relief_uses_dimensions(type_code))
+        return;
+    // SDK note: width and blind depth apply to rectangular and obround notches;
+    // rip and stretch take no width/depth values. Depth is measured from the bend edge.
+    real(item, PRO_E_BEND_RELIEF_WIDTH, width);
+    integer(item, PRO_E_BEND_RELIEF_DEPTH_TYPE, PRO_BEND_RLF_DEPTH_BLIND);
+    real(item, PRO_E_BEND_RELIEF_DEPTH, depth);
+}
+
+// DEV-051 T11 2026-10-30: Creo fills every relief element the tree omits with part
+// defaults - the flange_expected.xml probes show PARAM (5) and all-zero values - so a
+// silently reset request would leave a plain wall while the caller still reads
+// "rectangular" from its own request echo. After a successful create the relief
+// section is read back out of the created feature tree: values are recorded and the
+// request-vs-created comparison fails the feature when the written values did not
+// persist. Length type, length and angle are recorded but not asserted; leaving them
+// unset is deliberate and their effective defaults remain an open live question.
+static J flange_relief_side_echo(ProElement relief, int side) {
+    ProElement item = get_path(relief, J::array({side}));
+    int type = -1, depth_type = -1, length_type = -1;
+    double width = 0, depth = 0, length = 0, angle = 0;
+    CK(ProElementIntegerGet(get_path(item, J::array({PRO_E_BEND_RELIEF_TYPE})), nullptr, &type));
+    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_WIDTH})), nullptr, &width));
+    CK(ProElementIntegerGet(get_path(item, J::array({PRO_E_BEND_RELIEF_DEPTH_TYPE})), nullptr,
+                            &depth_type));
+    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_DEPTH})), nullptr, &depth));
+    CK(ProElementIntegerGet(get_path(item, J::array({PRO_E_BEND_RELIEF_LENGTH_TYPE})), nullptr,
+                            &length_type));
+    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_LENGTH})), nullptr, &length));
+    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_ANGLE})), nullptr, &angle));
+    return {{"type", type},      {"width_mm", width},          {"depth_type", depth_type},
+            {"depth_mm", depth}, {"length_type", length_type}, {"length_mm", length},
+            {"angle", angle}};
+}
+
+// Gap 5.1 (2026-12-04): a bend receipt that only echoes the request cannot
+// prove where the sheet folded. Measure the material envelope with the same
+// tessellated solid-union scan the inspection uses, before and after the bend,
+// so the caller gets the requested post-fold assertion instead of being told to
+// read it from a later inspection. A failed measurement stays explicit.
+static J sheetmetal_bend_envelope(ProSolid part) {
+    solid_bounds::Bounds bounds;
+    const auto scale = length_scale_to_mm((ProMdl)part, inspect_length_units(part));
+    if (!scale.known)
+        return {{"status", "unavailable"}, {"reason", "unknown_length_unit"}};
+    const ProMatrix to_mm = {
+        {scale.scale, 0, 0, 0}, {0, scale.scale, 0, 0}, {0, 0, scale.scale, 0}, {0, 0, 0, 1}};
+    const ProError code = solid_bounds::scan_part(part, to_mm, bounds);
+    if (code != PRO_TK_NO_ERROR || bounds.reason || bounds.facets <= 0)
+        return {{"status", "unavailable"},
+                {"reason", bounds.reason
+                               ? J(bounds.reason)
+                               : (code == PRO_TK_NO_ERROR ? J("no_solid") : J("scan_failed"))},
+                {"query_code", static_cast<int>(code)}};
+    return {
+        {"status", "measured"},
+        {"basis", "tessellated_solid_union"},
+        {"target_chord_height_mm", solid_bounds::target_chord_mm},
+        {"min", {bounds.lo[0], bounds.lo[1], bounds.lo[2]}},
+        {"max", {bounds.hi[0], bounds.hi[1], bounds.hi[2]}},
+        {"size",
+         {bounds.hi[0] - bounds.lo[0], bounds.hi[1] - bounds.lo[1], bounds.hi[2] - bounds.lo[2]}}};
+}
+
+// MCP-P10-01 (2026-12-05): a flange on a bend line that only spans part of the
+// sheet trims the adjacent material on the same side of the line instead of
+// leaving it in place. Creo offers no documented "trim_adjacent=false" element,
+// so the executor measures the pre/post material envelope and reports any axis
+// whose span shrank by more than the bend allowance (radius + sheet thickness).
+// A legitimate flange only consumes the bend zone at its attachment edge; a
+// larger inward move means pre-existing material disappeared.
+static bool sheetmetal_body_thickness_mm(double *value) {
+#if defined(MECHDOG_HAS_ProSmtBodyThicknessValueGet) &&                                            \
+    !defined(MECHDOG_FORCE_NO_SHEETMETAL_THICKNESS_API)
+    // The default body is not necessarily the sheetmetal material body: the
+    // gauge call fails on it while the wall body answers. Pick the same body
+    // planar_wall_bodies() trusts (one sheetmetal body with material), so the
+    // flange loss threshold uses the real gauge.
+    ProSolidBody *bodies = nullptr;
+    if (ProSolidBodiesCollect((ProSolid)board, &bodies) != PRO_TK_NO_ERROR)
+        return false;
+    int count = 0;
+    if (ProArraySizeGet((ProArray)bodies, &count) != PRO_TK_NO_ERROR) {
+        ProArrayFree((ProArray *)&bodies);
+        return false;
+    }
+    int material_index = -1;
+    double material_size = 0.0;
+    int material_count = 0;
+    for (int index = 0; index < count; ++index) {
+        ProBoolean sheetmetal = PRO_B_FALSE;
+        if (ProSolidBodyIsSheetmetal(&bodies[index], &sheetmetal) != PRO_TK_NO_ERROR || !sheetmetal)
+            continue;
+        ProOutline outline = {};
+        if (ProSolidBodyOutlineGet(&bodies[index], outline) != PRO_TK_NO_ERROR)
+            continue;
+        double size = 0.0;
+        for (int axis = 0; axis < 3; ++axis)
+            size += std::fabs(outline[1][axis] - outline[0][axis]);
+        if (size <= 1e-9)
+            continue;
+        ++material_count;
+        if (size > material_size) {
+            material_size = size;
+            material_index = index;
+        }
+    }
+    bool known = false;
+    if (material_count == 1 && material_index >= 0) {
+        double thickness = 0.0;
+        if (ProSmtBodyThicknessValueGet(&bodies[material_index], &thickness) == PRO_TK_NO_ERROR &&
+            std::isfinite(thickness) && thickness > 0.0) {
+            const auto scale =
+                length_scale_to_mm((ProMdl)board, inspect_length_units((ProSolid)board));
+            *value = scale.known ? thickness * scale.scale : thickness;
+            known = true;
+        }
+    }
+    ProArrayFree((ProArray *)&bodies);
+    if (known)
+        return true;
+#endif
+    // This SDK generation declares no body gauge read (planar_wall reports
+    // thickness_body_code=-1), so fall back to the part's SMT_THICKNESS
+    // parameter that the first wall itself drove. Only a positive finite value
+    // is used; otherwise the caller keeps status=unavailable.
+    ProModelitem owner;
+    if (ProMdlToModelitem((ProMdl)board, &owner) == PRO_TK_NO_ERROR) {
+        ProName name;
+        wcscpy_s(name, L"SMT_THICKNESS");
+        ProParameter parameter;
+        if (ProParameterInit(&owner, name, &parameter) == PRO_TK_NO_ERROR) {
+            ProParamvalue parameter_value = {};
+            if (ProParameterValueWithUnitsGet(&parameter, &parameter_value, nullptr) ==
+                PRO_TK_NO_ERROR) {
+                double thickness = 0.0;
+                if (parameter_value.type == PRO_PARAM_DOUBLE)
+                    thickness = parameter_value.value.d_val;
+                else if (parameter_value.type == PRO_PARAM_INTEGER)
+                    thickness = static_cast<double>(parameter_value.value.i_val);
+                if (std::isfinite(thickness) && thickness > 0.0) {
+                    const auto scale =
+                        length_scale_to_mm((ProMdl)board, inspect_length_units((ProSolid)board));
+                    *value = scale.known ? thickness * scale.scale : thickness;
+                    return true;
+                }
+            }
+        }
+    }
+    (void)value;
+    return false;
+}
+
+static J flange_adjacent_material_block(const J &before, const J &after, double radius) {
+    J block = {{"status", "unavailable"},
+               {"basis", "tessellated_solid_union"},
+               {"threshold_mm", nullptr},
+               {"sheet_thickness_mm", nullptr},
+               {"axes", J::array()},
+               {"note",
+                "compares the material envelope before and after the flange; an axis span that "
+                "shrinks by more than radius + sheet thickness lost pre-existing material "
+                "outside the bend zone"}};
+    if (before.value("status", std::string()) != "measured" ||
+        after.value("status", std::string()) != "measured") {
+        block["reason"] = "envelope_unavailable";
+        return block;
+    }
+    double thickness = 0.0;
+    if (!sheetmetal_body_thickness_mm(&thickness)) {
+        block["reason"] = "sheet_thickness_unavailable";
+        return block;
+    }
+    const double threshold = radius + thickness + 0.05;
+    block["threshold_mm"] = threshold;
+    block["sheet_thickness_mm"] = thickness;
+    const char *axes[] = {"x", "y", "z"};
+    J losses = J::array();
+    for (int axis = 0; axis < 3; ++axis) {
+        const double before_size = before.at("size")[axis].get<double>();
+        const double after_size = after.at("size")[axis].get<double>();
+        const double shrink = before_size - after_size;
+        if (shrink > threshold) {
+            losses.push_back({{"axis", axes[axis]},
+                              {"removed_span_mm", shrink},
+                              {"before_min_mm", before.at("min")[axis]},
+                              {"before_max_mm", before.at("max")[axis]},
+                              {"after_min_mm", after.at("min")[axis]},
+                              {"after_max_mm", after.at("max")[axis]}});
+        }
+    }
+    block["axes"] = losses;
+    block["status"] = losses.empty() ? "none" : "detected";
+    if (!losses.empty())
+        block["warning"] =
+            "the flange removed material on the same side of the bend line outside the bend "
+            "zone; Creo has no native trim_adjacent=false. Split the adjacent material away "
+            "first (sheetmetal_split_area) or use a local sheetmetal_bend with relief.";
+    return block;
+}
+
+static int flange_geometry_edge_id(const J &);
+static void bend_height_route_to_flange(const J &op, const J &bend_curves, double angle,
+                                        double radius);
+
+// MCP-P10-02 direct fix (2026-12-05): a local bend line that lies exactly on a
+// free sheet edge is geometrically a flange, not a Bend. The live matrix proved
+// every Bend variant over the P10 notch either fails regeneration or folds the
+// wrong region, while the flange on the same edge produces the ear. The height
+// route therefore reads the one straight bend-line curve, converts its endpoints
+// to millimetres and reuses the flange edge resolver (exactly one undirected
+// match). It never creates a Bend first, so no unregenerated feature is left.
+static bool bend_line_edge_geometry(const J &curve_ref, double tolerance, J &edge_geometry,
+                                    std::string &problem) {
+    if (!curve_ref.is_object() || !curve_ref.contains("id") ||
+        !curve_ref["id"].is_number_integer()) {
+        problem = "the bend line curve reference carries no integer id";
+        return false;
+    }
+    ProGeomitem item;
+    if (ProModelitemInit((ProMdl)board, curve_ref["id"].get<int>(), PRO_CURVE, &item) !=
+        PRO_TK_NO_ERROR) {
+        problem = "the bend line curve id does not resolve to a PRO_CURVE";
+        return false;
+    }
+    ProGeomitemdata *data = nullptr;
+    if (ProGeomitemdataGet(&item, &data) != PRO_TK_NO_ERROR || !data) {
+        problem = "the bend line curve has no readable geometry data";
+        return false;
+    }
+    Pro3dPnt start = {}, end = {};
+    const ProError line_code = data->data.p_curve_data
+                                   ? ProLinedataGet(data->data.p_curve_data, start, end)
+                                   : PRO_TK_BAD_INPUTS;
+    ProGeomitemdataFree(&data);
+    if (line_code != PRO_TK_NO_ERROR) {
+        problem = "the bend line is not one straight line (ProLinedataGet=" +
+                  std::to_string((int)line_code) + ")";
+        return false;
+    }
+    const auto scale = length_scale_to_mm((ProMdl)board, inspect_length_units((ProMdl)board));
+    if (!scale.known) {
+        problem =
+            "the model length unit cannot be converted to millimetres, so the bend line cannot "
+            "name a free edge";
+        return false;
+    }
+    J endpoints = J::array(
+        {J::array({start[0] * scale.scale, start[1] * scale.scale, start[2] * scale.scale}),
+         J::array({end[0] * scale.scale, end[1] * scale.scale, end[2] * scale.scale})});
+    edge_geometry = {
+        {"kind", "edge_geometry"}, {"endpoints_mm", endpoints}, {"tolerance_mm", tolerance}};
+    // Reuse the flange resolver so the same unique-match rule and the same
+    // nearest-edge diagnostics apply. A throw is turned into the caller's
+    // height-route message below.
+    flange_geometry_edge_id(edge_geometry);
+    return true;
+}
+
+static void generic_sheetmetal_bend(const J &op) {
+    // Everything is validated before a feature exists, so an unusable request
+    // cannot leave a created-but-wrong bend behind.
+    const bool explicit_curves = op.contains("curves") && !op.at("curves").is_null();
+    if (explicit_curves) {
+        if (!op.at("curves").is_array() || op.at("curves").empty())
+            throw std::runtime_error(
+                "sheetmetal_bend curves must be a non-empty array of curve references "
+                "({kind:'curve', id:N}) forming one straight bend line");
+    } else if (!op.contains("sketch") || !op.at("sketch").is_string()) {
+        throw std::runtime_error(
+            "sheetmetal_bend requires either curves (a curve chain bend line) or sketch "
+            "(a sketch feature on the wall face containing the bend line)");
+    }
+    const double angle = op.at("angle_deg").get<double>();
+    if (!(std::isfinite(angle) && angle > 0.0 && angle < 180.0))
+        throw std::runtime_error(
+            "sheetmetal_bend angle_deg must be greater than 0 and less than 180");
+    const double radius = op.at("radius").get<double>();
+    if (!(std::isfinite(radius) && radius > 0.0))
+        throw std::runtime_error("sheetmetal_bend radius must be a number greater than 0");
+    const std::string angle_type = op.value("angle_type", "external");
+    if (angle_type != "internal" && angle_type != "external")
+        throw std::runtime_error("sheetmetal_bend angle_type must be 'internal' or 'external'");
+    const std::string radius_side = op.value("radius_side", "inside");
+    if (radius_side != "inside" && radius_side != "outside")
+        throw std::runtime_error("sheetmetal_bend radius_side must be 'inside' or 'outside'");
+    const std::string fixed_side = op.value("fixed_side", "one");
+    const std::string bend_location = op.value("bend_location", "one");
+    const std::string direction = op.value("direction", "one");
+    // Optional bend-end relief, same contract as sheetmetal_flange: none, rip,
+    // stretch, rectangular and obround (ProSmtFlangeWall.h ProBendRlfType).
+    // Everything is validated before the feature exists.
+    bool relief_enabled = false, relief_side1 = false, relief_side2 = false;
+    std::string relief_type = "none";
+    int relief_code = PRO_BEND_RLF_NONE;
+    double relief_width = 0.0, relief_depth = 0.0;
+    if (op.contains("relief") && !op.at("relief").is_null()) {
+        const J &relief = op.at("relief");
+        relief_type = relief.value("type", "none");
+        relief_code = bend_relief_type_code(relief_type);
+        if (relief_code < 0)
+            throw std::runtime_error(
+                "sheetmetal_bend relief supports none, rip, stretch, rectangular or obround "
+                "(ProBendRlfType); got " +
+                relief_type);
+        if (relief_code != PRO_BEND_RLF_NONE) {
+            if (bend_relief_uses_dimensions(relief_code)) {
+                if (!relief.contains("width") || !relief.contains("depth"))
+                    throw std::runtime_error("sheetmetal_bend relief type " + relief_type +
+                                             " requires width and depth in model units");
+                relief_width = relief.at("width").get<double>();
+                relief_depth = relief.at("depth").get<double>();
+                if (!(relief_width > 0.0))
+                    throw std::runtime_error(
+                        "sheetmetal_bend relief width must be greater than zero");
+                if (!(relief_depth >= 0.0))
+                    throw std::runtime_error(
+                        "sheetmetal_bend relief depth must be zero or greater");
+            } else if ((relief.contains("width") && !relief.at("width").is_null()) ||
+                       (relief.contains("depth") && !relief.at("depth").is_null())) {
+                throw std::runtime_error("sheetmetal_bend relief type " + relief_type +
+                                         " cannot carry width or depth");
+            }
+            const std::string ends = relief.value("ends", "both");
+            if (ends == "both")
+                relief_side1 = relief_side2 = true;
+            else if (ends == "side1")
+                relief_side1 = true;
+            else if (ends == "side2")
+                relief_side2 = true;
+            else
+                throw std::runtime_error(
+                    "sheetmetal_bend relief ends must be both, side1 or side2");
+            relief_enabled = true;
+        }
+    }
+
+    J bend_curves = J::array();
+    int sketch_feature_id = -1;
+    if (explicit_curves) {
+        bend_curves = op.at("curves");
+    } else {
+        ProFeature sketch_f = feature(op.at("sketch"));
+        sketch_feature_id = sketch_f.id;
+        ProFeattype sketch_type = PRO_FEAT_CURVE;
+        CK(ProFeatureTypeGet(&sketch_f, &sketch_type));
+        if (sketch_type != PRO_FEAT_CURVE)
+            throw std::runtime_error("sheetmetal_bend sketch must name a sketch feature, not " +
+                                     std::string(type_name(sketch_type)));
+        // Creo 10 creates the bend but leaves it unregenerated when the bend line
+        // sketch exists only in this session; the same bend on the saved and
+        // reloaded sketch regenerates correctly (four live variants, including
+        // both faces and a named plane). Refuse by name before any feature
+        // exists so the caller gets the two-step route instead of a bare
+        // regeneration failure.
+        if (!op.contains("height") && created_this_job(op.at("sketch").get<std::string>()))
+            throw std::runtime_error(
+                "sheetmetal_bend cannot consume bend-line sketch '" +
+                op.at("sketch").get<std::string>() +
+                "' created in the same job: Creo 10 creates the bend but regenerates it as "
+                "unregenerated while the sketch exists only in the current session. Submit the "
+                "sketch in its own job, wait for it to succeed, then submit sheetmetal_bend "
+                "against that saved sketch label in a second job; passing curves explicitly in "
+                "the same job fails the same way.");
+        bend_curves = bend_line_curves(sketch_f);
+    }
+    // The reference face is informational in the curve form (ProSmtBend.h Note
+    // 1: PRO_E_SMT_BEND_REF_SURFACE belongs to the SKETCH / INTERNAL_LINE
+    // forms). It is still validated when the caller names one, so a wrong face
+    // cannot pass silently.
+    int surface_id = -1;
+    if (op.contains("surface") && op.at("surface").is_object()) {
+        ProSelection surface = resolve(op.at("surface"));
+        ProModelitem surface_item;
+        CK(ProSelectionModelitemGet(surface, &surface_item));
+        ProSelectionFree(&surface);
+        if (surface_item.type != PRO_SURFACE)
+            throw std::runtime_error(
+                "sheetmetal_bend surface must resolve to a surface item; name a surface selector "
+                "or an explicit {kind:'surface', id:N}");
+        surface_id = surface_item.id;
+    }
+
+    // MCP-P10-02 direct fix (2026-12-05): with an explicit height the caller is
+    // asking for the local free-edge fold, which Creo cannot build as a Bend.
+    // Match the single straight bend-line curve to exactly one current edge and
+    // delegate to the flange, so one call produces the target ear.
+    if (op.contains("height") && !op.at("height").is_null()) {
+        if (angle_type != "external" || radius_side != "inside")
+            throw std::runtime_error(
+                "sheetmetal_bend height route supports angle_type='external' and "
+                "radius_side='inside' only; call sheetmetal_flange directly for another "
+                "section geometry");
+        if (bend_curves.size() != 1)
+            throw std::runtime_error(
+                "sheetmetal_bend height route requires exactly one straight bend-line curve "
+                "whose endpoints match one free model edge; got " +
+                std::to_string((int)bend_curves.size()) +
+                " curves. Draw one line, or call sheetmetal_flange with an explicit edge.");
+        bend_height_route_to_flange(op, bend_curves, angle, radius);
+        return;
+    }
+
+    ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_BEND);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(op.at("label")).c_str());
+    integer(root, PRO_E_SMT_BEND_FORM, PRO_SMT_BEND_FORM_ANGLE);
+    ProElement line = node(root, PRO_E_SMT_BEND_LINE);
+    integer(line, PRO_E_SMT_BEND_LINE_TYPE, PRO_SMT_BEND_LINE_CURVE);
+    ProElement bend_curve = node(line, PRO_E_SMT_BEND_CURVE);
+    curve_collection(node(bend_curve, PRO_E_STD_CURVE_COLLECTION_APPL), bend_curves);
+    integer(bend_curve, PRO_E_SMT_BEND_CURVE_USE_OFFSET, PRO_B_FALSE);
+    integer(root, PRO_E_SMT_BEND_FIXED_SIDE, bend_side_value(fixed_side, "fixed_side"));
+    integer(root, PRO_E_SMT_BEND_LOCATION, bend_side_value(bend_location, "bend_location", true));
+    integer(root, PRO_E_SMT_BEND_DIRECTION, bend_side_value(direction, "direction"));
+    ProElement bend_angle = node(root, PRO_E_SMT_BEND_ANGLE);
+    integer(bend_angle, PRO_E_SMT_BEND_ANGLE_TYPE,
+            angle_type == "internal" ? PRO_SMT_BEND_ANGLE_INTERNAL : PRO_SMT_BEND_ANGLE_EXTERNAL);
+    real(bend_angle, PRO_E_SMT_BEND_ANGLE_VALUE, angle);
+    ProElement fillets = node(root, PRO_E_SMT_FILLETS);
+    integer(fillets, PRO_E_SMT_FILLETS_SIDE,
+            radius_side == "outside" ? PRO_BEND_RAD_OUTSIDE : PRO_BEND_RAD_INSIDE);
+    real(fillets, PRO_E_SMT_FILLETS_VALUE, radius);
+    if (relief_enabled) {
+        ProElement relief = node(root, PRO_E_SMT_BEND_RELIEF);
+        flange_relief_side(relief, PRO_E_SMT_BEND_RELIEF_SIDE1,
+                           relief_side1 ? relief_code : PRO_BEND_RLF_NONE, relief_width,
+                           relief_depth);
+        flange_relief_side(relief, PRO_E_SMT_BEND_RELIEF_SIDE2,
+                           relief_side2 ? relief_code : PRO_BEND_RLF_NONE, relief_width,
+                           relief_depth);
+    }
+    ProElement dev = node(root, PRO_E_SMT_DEV_LEN_CALCULATION);
+    integer(dev, PRO_E_SMT_DEV_LEN_SOURCE, PRO_DVL_SRC_FEAT_YF_ONLY);
+    // 2026-12-04 P08 probe: writing only the Y-factor VALUE left Creo at
+    // PRO_FACTOR_NOT_DEFINED, so the bend used no developed-length allowance
+    // (the ear came out 3.14 mm = the R1/t2 allowance too long). The factor
+    // TYPE is mandatory beside the value (ProSmtFlangeWall.h ProDvlLenFactor).
+    ProElement y_factor = node(dev, PRO_E_SMT_DEV_LEN_Y_FACTOR);
+    integer(y_factor, PRO_E_SMT_DEV_LEN_Y_FACTOR_TYPE, PRO_FACTOR_Y);
+    real(y_factor, PRO_E_SMT_DEV_LEN_Y_FACTOR_VALUE, op.value("y_factor", 0.5));
+    log("BEND_REQUEST line=curve explicit_curves=%d curve_count=%d surface_id=%d fixed_side=%s "
+        "location=%s direction=%s angle=%.6f type=%s radius=%.6f radius_side=%s\n",
+        explicit_curves ? 1 : 0, (int)bend_curves.size(), surface_id, fixed_side.c_str(),
+        bend_location.c_str(), direction.c_str(), angle, angle_type.c_str(), radius,
+        radius_side.c_str());
+    const J before_envelope = sheetmetal_bend_envelope((ProSolid)board);
+    ProFeature f = create(root);
+    const ProError regen_code = ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+    ProElementFree(&root);
+    // MCP-P10-02 (2026-12-05): a Bend created on a local line whose sheet is
+    // still connected around both line ends regenerates as unregenerated. The
+    // shared health check only names the status, so diagnose it here while the
+    // feature and the pre-bend envelope still exist and publish the actionable
+    // cause instead of leaving the caller with "unregenerated".
+    if (regen_code != PRO_TK_NO_ERROR || !feature_is_healthy_active(&f)) {
+        ProFeatStatus status = PRO_FEAT_INVALID;
+        const ProError status_code = ProFeatureStatusGet(&f, &status);
+        J diag = {
+            {"failure_reason",
+             regen_code != PRO_TK_NO_ERROR ? "bend_regeneration_failed" : "bend_unregenerated"},
+            {"regeneration_query_code", (int)regen_code},
+            {"feature_status", (int)status},
+            {"feature_status_name", status == PRO_FEAT_UNREGENERATED ? "unregenerated" : "other"},
+            {"status_query_code", (int)status_code},
+            {"bend_line_curve_count", (int)bend_curves.size()},
+            {"angle_deg", angle},
+            {"radius_mm", radius},
+            {"fixed_side", fixed_side},
+            {"bend_location", bend_location},
+            {"direction", direction},
+            {"before_envelope", before_envelope},
+            {"explanation",
+             "Creo created the Bend feature but could not regenerate it. A local bend "
+             "line only folds when the sheet is separated along the line: material "
+             "remaining connected around both line ends keeps the bend unregenerated. "
+             "Add a through relief/closed cutout at the line ends (or enclose the line "
+             "in a sheetmetal_split_area), widen the bend line to a free edge, or use "
+             "sheetmetal_flange on a free edge."}};
+        if (sketch_feature_id >= 0) {
+            diag["sketch"] = op.at("sketch");
+            diag["sketch_feature_id"] = sketch_feature_id;
+        }
+        stage_operation_result({{"bend_failure", diag}});
+        throw std::runtime_error(
+            "sheetmetal_bend created Bend feature #" + std::to_string(f.id) + " ('" +
+            op.at("label").get<std::string>() +
+            "') but regeneration left it unregenerated (feature_status=" +
+            std::to_string((int)status) +
+            ", regeneration_query_code=" + std::to_string((int)regen_code) +
+            "). A local bend line needs the sheet separated at both line ends: add a through "
+            "relief or closed cutout crossing the line ends (or enclose the line in a "
+            "sheetmetal_split_area), widen the line to a free edge, or use sheetmetal_flange "
+            "on a free edge; evidence is in operations[" +
+            std::to_string(operation_position) + "].bend_failure");
+    }
+    // Creo fills omitted relief elements with part defaults, so a requested notch
+    // is read back from the created feature and the written type/width/depth must
+    // persist; a silent reset is a failure, not a success with a stale echo.
+    J relief_receipt = nullptr;
+    if (relief_enabled) {
+        ProElement tree = nullptr;
+        if (ProFeatureElemtreeExtract(&f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &tree) !=
+            PRO_TK_NO_ERROR)
+            throw std::runtime_error(
+                "sheetmetal_bend relief could not be read back from the created feature; the "
+                "bend was rolled back instead of reporting an unverified notch");
+        ProElement relief_node = get_path(tree, J::array({PRO_E_SMT_BEND_RELIEF}));
+        J sides = J::array();
+        for (int index = 0; index < 2; ++index) {
+            const bool enabled = index ? relief_side2 : relief_side1;
+            const int side_id = index ? PRO_E_SMT_BEND_RELIEF_SIDE2 : PRO_E_SMT_BEND_RELIEF_SIDE1;
+            J echo = flange_relief_side_echo(relief_node, side_id);
+            const int expected_type = enabled ? relief_code : PRO_BEND_RLF_NONE;
+            bool persisted = echo.at("type").get<int>() == expected_type;
+            if (enabled && bend_relief_uses_dimensions(relief_code))
+                persisted = persisted &&
+                            echo.at("depth_type").get<int>() == PRO_BEND_RLF_DEPTH_BLIND &&
+                            fabs(echo.at("width_mm").get<double>() - relief_width) <= 1e-6 &&
+                            fabs(echo.at("depth_mm").get<double>() - relief_depth) <= 1e-6;
+            if (!persisted) {
+                ProElementFree(&tree);
+                throw std::runtime_error(
+                    "sheetmetal_bend relief did not persist into the created feature (" +
+                    std::string(index ? "side2" : "side1") + "): " + echo.dump() + "; requested " +
+                    relief_type + " width=" + std::to_string(relief_width) +
+                    " depth=" + std::to_string(relief_depth));
+            }
+            echo["side"] = index ? "side2" : "side1";
+            sides.push_back(echo);
+        }
+        ProElementFree(&tree);
+        relief_receipt = {{"type", relief_type}, {"sides", sides}};
+        if (bend_relief_uses_dimensions(relief_code)) {
+            relief_receipt["width_mm"] = relief_width;
+            relief_receipt["depth_type"] = "blind";
+            relief_receipt["depth_mm"] = relief_depth;
+        }
+    }
+    const J after_envelope = sheetmetal_bend_envelope((ProSolid)board);
+    J envelope = {{"before", before_envelope}, {"after", after_envelope}};
+    if (before_envelope.at("status") == "measured" && after_envelope.at("status") == "measured") {
+        // The growth tells the caller which way the free side moved without a
+        // second inspection: a fold moves material into a new axis and shortens
+        // the folded length.
+        J growth = J::object();
+        const char *axes[] = {"x", "y", "z"};
+        for (int axis = 0; axis < 3; ++axis) {
+            growth[axes[axis]] = {{"min", after_envelope.at("min")[axis].get<double>() -
+                                              before_envelope.at("min")[axis].get<double>()},
+                                  {"max", after_envelope.at("max")[axis].get<double>() -
+                                              before_envelope.at("max")[axis].get<double>()}};
+        }
+        envelope["growth_mm"] = growth;
+    }
+    J bend_receipt = {{"bend_line_type", "curve"},
+                      {"curves", bend_curves},
+                      {"fixed_side", fixed_side},
+                      {"bend_location", bend_location},
+                      {"direction", direction},
+                      {"angle_deg", angle},
+                      {"angle_type", angle_type},
+                      {"radius_mm", radius},
+                      {"radius_side", radius_side},
+                      {"envelope", envelope},
+                      {"side_semantics",
+                       "fixed_side / bend_location / direction are the native ProBendSide enum; "
+                       "the SDK does not name the physical side, so compare envelope.growth_mm "
+                       "with the intended fold and flip the value when the growth went to the "
+                       "other side"}};
+    if (sketch_feature_id >= 0) {
+        bend_receipt["sketch"] = op.at("sketch");
+        bend_receipt["sketch_feature_id"] = sketch_feature_id;
+        bend_receipt["curves_derived_from_sketch"] = true;
+    }
+    if (surface_id >= 0)
+        bend_receipt["surface_id"] = surface_id;
+    if (!relief_receipt.is_null())
+        bend_receipt["relief"] = relief_receipt;
+    remember(op, f, {{"bend", bend_receipt}});
+    stage_operation_result({{"op", "sheetmetal_bend"}, {"bend", bend_receipt}});
+}
+// FEAT-119 (gap 5.1): the regular rip (Creo Sheetmetal "Regular Rip",
+// PRO_FEAT_RIP + PRO_SMT_RIP_REGULAR). The sketched bend delivered above folds
+// every connected side of its line; the 2026-12-04 P08 rebuild needs a local
+// fold, so the sheet has to be torn along a sketch section first. The documented
+// tree (ProSmtRegularRip.h) is a section reference, the projection normal
+// (ProSmtCutNormDir), the projection side (ProSmtProjDir) and the material
+// direction (ProSketchRipMatSide), plus one selected body. The section is a
+// saved sketch feature because a same-job section regenerates unregenerated in
+// Creo 10 (the bend hit the same boundary), so it is refused by name first.
+static void generic_sheetmetal_rip(const J &op) {
+    if (!op.contains("sketch") || !op.at("sketch").is_string())
+        throw std::runtime_error(
+            "sheetmetal_rip requires sketch (a saved rip-line sketch feature)");
+    const std::string normal_dir = op.value("normal_dir", "green");
+    if (normal_dir != "green" && normal_dir != "white")
+        throw std::runtime_error("sheetmetal_rip normal_dir must be 'green' (driven surface) or "
+                                 "'white' (offset surface); got '" +
+                                 normal_dir + "'");
+    const std::string projection = op.value("projection", "one");
+    if (projection != "one" && projection != "two")
+        throw std::runtime_error(
+            "sheetmetal_rip projection must be 'one' or 'two' (ProSmtProjDir); 'both' is "
+            "refused because the 2026-12-04 Creo 10 probe created the rip but regenerated it "
+            "unregenerated (status 6), while 'one' regenerated on the same section; got '" +
+            projection + "'");
+    const std::string material_side = op.value("material_side", "one");
+    if (material_side != "one" && material_side != "two")
+        throw std::runtime_error(
+            "sheetmetal_rip material_side must be 'one' or 'two' (ProSketchRipMatSide); got '" +
+            material_side + "'");
+    ProFeature sketch_f = feature(op.at("sketch"));
+    ProFeattype sketch_type = PRO_FEAT_CURVE;
+    CK(ProFeatureTypeGet(&sketch_f, &sketch_type));
+    if (sketch_type != PRO_FEAT_CURVE)
+        throw std::runtime_error("sheetmetal_rip sketch must name a sketch feature, not " +
+                                 std::string(type_name(sketch_type)));
+    if (created_this_job(op.at("sketch").get<std::string>()))
+        throw std::runtime_error(
+            "sheetmetal_rip cannot consume rip-line sketch '" + op.at("sketch").get<std::string>() +
+            "' created in the same job: Creo 10 creates the rip but regenerates it as "
+            "unregenerated while the section exists only in the current session. Submit the "
+            "sketch in its own job, wait for it to succeed, then submit sheetmetal_rip against "
+            "that saved sketch label in a second job.");
+    // The element tree needs exactly one selected body (ProSmtSplitArea.h note
+    // 6). Omitted, the resolver picks the current default body; an explicit
+    // reference is validated to be a body before a feature exists.
+    ProSelection body_sel = op.contains("body") && op.at("body").is_object()
+                                ? resolve(op.at("body"))
+                                : resolve({{"kind", "body"}});
+    ProModelitem body_item;
+    CK(ProSelectionModelitemGet(body_sel, &body_item));
+    if (body_item.type != PRO_BODY) {
+        ProSelectionFree(&body_sel);
+        throw std::runtime_error("sheetmetal_rip body must resolve to a body item, not " +
+                                 std::string(type_name(body_item.type)));
+    }
+    ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_RIP);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(op.at("label")).c_str());
+    integer(root, PRO_E_SMT_RIP_TYPE, PRO_SMT_RIP_REGULAR);
+    ProSelection sketch_sel = selection(sketch_f.id, PRO_FEATURE);
+    ref(node(root, PRO_E_STD_SECTION), PRO_E_SEC_USE_SKETCH, sketch_sel);
+    ProSelectionFree(&sketch_sel);
+    integer(root, PRO_E_SMT_CUT_NORMAL_DIR,
+            normal_dir == "white" ? PRO_SMT_CUT_DRVSIDE_WHITE : PRO_SMT_CUT_DRVSIDE_GREEN);
+    integer(root, PRO_E_SMT_PROJ_DIR,
+            projection == "two" ? PRO_SMT_PROJ_DIR_TWO : PRO_SMT_PROJ_DIR_ONE);
+    integer(root, PRO_E_STD_MATRLSIDE,
+            material_side == "one" ? PRO_SKETCHRIP_MATSIDE_ONE : PRO_SKETCHRIP_MATSIDE_TWO);
+    ProElement body_element = node(root, PRO_E_BODY);
+    integer(body_element, PRO_E_BODY_USE, PRO_BODY_USE_SELECTED);
+    ref(body_element, PRO_E_BODY_SELECT, body_sel);
+    const int body_id = body_item.id;
+    ProSelectionFree(&body_sel);
+    log("RIP_REQUEST sketch=%s sketch_id=%d normal=%s projection=%s material_side=%s body=%d\n",
+        op.at("sketch").get<std::string>().c_str(), sketch_f.id, normal_dir.c_str(),
+        projection.c_str(), material_side.c_str(), body_id);
+    ProFeature f = create(root);
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    ProElementFree(&root);
+    // A rip removes no material, so the receipt states that explicitly instead
+    // of publishing a geometry delta that would read like a cut.
+    J rip_receipt = {{"rip_type", "regular"},
+                     {"sketch", op.at("sketch")},
+                     {"sketch_feature_id", sketch_f.id},
+                     {"normal_dir", normal_dir},
+                     {"projection", projection},
+                     {"material_side", material_side},
+                     {"body_id", body_id},
+                     {"material_removed", false},
+                     {"note",
+                      "a regular rip tears the sheet along the section without removing "
+                      "material; the section must reach a sheet edge at both ends, and a bend "
+                      "submitted on the torn line regenerates unregenerated (the tear removes "
+                      "the material the bend needs), so a rip is relief rather than a local-bend "
+                      "precursor"}};
+    remember(op, f, {{"rip", rip_receipt}});
+    stage_operation_result({{"op", "sheetmetal_rip"}, {"rip", rip_receipt}});
+}
+
+// FEAT-119 (gap 5.1, local bend): sheet metal split area (Creo "Split Area",
+// PRO_FEAT_DEFORM_AREA). The regular rip above must reach a sheet edge at both
+// ends, so it cannot isolate an interior tab; the split area is the documented
+// route that divides one wall into separate areas (ProSmtSplitArea.h) and is
+// the remaining candidate for a local bend. The tree takes a saved sketch
+// section, the projection normal (ProSmtCutNormDir), the projection side
+// (ProSmtProjDir one/two/both), the area direction (ProSplitAreaMatSide one/two)
+// and exactly one selected body. It is validated before any feature exists.
+static void generic_sheetmetal_split_area(const J &op) {
+    if (!op.contains("sketch") || !op.at("sketch").is_string())
+        throw std::runtime_error(
+            "sheetmetal_split_area requires sketch (a saved split-area sketch feature)");
+    const std::string normal_dir = op.value("normal_dir", "green");
+    if (normal_dir != "green" && normal_dir != "white")
+        throw std::runtime_error(
+            "sheetmetal_split_area normal_dir must be 'green' (driven surface) or 'white' "
+            "(offset surface); got '" +
+            normal_dir + "'");
+    const std::string projection = op.value("projection", "both");
+    if (projection != "one" && projection != "two" && projection != "both")
+        throw std::runtime_error(
+            "sheetmetal_split_area projection must be 'one', 'two' or 'both' (ProSmtProjDir); "
+            "got '" +
+            projection + "'");
+    const std::string material_side = op.value("material_side", "one");
+    if (material_side != "one" && material_side != "two")
+        throw std::runtime_error("sheetmetal_split_area material_side must be 'one' or 'two' "
+                                 "(ProSplitAreaMatSide); got '" +
+                                 material_side + "'");
+    ProFeature sketch_f = feature(op.at("sketch"));
+    ProFeattype sketch_type = PRO_FEAT_CURVE;
+    CK(ProFeatureTypeGet(&sketch_f, &sketch_type));
+    if (sketch_type != PRO_FEAT_CURVE)
+        throw std::runtime_error("sheetmetal_split_area sketch must name a sketch feature, not " +
+                                 std::string(type_name(sketch_type)));
+    if (created_this_job(op.at("sketch").get<std::string>()))
+        throw std::runtime_error(
+            "sheetmetal_split_area cannot consume split-area sketch '" +
+            op.at("sketch").get<std::string>() +
+            "' created in the same job: Creo 10 regenerates a same-job section as unregenerated. "
+            "Submit the sketch in its own job, wait for it to succeed, then submit "
+            "sheetmetal_split_area against that saved sketch label in a second job.");
+    ProSelection body_sel = op.contains("body") && op.at("body").is_object()
+                                ? resolve(op.at("body"))
+                                : resolve({{"kind", "body"}});
+    ProModelitem body_item;
+    CK(ProSelectionModelitemGet(body_sel, &body_item));
+    if (body_item.type != PRO_BODY) {
+        ProSelectionFree(&body_sel);
+        throw std::runtime_error("sheetmetal_split_area body must resolve to a body item, not " +
+                                 std::string(type_name(body_item.type)));
+    }
+    ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DEFORM_AREA);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(op.at("label")).c_str());
+    ProSelection sketch_sel = selection(sketch_f.id, PRO_FEATURE);
+    ref(node(root, PRO_E_STD_SECTION), PRO_E_SEC_USE_SKETCH, sketch_sel);
+    ProSelectionFree(&sketch_sel);
+    integer(root, PRO_E_SMT_CUT_NORMAL_DIR,
+            normal_dir == "white" ? PRO_SMT_CUT_DRVSIDE_WHITE : PRO_SMT_CUT_DRVSIDE_GREEN);
+    integer(root, PRO_E_SMT_PROJ_DIR,
+            projection == "one"   ? PRO_SMT_PROJ_DIR_ONE
+            : projection == "two" ? PRO_SMT_PROJ_DIR_TWO
+                                  : PRO_SMT_PROJ_DIR_BOTH);
+    integer(root, PRO_E_STD_MATRLSIDE,
+            material_side == "one" ? PRO_SPLITAREA_MATSIDE_ONE : PRO_SPLITAREA_MATSIDE_TWO);
+    ProElement body_element = node(root, PRO_E_BODY);
+    integer(body_element, PRO_E_BODY_USE, PRO_BODY_USE_SELECTED);
+    ref(body_element, PRO_E_BODY_SELECT, body_sel);
+    const int body_id = body_item.id;
+    ProSelectionFree(&body_sel);
+    log("SPLIT_AREA_REQUEST sketch=%s sketch_id=%d normal=%s projection=%s material_side=%s "
+        "body=%d\n",
+        op.at("sketch").get<std::string>().c_str(), sketch_f.id, normal_dir.c_str(),
+        projection.c_str(), material_side.c_str(), body_id);
+    ProFeature f = create(root);
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    ProElementFree(&root);
+    J receipt = {{"area_type", "split"},
+                 {"sketch", op.at("sketch")},
+                 {"sketch_feature_id", sketch_f.id},
+                 {"normal_dir", normal_dir},
+                 {"projection", projection},
+                 {"material_side", material_side},
+                 {"body_id", body_id},
+                 {"material_removed", false},
+                 {"note",
+                  "a split area divides the wall's deform areas without removing material; a "
+                  "bend submitted after it is the test of whether the fold became local"}};
+    remember(op, f, {{"split_area", receipt}});
+    stage_operation_result({{"op", "sheetmetal_split_area"}, {"split_area", receipt}});
+}
+
 // DEV-051 T11 / FEAT-014: bend-end relief. The Creo 12.4 SDK exposes one relief
 // compound per bend end (ProSmtFlangeWall.h PRO_E_SMT_BEND_RELIEF_SIDE1/SIDE2)
 // with PRO_BEND_RLF_NONE/RIP/STRETCH/RECTANGULAR/OBROUND/PARAM. Only the pre-T11
@@ -1006,6 +1878,7 @@ static void generic_sheetmetal_unbend(const J &op) {
 // or corner geometry.
 struct FlangeReliefRequest {
     std::string type = "none";
+    int type_code = PRO_BEND_RLF_NONE;
     std::string ends = "both";
     double width = 0;
     double depth = 0;
@@ -1022,24 +1895,32 @@ static FlangeReliefRequest flange_relief_request(const J &op) {
         throw std::runtime_error("relief must be an object");
     request.type = relief.value("type", "none");
     request.ends = relief.value("ends", "both");
-    if (request.type == "none") {
-        if (relief.contains("width") || relief.contains("depth"))
+    request.type_code = bend_relief_type_code(request.type);
+    if (request.type_code < 0)
+        throw std::runtime_error("Unsupported sheetmetal flange relief type: " + request.type +
+                                 " (supported: none, rip, stretch, rectangular, obround)");
+    if (request.type_code == PRO_BEND_RLF_NONE) {
+        if ((relief.contains("width") && !relief.at("width").is_null()) ||
+            (relief.contains("depth") && !relief.at("depth").is_null()))
             throw std::runtime_error("relief type none cannot carry width or depth");
         if (request.ends != "both")
             throw std::runtime_error("relief type none has no ends to select");
         return request;
     }
-    if (request.type != "rectangular")
-        throw std::runtime_error("Unsupported sheetmetal flange relief type: " + request.type +
-                                 " (supported: none, rectangular)");
-    if (!relief.contains("width") || !relief.contains("depth"))
-        throw std::runtime_error("relief type rectangular requires width and depth in model units");
-    request.width = relief.at("width").get<double>();
-    request.depth = relief.at("depth").get<double>();
-    if (!(request.width > 0))
-        throw std::runtime_error("relief width must be greater than zero");
-    if (!(request.depth >= 0))
-        throw std::runtime_error("relief depth must be zero or greater");
+    if (bend_relief_uses_dimensions(request.type_code)) {
+        if (!relief.contains("width") || !relief.contains("depth"))
+            throw std::runtime_error("relief type " + request.type +
+                                     " requires width and depth in model units");
+        request.width = relief.at("width").get<double>();
+        request.depth = relief.at("depth").get<double>();
+        if (!(request.width > 0))
+            throw std::runtime_error("relief width must be greater than zero");
+        if (!(request.depth >= 0))
+            throw std::runtime_error("relief depth must be zero or greater");
+    } else if ((relief.contains("width") && !relief.at("width").is_null()) ||
+               (relief.contains("depth") && !relief.at("depth").is_null())) {
+        throw std::runtime_error("relief type " + request.type + " cannot carry width or depth");
+    }
     if (request.ends == "both")
         request.side1 = request.side2 = true;
     else if (request.ends == "side1")
@@ -1087,54 +1968,17 @@ static FlangeMiterRequest flange_miter_request(const J &op) {
     return request;
 }
 
-static void flange_relief_side(ProElement relief, int side, bool enabled, double width,
-                               double depth) {
-    ProElement item = node(relief, side);
-    integer(item, PRO_E_BEND_RELIEF_TYPE, enabled ? PRO_BEND_RLF_RECTANGULAR : PRO_BEND_RLF_NONE);
-    if (!enabled)
-        return;
-    // SDK note: width and depth type are mandatory for every type except rip, and
-    // blind depth is the only depth value the caller controls. Depth is measured
-    // from the bend edge.
-    real(item, PRO_E_BEND_RELIEF_WIDTH, width);
-    integer(item, PRO_E_BEND_RELIEF_DEPTH_TYPE, PRO_BEND_RLF_DEPTH_BLIND);
-    real(item, PRO_E_BEND_RELIEF_DEPTH, depth);
-}
-
-// DEV-051 T11 2026-10-30: Creo fills every relief element the tree omits with part
-// defaults - the flange_expected.xml probes show PARAM (5) and all-zero values - so a
-// silently reset request would leave a plain wall while the caller still reads
-// "rectangular" from its own request echo. After a successful create the relief
-// section is read back out of the created feature tree: values are recorded and the
-// request-vs-created comparison fails the feature when the written values did not
-// persist. Length type, length and angle are recorded but not asserted; leaving them
-// unset is deliberate and their effective defaults remain an open live question.
-static J flange_relief_side_echo(ProElement relief, int side) {
-    ProElement item = get_path(relief, J::array({side}));
-    int type = -1, depth_type = -1, length_type = -1;
-    double width = 0, depth = 0, length = 0, angle = 0;
-    CK(ProElementIntegerGet(get_path(item, J::array({PRO_E_BEND_RELIEF_TYPE})), nullptr, &type));
-    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_WIDTH})), nullptr, &width));
-    CK(ProElementIntegerGet(get_path(item, J::array({PRO_E_BEND_RELIEF_DEPTH_TYPE})), nullptr,
-                            &depth_type));
-    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_DEPTH})), nullptr, &depth));
-    CK(ProElementIntegerGet(get_path(item, J::array({PRO_E_BEND_RELIEF_LENGTH_TYPE})), nullptr,
-                            &length_type));
-    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_LENGTH})), nullptr, &length));
-    CK(ProElementDoubleGet(get_path(item, J::array({PRO_E_BEND_RELIEF_ANGLE})), nullptr, &angle));
-    return {{"type", type},      {"width_mm", width},          {"depth_type", depth_type},
-            {"depth_mm", depth}, {"length_type", length_type}, {"length_mm", length},
-            {"angle", angle}};
-}
-
 static void flange_relief_expect(const char *name, const J &side, bool enabled,
                                  const FlangeReliefRequest &request) {
-    int expected_type = enabled ? PRO_BEND_RLF_RECTANGULAR : PRO_BEND_RLF_NONE;
+    int expected_type = enabled ? request.type_code : PRO_BEND_RLF_NONE;
     int type = side.at("type").get<int>();
-    if (type == expected_type &&
-        (!enabled || (side.at("depth_type").get<int>() == PRO_BEND_RLF_DEPTH_BLIND &&
-                      fabs(side.at("width_mm").get<double>() - request.width) <= 1e-6 &&
-                      fabs(side.at("depth_mm").get<double>() - request.depth) <= 1e-6)))
+    bool ok = type == expected_type;
+    if (ok && enabled && bend_relief_uses_dimensions(request.type_code)) {
+        ok = side.at("depth_type").get<int>() == PRO_BEND_RLF_DEPTH_BLIND &&
+             fabs(side.at("width_mm").get<double>() - request.width) <= 1e-6 &&
+             fabs(side.at("depth_mm").get<double>() - request.depth) <= 1e-6;
+    }
+    if (ok)
         return;
     throw std::runtime_error(
         "flange relief did not persist into the created feature: " + std::string(name) +
@@ -1142,7 +1986,7 @@ static void flange_relief_expect(const char *name, const J &side, bool enabled,
         " width=" + std::to_string(side.at("width_mm").get<double>()) +
         " depth_type=" + std::to_string(side.at("depth_type").get<int>()) +
         " depth=" + std::to_string(side.at("depth_mm").get<double>()) + "; requested " +
-        (enabled ? "rectangular" : "none") + " width=" + std::to_string(request.width) +
+        (enabled ? request.type : "none") + " width=" + std::to_string(request.width) +
         " depth=" + std::to_string(request.depth));
 }
 
@@ -1199,8 +2043,8 @@ static J flange_relief_record(const J &op, const FlangeReliefRequest &request) {
     for (int index = 0; index < 2; index++) {
         bool enabled = index ? request.side2 : request.side1;
         J row = {{"side", index ? "side2" : "side1"},
-                 {"relief_type", enabled ? "rectangular" : "none"}};
-        if (enabled) {
+                 {"relief_type", enabled ? request.type : "none"}};
+        if (enabled && bend_relief_uses_dimensions(request.type_code)) {
             row["width_mm"] = request.width;
             row["depth_type"] = "blind";
             row["depth_mm"] = request.depth;
@@ -1927,6 +2771,21 @@ static ProSelection resolve_flange_edge(const J &edge_ref) {
 
 static void generic_sheetmetal_flange(const J &input_op) {
     J op = input_op;
+    // MCP-P10-01 direct fix (2026-12-05): a flange whose attachment edge ends
+    // inside the sheet used to trim the adjacent same-side material (live P10:
+    // the Y envelope shrank by 6.35 mm). The native bend-end rip relief keeps
+    // that strip (probe: adjacent_material=status none, envelope 44.65x41x30).
+    // The rip is not free on every shape: a P08 lip whose edge ends in corner
+    // rounds changed volume/surface by ~0.02 % with an eager rip. The fix is
+    // therefore lazy: build the pre-fix no-relief tree first, keep it when the
+    // receipt finds no adjacent loss, and only when loss is detected delete that
+    // feature and rebuild once with rip/both. Explicit relief and
+    // auto_relief=false bypass the probe entirely.
+    const bool auto_relief_requested =
+        (!op.contains("relief") || op.at("relief").is_null()) && op.value("auto_relief", true);
+    bool auto_relief_applied = op.value("_auto_relief_retry", false);
+    if (auto_relief_applied)
+        log("FLANGE_AUTO_RELIEF_RETRY type=rip ends=both\n");
     bool profile_candidate = op.value("op", "") == "sheetmetal_flange_profile";
     J candidate_section;
     if (profile_candidate) {
@@ -2167,9 +3026,11 @@ static void generic_sheetmetal_flange(const J &input_op) {
     integer(root, PRO_E_SMT_WALL_THICKNESS_FLIP, flip_thickness ? PRO_B_TRUE : PRO_B_FALSE);
     log("FLANGE_THICKNESS_FLIP requested=%d\n", flip_thickness ? 1 : 0);
     ProElement relief = node(root, PRO_E_SMT_BEND_RELIEF);
-    flange_relief_side(relief, PRO_E_SMT_BEND_RELIEF_SIDE1, relief_request.side1,
+    flange_relief_side(relief, PRO_E_SMT_BEND_RELIEF_SIDE1,
+                       relief_request.side1 ? relief_request.type_code : PRO_BEND_RLF_NONE,
                        relief_request.width, relief_request.depth);
-    flange_relief_side(relief, PRO_E_SMT_BEND_RELIEF_SIDE2, relief_request.side2,
+    flange_relief_side(relief, PRO_E_SMT_BEND_RELIEF_SIDE2,
+                       relief_request.side2 ? relief_request.type_code : PRO_BEND_RLF_NONE,
                        relief_request.width, relief_request.depth);
     // FEAT-014: the miter section is written only when requested, so a call
     // without miter_cuts keeps the pre-FEAT-014 element tree byte-for-byte.
@@ -2186,8 +3047,10 @@ static void generic_sheetmetal_flange(const J &input_op) {
     }
     ProElement dev = node(root, PRO_E_SMT_DEV_LEN_CALCULATION);
     integer(dev, PRO_E_SMT_DEV_LEN_SOURCE, PRO_DVL_SRC_FEAT_YF_ONLY);
-    real(node(dev, PRO_E_SMT_DEV_LEN_Y_FACTOR), PRO_E_SMT_DEV_LEN_Y_FACTOR_VALUE,
-         op.value("y_factor", 0.5));
+    ProElement y_factor = node(dev, PRO_E_SMT_DEV_LEN_Y_FACTOR);
+    integer(y_factor, PRO_E_SMT_DEV_LEN_Y_FACTOR_TYPE, PRO_FACTOR_Y);
+    real(y_factor, PRO_E_SMT_DEV_LEN_Y_FACTOR_VALUE, op.value("y_factor", 0.5));
+    const J before_envelope = sheetmetal_bend_envelope((ProSolid)board);
     ProFeature f = {};
     try {
         f = create(root);
@@ -2205,6 +3068,49 @@ static void generic_sheetmetal_flange(const J &input_op) {
     // rollback removes it. Healthy features return without staging anything.
     flange_created_feature_evidence(op, f);
     CK(ProElementFree(&root));
+    // MCP-P10-01: publish (and optionally reject) material removed outside the
+    // bend zone. The measurement happens after regeneration, while the created
+    // flange is still in the model; an opted-in rejection lets the job rollback
+    // restore the verified baseline.
+    const J after_envelope = sheetmetal_bend_envelope((ProSolid)board);
+    J adjacent_material =
+        flange_adjacent_material_block(before_envelope, after_envelope, op["radius"].get<double>());
+    extra["adjacent_material"] = adjacent_material;
+    // MCP-P10-01 lazy fallback: the no-relief tree is byte-for-byte the old one,
+    // so shapes that never lost material (P08 lips) keep their exact geometry.
+    // Only a measured loss triggers one delete-and-rebuild with rip/both.
+    if (auto_relief_requested && !auto_relief_applied &&
+        adjacent_material.value("status", std::string()) == "detected") {
+        log("FLANGE_AUTO_RELIEF_TRIGGER feature_id=%d axes=%s\n", f.id,
+            adjacent_material["axes"].dump().c_str());
+        delete_feature_quiet(f.id);
+        J retry = op;
+        retry["relief"] = {{"type", "rip"}, {"ends", "both"}};
+        retry["_auto_relief_retry"] = true;
+        generic_sheetmetal_flange(retry);
+        return;
+    }
+    if (adjacent_material.value("status", std::string()) == "detected" &&
+        op.value("reject_adjacent_material_loss", false)) {
+        stage_operation_result({{"flange_adjacent_material", adjacent_material}});
+        throw std::runtime_error(
+            "sheetmetal_flange removed adjacent material outside the bend zone: " +
+            adjacent_material["axes"].dump() +
+            " (threshold_mm=" + adjacent_material["threshold_mm"].dump() +
+            ", sheet_thickness_mm=" + adjacent_material["sheet_thickness_mm"].dump() +
+            ", auto_relief=" + std::string(auto_relief_applied ? "true" : "false") +
+            "). The bend line spans only part of the sheet and Creo trimmed the material on "
+            "the same side of the line; reject_adjacent_material_loss=true rolled the job "
+            "back. " +
+            std::string(auto_relief_applied
+                            ? "The default rip relief was already applied but did not keep this "
+                              "shape; split the adjacent material with sheetmetal_split_area "
+                              "first, or use a local sheetmetal_bend/sheetmetal_flange on a free "
+                              "edge."
+                            : "Set auto_relief=true (default) or pass relief={type:'rip',"
+                              "ends:'both'} to keep the strip; split the adjacent material with "
+                              "sheetmetal_split_area when the relief cannot be used."));
+    }
     // DEV-051 T11 2026-10-30: read the relief section back out of the created feature
     // tree. A silent Creo-side reset to the part defaults would otherwise leave a plain
     // wall while the request echo still says rectangular, so divergence fails here
@@ -2263,12 +3169,68 @@ static void generic_sheetmetal_flange(const J &input_op) {
     extra["flip_input"] = op.value("flip", false);
     if (op.contains("relief") && !op.at("relief").is_null())
         extra["relief"] = flange_relief_record(op, relief_request);
+    if (auto_relief_applied)
+        extra["auto_relief"] = {{"type", "rip"}, {"ends", "both"}};
+    else if (auto_relief_requested)
+        extra["auto_relief"] = {
+            {"type", "none"},
+            {"reason", "no adjacent material loss detected; the verified no-relief tree was kept"}};
     // FEAT-014: the adjacency evidence that the miter request released. It is an
     // operation extra, never a failure block: the wall was created.
     if (!adjacent_allowed.is_null())
         extra["adjacent_bend_ends_allowed"] = adjacent_allowed;
     remember(op, f, extra);
 }
+// MCP-P10-02 direct fix: the bend-with-height route lives after the flange
+// definition so the production source has exactly one flange declaration
+// (source-guard tests slice the real body, not a forward declaration).
+static void bend_height_route_to_flange(const J &op, const J &bend_curves, double angle,
+                                        double radius) {
+    J edge_geometry;
+    std::string problem;
+    try {
+        if (!bend_line_edge_geometry(bend_curves.at(0), op.value("fallback_tolerance_mm", 1e-3),
+                                     edge_geometry, problem))
+            throw std::runtime_error(problem);
+    } catch (const std::exception &error) {
+        throw std::runtime_error(
+            "sheetmetal_bend height route could not match the bend line to exactly one free "
+            "model edge: " +
+            std::string(error.what()) +
+            ". Use one straight curve/sketch line lying exactly on the edge that should carry "
+            "the flange, or call sheetmetal_flange with an explicit edge.");
+    }
+    J flange_op = {{"op", "sheetmetal_flange"},
+                   {"label", op.at("label")},
+                   {"edge", edge_geometry},
+                   {"height", op.at("height")},
+                   {"angle", angle},
+                   {"radius", radius},
+                   {"flip", op.value("fallback_flip", false)},
+                   {"y_factor", op.value("y_factor", 0.5)}};
+    if (op.contains("relief") && !op.at("relief").is_null())
+        flange_op["relief"] = op.at("relief");
+    generic_sheetmetal_flange(flange_op);
+    ProFeature folded = feature(op.at("label"));
+    log("BEND_HEIGHT_ROUTE label=%s edge=%s height_mm=%.6f angle=%.6f radius=%.6f\n",
+        op.at("label").get<std::string>().c_str(), edge_geometry.dump().c_str(),
+        op.at("height").get<double>(), angle, radius);
+    stage_operation_result(
+        {{"op", "sheetmetal_bend"},
+         {"feature", op.at("label")},
+         {"feature_id", folded.id},
+         {"route", "flange_on_free_edge"},
+         {"requested_height_mm", op.at("height")},
+         {"angle_deg", angle},
+         {"radius_mm", radius},
+         {"edge", edge_geometry},
+         {"bend_line_curves", bend_curves},
+         {"note",
+          "MCP-P10-02: the bend line lies on a free model edge, so this operation created the "
+          "verified flange geometry in one call instead of a Bend that Creo 10 leaves "
+          "unregenerated. bend_location/fixed_side/direction do not apply to this route."}});
+}
+
 static void fix_component(ProAsmcomp *c) {
     ProAsmcompconstraint *list = nullptr;
     CK(ProArrayAlloc(1, sizeof(ProAsmcompconstraint), 1, (ProArray *)&list));

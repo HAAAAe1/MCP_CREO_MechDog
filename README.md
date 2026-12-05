@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.58.0
+# MCP_CREO_MechDog 0.59.0
 
-![version](https://img.shields.io/badge/version-0.58.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.59.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.58.0**（2026-12-04 MINOR，公开工具 118，内置种子 12 枚）。本版交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](docs/work-items/FEAT-099.md) 与 [FEAT-101](docs/work-items/FEAT-101.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.58.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.58.0)
+当前正式版 **0.59.0**（2026-12-05 MINOR，公开工具 119，内置种子 12 枚）。本版交付钣金局部折弯与成形加料直接能力（`auto_relief`、`bend.height` 自由边折边、`sheetmetal_attached_wall`）、监视器支架 TXT 反馈收口、三点圆弧与失败诊断、装配级几何审计与 mid-plan `save` 拒绝。[BUG-240](docs/work-items/BUG-240.md) · [BUG-241](docs/work-items/BUG-241.md) · [FEAT-119](docs/work-items/FEAT-119.md) · [FEAT-120](docs/work-items/FEAT-120.md) · [FEAT-121](docs/work-items/FEAT-121.md) · [DEV-078](docs/work-items/DEV-078.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.59.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.59.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

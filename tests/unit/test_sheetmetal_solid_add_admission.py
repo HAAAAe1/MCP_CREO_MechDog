@@ -61,7 +61,13 @@ class SolidAddOnSheetmetalTest(unittest.TestCase):
         # separate body, not attached material - union into the sheetmetal body
         # returns -1 and the reverse union consumes the sheetmetal body.
         self.assertIn("union", problem)
-        self.assertIn("Creo 10 is untested", problem)
+        # MCP-P10-03 (Creo 10.0.0.0, 2026-12-05): thin=2.0 passes admission but
+        # the kernel returns -1, boolean_bodies returns ProSmtedgeContourGet=-8,
+        # and new_body=true yields only a second body. A hybrid is explicit and
+        # must be labelled non-sheetmetal.
+        self.assertIn("Creo 10", problem)
+        self.assertIn("ProSmtedgeContourGet=-8", problem)
+        self.assertIn("non-sheetmetal", problem)
 
     def test_cut_surface_thin_and_new_body_are_not_blocked(self) -> None:
         for operation in (

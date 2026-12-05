@@ -120,6 +120,27 @@ COUNTS_CONVENTION = (
     "and co-circular split circular edges into logical counts."
 )
 
+#: BUG-240: the rules ``merged_counts`` actually applies, published next to the
+#: counts. A cross-software comparison had to guess what was merged and what was
+#: left alone; the tolerances below are the ones the grouping code uses.
+TOPOLOGY_NORMALIZATION_RULES = (
+    "cylindrical faces are grouped when axis direction (|dot| >= 0.99996), radius (1e-4 mm) and "
+    "axis position (1e-4 mm) agree and their axial extents overlap",
+    "circular edges are grouped when circle normal (|dot| >= 0.99996), radius (1e-4 mm) and centre "
+    "(1e-4 mm per component) agree",
+    "every other surface and edge is counted once and is never merged",
+    "seam edges and seam vertices are not filtered: they stay in counts and in the edge/surface "
+    "lists",
+)
+
+#: What the normalized counts still cannot prove. A face-by-face comparison has
+#: to use surface type, area, axis and adjacency instead of totals.
+TOPOLOGY_NORMALIZATION_LIMITATION = (
+    "merged_counts is a logical grouping of Creo's split cylinders and arcs; it is not proven "
+    "equal to another CAD system's topology counts. Compare surface type, area, axis and "
+    "adjacency per face instead of comparing totals."
+)
+
 
 def _vec_norm(v: Any) -> float:
     if not isinstance(v, (list, tuple)) or len(v) != 3:
@@ -391,6 +412,13 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
                 "bounding_box_mm",
                 "bounding_box_source",
                 "bounding_box_status",
+                # FEAT-120: the component behind every envelope extreme and the
+                # envelope/union self-check. The per-component boxes stay in the
+                # full inspection; a summary only carries their counts.
+                "bounding_box_extremes",
+                "envelope_consistency",
+                "native_outline_mm",
+                "outline_vs_tessellation",
                 "legacy_regeneration_outline_mm",
                 "inspection_source",
                 "inspection_available",
@@ -406,10 +434,51 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
     available, state_label = _surface_area_state(state, counts, is_assembly)
     summary["surface_areas_available"] = available
     summary["surface_areas_state"] = state_label
+    component_bounds = state.get("component_bounds")
+    if isinstance(component_bounds, dict):
+        # FEAT-120: the audit's shape without the per-component boxes, so a
+        # summary stays inside the response budget for a 46-instance assembly.
+        summary["component_bounds"] = {
+            key: component_bounds[key]
+            for key in (
+                "source",
+                "applicability",
+                "component_count",
+                "measured_component_count",
+                "truncated",
+            )
+            if key in component_bounds
+        }
+        summary["component_bounds"]["items_hint"] = (
+            "detail='full' returns one bounding_box_mm per component occurrence"
+        )
+    # FEAT-120 range 2: world-space cylinder axes in the full inspection; the
+    # summary keeps only counts so a 46-instance assembly stays inside budget.
+    component_axes = state.get("component_cylindrical_axes")
+    if isinstance(component_axes, dict):
+        summary["component_cylindrical_axes"] = {
+            key: component_axes[key]
+            for key in ("source", "applicability", "axis_count", "returned_count", "truncated")
+            if key in component_axes
+        }
+        summary["component_cylindrical_axes"]["items_hint"] = (
+            "detail='full' returns surface_id, radius_mm, axis_world, origin_mm and span_mm "
+            "per cylinder face"
+        )
     merged = None if is_assembly else _merged_topology_counts(state)
     if merged is not None:
         summary["merged_counts"] = merged
         summary["counts_convention"] = COUNTS_CONVENTION
+        # BUG-240: publish the normalization rules with the counts so a
+        # cross-software report never has to infer what was merged.
+        summary["topology_normalization"] = {
+            "applies_to": "merged_counts",
+            "native_counts_key": "counts",
+            "rules": list(TOPOLOGY_NORMALIZATION_RULES),
+            "seam_edges_filtered": False,
+            "vertices_normalized": False,
+            "limitation": TOPOLOGY_NORMALIZATION_LIMITATION,
+        }
     return assembly_counts_projection(summary)
 
 
@@ -897,6 +966,24 @@ def inspect_page(
             raise ValueError("near spatial filter requires section=" + " or ".join(NEAR_SECTIONS))
         near_point, near_limit = _validate_near(near, max_distance_mm)
     response = model_summary(model)
+    if near_point is not None:
+        # BUG-241 (gap 5.5): an assembly snapshot carries no part-level edge or
+        # surface records, so a proximity query used to answer scanned_total=0
+        # and read as "nothing is near this point". Refuse it and name the
+        # part-level route instead of publishing an empty measurement.
+        inspection = response.get("inspection")
+        model_type = model.get("model_type") or (
+            inspection.get("model_type") if isinstance(inspection, dict) else None
+        )
+        if model_type == "assembly":
+            raise ValueError(
+                "near spatial filter is part-level only: an assembly snapshot has no edge or "
+                "surface records, so it cannot answer a proximity query. Use "
+                "creo_list_components to enumerate the instances, then call "
+                "creo_inspect_model(detail='full', section='edges'|'surfaces', near=[x,y,z]) "
+                "on each part model_id; for the assembly as a whole compare bounding_box_mm "
+                "against the expected extremes."
+            )
     response.update(detail=detail, sections_available=list(SECTIONS), complete=detail == "compact")
     if detail == "compact":
         if serialized_size(response) > RESPONSE_BUDGET:

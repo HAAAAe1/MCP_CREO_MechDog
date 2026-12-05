@@ -47,6 +47,7 @@ import math
 from typing import Any
 
 PLANAR_WALL_OP = "sheetmetal_planar_wall"
+ATTACHED_WALL_OP = "sheetmetal_attached_wall"
 PLANAR_WALL_RESIZE_OP = "resize_sheetmetal_planar_wall"
 SKETCH_SUFFIX = "_sk"
 # A rectangle is four lines with four corners; fewer point dimensions leave the
@@ -80,9 +81,10 @@ def internal_labels(operation: dict[str, Any]) -> tuple[str, ...]:
     A planar wall creates its driving sketch as ``<label>_sk``. That name is a
     real Creo feature name and enters the managed alias table, so it has to take
     part in duplicate, plan-collision and tombstone protection exactly like the
-    label itself.
+    label itself. MCP-P10-03: the attached wall creates the same driving sketch
+    and is protected by the same rule.
     """
-    if operation.get("op") != PLANAR_WALL_OP:
+    if operation.get("op") not in (PLANAR_WALL_OP, ATTACHED_WALL_OP):
         return ()
     label = operation.get("label")
     if not isinstance(label, str) or not label:
@@ -451,14 +453,18 @@ def result_projection(result: dict[str, Any]) -> dict[str, Any]:
     resize = result.get("op") == PLANAR_WALL_RESIZE_OP
     direction = result.get("direction")
     origin, origin_problem = _origin(result)
+    form = result.get("form") if isinstance(result.get("form"), str) else "rectangle"
     projection: dict[str, Any] = {
         "op": result.get("op"),
         "feature": result.get("feature"),
         "feature_id": result.get("feature_id"),
         "sketch": result.get("sketch"),
+        "form": form,
         "length": length,
         "width": width,
         "thickness": thickness,
+        "profile_area_mm2": _number(result, "profile_area_mm2"),
+        "profile_points": result.get("profile_points"),
         "direction": direction,
         "origin": origin,
         "square": bool(length is not None and width is not None and abs(length - width) <= 1e-9),
@@ -531,7 +537,7 @@ def result_projection(result: dict[str, Any]) -> dict[str, Any]:
     dimensions = projection["dimension_count"]
     if not isinstance(dimensions, int) or dimensions < MIN_RECTANGLE_DIMENSIONS:
         problems.append(
-            "the rectangle is not fully dimensioned "
+            "the wall sketch is not fully dimensioned "
             f"({dimensions!r} < {MIN_RECTANGLE_DIMENSIONS} point dimensions)"
         )
     if result.get("op") == PLANAR_WALL_RESIZE_OP and projection["feature_id_unchanged"] is False:
@@ -543,92 +549,191 @@ def result_projection(result: dict[str, Any]) -> dict[str, Any]:
     # A missing or non-finite size is a problem of its own. Skipping the size,
     # gauge and envelope checks when one is absent let a result without any
     # measurement be published as verified (review, 2026-11-04).
-    missing = [
-        name
-        for name, value in (("length", length), ("width", width), ("thickness", thickness))
-        if value is None
-    ]
-    if missing:
-        problems.append(
-            "the native result reports no usable "
-            + ", ".join(missing)
-            + " for the rectangle, so its size, gauge and envelope cannot be judged"
-        )
-    else:
-        volume = projection["volume_mm3"]
-        expected = length * width * thickness
-        if volume is None:
-            problems.append("the native result carries no measured volume")
-        elif abs(float(volume) - expected) > max(
-            ABSOLUTE_VOLUME_TOLERANCE_MM3, abs(expected) * VOLUME_TOLERANCE
+    if form == "polygon":
+        # MCP-P10-04: a polygon wall has no length/width rectangle. Its measured
+        # area and envelope replace the rectangle size and are checked against
+        # the measured volume; the native side already rejects a mismatched
+        # profile envelope before the receipt exists.
+        area = projection["profile_area_mm2"]
+        if area is None or area <= 0:
+            problems.append("the polygon wall reports no positive profile_area_mm2")
+        else:
+            volume = projection["volume_mm3"]
+            expected = area * thickness if thickness is not None else None
+            if volume is None:
+                problems.append("the native result carries no measured volume")
+            elif expected is not None and abs(float(volume) - expected) > max(
+                ABSOLUTE_VOLUME_TOLERANCE_MM3, abs(expected) * VOLUME_TOLERANCE
+            ):
+                problems.append(
+                    f"the measured volume {float(volume):.9f} mm3 does not match "
+                    f"profile_area*thickness = {expected:.9f} mm3"
+                )
+        envelope = projection["envelope"]
+        if not isinstance(envelope, dict) or not all(
+            isinstance(envelope.get(axis), dict) for axis in ("u", "v", "n")
         ):
-            problems.append(
-                f"the measured volume {float(volume):.9f} mm3 does not match "
-                f"length*width*thickness = {expected:.9f} mm3"
-            )
-        measured_thickness = projection["thickness_measured_mm"]
+            problems.append("the polygon wall reports no measured u/v/n envelope")
+        # MCP-P10-04 verification: the receipt's area and envelope must agree
+        # with the polygon it echoes. Trusting profile_area_mm2 alone would let
+        # a wrong area pass the volume check whenever volume was computed from
+        # the same wrong number.
+        points = projection["profile_points"]
+        if not isinstance(points, list) or len(points) < 3:
+            problems.append("the polygon wall carries no usable profile_points")
+        elif area is not None and area > 0:
+            coordinates: list[tuple[float, float]] = []
+            usable = True
+            for index, point in enumerate(points):
+                if (
+                    not isinstance(point, (list, tuple))
+                    or len(point) != 2
+                    or any(
+                        isinstance(item, bool)
+                        or not isinstance(item, (int, float))
+                        or not math.isfinite(float(item))
+                        for item in point
+                    )
+                ):
+                    problems.append(f"the echoed profile_points[{index}] is not a finite [u, v]")
+                    usable = False
+                    break
+                coordinates.append((float(point[0]), float(point[1])))
+            if usable:
+                twice_area = 0.0
+                for index, (u1, v1) in enumerate(coordinates):
+                    u2, v2 = coordinates[(index + 1) % len(coordinates)]
+                    twice_area += u1 * v2 - u2 * v1
+                echoed_area = abs(twice_area) / 2.0
+                if abs(echoed_area - area) > max(1e-6, abs(area) * 1e-9):
+                    problems.append(
+                        f"profile_area_mm2 {area:.9f} does not match the echoed "
+                        f"profile_points area {echoed_area:.9f} mm2"
+                    )
+                us = [point[0] for point in coordinates]
+                vs = [point[1] for point in coordinates]
+                if isinstance(envelope, dict):
+                    for axis, low, high in (("u", min(us), max(us)), ("v", min(vs), max(vs))):
+                        box = envelope.get(axis)
+                        if not isinstance(box, dict):
+                            continue
+                        try:
+                            actual_low, actual_high = float(box["min"]), float(box["max"])
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if abs(actual_low - low) > 1e-3 or abs(actual_high - high) > 1e-3:
+                            problems.append(
+                                f"the polygon envelope {axis}=[{actual_low:.6f}, "
+                                f"{actual_high:.6f}] does not match the echoed points "
+                                f"[{low:.6f}, {high:.6f}] mm"
+                            )
+                    normal = envelope.get("n")
+                    if isinstance(normal, dict) and thickness is not None:
+                        try:
+                            normal_span = float(normal["max"]) - float(normal["min"])
+                        except (KeyError, TypeError, ValueError):
+                            normal_span = None
+                        if normal_span is not None and abs(normal_span - thickness) > 1e-6:
+                            problems.append(
+                                f"the polygon wall spans {normal_span:.9f} mm along the sketch "
+                                f"normal instead of the requested {thickness:.9f} mm"
+                            )
+        # The gauge receipt is shape-independent; a polygon wall must not skip
+        # the same source-aware verdict the rectangle uses.
         if validation is not None:
-            # R03: the receipt's trusted source decides the gauge verdict. The
-            # legacy API boolean is deliberately not required: an SDK without
-            # the body API can still verify from the wall's measured geometry.
-            if measured_thickness is not None and abs(float(measured_thickness) - thickness) > 1e-6:
+            problems.extend(_validation_problems("current plan", validation, thickness))
+    else:
+        missing = [
+            name
+            for name, value in (("length", length), ("width", width), ("thickness", thickness))
+            if value is None
+        ]
+        if missing:
+            problems.append(
+                "the native result reports no usable "
+                + ", ".join(missing)
+                + " for the rectangle, so its size, gauge and envelope cannot be judged"
+            )
+        else:
+            volume = projection["volume_mm3"]
+            expected = length * width * thickness
+            if volume is None:
+                problems.append("the native result carries no measured volume")
+            elif abs(float(volume) - expected) > max(
+                ABSOLUTE_VOLUME_TOLERANCE_MM3, abs(expected) * VOLUME_TOLERANCE
+            ):
+                problems.append(
+                    f"the measured volume {float(volume):.9f} mm3 does not match "
+                    f"length*width*thickness = {expected:.9f} mm3"
+                )
+            measured_thickness = projection["thickness_measured_mm"]
+            if validation is not None:
+                # R03: the receipt's trusted source decides the gauge verdict. The
+                # legacy API boolean is deliberately not required: an SDK without
+                # the body API can still verify from the wall's measured geometry.
+                if (
+                    measured_thickness is not None
+                    and abs(float(measured_thickness) - thickness) > 1e-6
+                ):
+                    problems.append(
+                        f"the wall body carries {float(measured_thickness):.9f} mm instead of the "
+                        f"requested {thickness:.9f} mm"
+                    )
+            elif projection["thickness_verified"] is not True:
+                problems.append(
+                    "the sheetmetal gauge was not read back from the wall body "
+                    f"(thickness_body_code={projection['thickness_body_code']!r})"
+                )
+            elif measured_thickness is None:
+                problems.append("the native result claims a verified gauge without a value")
+            elif abs(float(measured_thickness) - thickness) > 1e-6:
                 problems.append(
                     f"the wall body carries {float(measured_thickness):.9f} mm instead of the "
                     f"requested {thickness:.9f} mm"
                 )
-        elif projection["thickness_verified"] is not True:
-            problems.append(
-                "the sheetmetal gauge was not read back from the wall body "
-                f"(thickness_body_code={projection['thickness_body_code']!r})"
-            )
-        elif measured_thickness is None:
-            problems.append("the native result claims a verified gauge without a value")
-        elif abs(float(measured_thickness) - thickness) > 1e-6:
-            problems.append(
-                f"the wall body carries {float(measured_thickness):.9f} mm instead of the "
-                f"requested {thickness:.9f} mm"
-            )
-        if resize:
-            # The resize re-reads the gauge before editing, so an unreadable
-            # gauge must not fall through as a pass. With a receipt the label
-            # follows its actual context: a wall created in this plan was never
-            # saved and reloaded.
-            loaded = projection["thickness_loaded_mm"]
-            if loaded_validation is not None:
-                if loaded is not None and abs(float(loaded) - thickness) > 1e-6:
+            if resize:
+                # The resize re-reads the gauge before editing, so an unreadable
+                # gauge must not fall through as a pass. With a receipt the label
+                # follows its actual context: a wall created in this plan was never
+                # saved and reloaded.
+                loaded = projection["thickness_loaded_mm"]
+                if loaded_validation is not None:
+                    if loaded is not None and abs(float(loaded) - thickness) > 1e-6:
+                        problems.append(
+                            f"the wall carried {float(loaded):.9f} mm before the resize instead of "
+                            f"the recorded {thickness:.9f} mm"
+                        )
+                elif loaded is None:
                     problems.append(
-                        f"the wall carried {float(loaded):.9f} mm before the resize instead of "
-                        f"the recorded {thickness:.9f} mm"
+                        "the resize result reports no gauge read back from the saved wall "
+                        "(thickness_loaded_mm is missing or not finite)"
                     )
-            elif loaded is None:
-                problems.append(
-                    "the resize result reports no gauge read back from the saved wall "
-                    "(thickness_loaded_mm is missing or not finite)"
+                elif abs(float(loaded) - thickness) > 1e-6:
+                    problems.append(
+                        f"the saved wall carried {float(loaded):.9f} mm instead of the recorded "
+                        f"{thickness:.9f} mm"
+                    )
+            # FEAT-058/R03: a receipt that is present but does not support the
+            # request is a finding of its own. A receipt that is absent belongs to an
+            # older executor and stays governed by the fields above.
+            if validation is not None:
+                problems.extend(_validation_problems("current plan", validation, thickness))
+            if loaded_validation is not None:
+                label = (
+                    "current plan" if loaded_validation["context"] == PLAN_CONTEXT else "saved wall"
                 )
-            elif abs(float(loaded) - thickness) > 1e-6:
-                problems.append(
-                    f"the saved wall carried {float(loaded):.9f} mm instead of the recorded "
-                    f"{thickness:.9f} mm"
-                )
-        # FEAT-058/R03: a receipt that is present but does not support the
-        # request is a finding of its own. A receipt that is absent belongs to an
-        # older executor and stays governed by the fields above.
-        if validation is not None:
-            problems.extend(_validation_problems("current plan", validation, thickness))
-        if loaded_validation is not None:
-            label = "current plan" if loaded_validation["context"] == PLAN_CONTEXT else "saved wall"
-            problems.extend(_validation_problems(label, loaded_validation, thickness))
-        envelope = envelope_problem(
-            projection["frame"],
-            projection["envelope"],
-            length,
-            width,
-            thickness,
-            direction if isinstance(direction, str) else "positive",
-            origin=tuple(origin) if origin else (0.0, 0.0),
-        )
-        if envelope:
-            problems.append(envelope)
+                problems.extend(_validation_problems(label, loaded_validation, thickness))
+            envelope = envelope_problem(
+                projection["frame"],
+                projection["envelope"],
+                length,
+                width,
+                thickness,
+                direction if isinstance(direction, str) else "positive",
+                origin=tuple(origin) if origin else (0.0, 0.0),
+            )
+            if envelope:
+                problems.append(envelope)
     projection["problems"] = problems
     projection["verified"] = not problems
     return projection

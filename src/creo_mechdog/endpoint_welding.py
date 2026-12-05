@@ -37,6 +37,7 @@ import copy
 import math
 from typing import Any
 
+from creo_mechdog import arc_cocircular
 from creo_mechdog.profile_diagnostics import (
     EXACT_TOLERANCE_MM,
     KERNEL_COINCIDENT_TOLERANCE_MM,
@@ -73,16 +74,33 @@ def _distance(a: tuple[float, float], b: tuple[float, float]) -> float:
     return math.dist(a, b)
 
 
-def _endpoints(curves: list) -> list[dict]:
-    """Every weldable endpoint of the expanded profile, in a stable order."""
+def _endpoints(
+    curves: list, overrides: dict[str, dict[str, tuple[float, float]]] | None = None
+) -> list[dict]:
+    """Every weldable endpoint of the expanded profile, in a stable order.
+
+    BUG-241: ``point`` is the endpoint the arc normaliser will really build and
+    ``chain_point`` is the endpoint the caller asked for. They differ when a
+    requested arc endpoint sits a fraction of a micrometre off the declared
+    circle; pairing uses the built point while chain topology keeps the
+    caller's intent, so a neighbour still follows the arc it was drawn against.
+    """
     ends: list[dict] = []
     for index, curve in enumerate(curves):
         if curve.kind not in ("line", "arc"):
             continue
         if curve.start is None or curve.end is None:
             continue
-        ends.append({"curve": index, "end": "start", "point": curve.start})
-        ends.append({"curve": index, "end": "end", "point": curve.end})
+        override = (overrides or {}).get(curve.name, {})
+        for end, point in (("start", curve.start), ("end", curve.end)):
+            ends.append(
+                {
+                    "curve": index,
+                    "end": end,
+                    "point": point,
+                    "chain_point": override.get(end, point),
+                }
+            )
     return ends
 
 
@@ -110,7 +128,7 @@ def _chains(curves: list, ends: list[dict], tolerance: float) -> dict[int, int]:
         for second in ends[i + 1 :]:
             if first["curve"] == second["curve"]:
                 continue
-            if _distance(first["point"], second["point"]) <= tolerance:
+            if _distance(first["chain_point"], second["chain_point"]) <= tolerance:
                 union(first["curve"], second["curve"])
     return {index: find(index) for index in range(len(curves))}
 
@@ -147,11 +165,12 @@ def _plan(
     cluster_tolerance_mm: float | None = None,
     *,
     min_gap_mm: float = ARC_COINCIDENT_TOLERANCE_MM,
+    overrides: dict[str, dict[str, tuple[float, float]]] | None = None,
 ) -> tuple[list, list[dict], list[dict], list[dict]]:
     """The shared candidate/accepted/refused decision used by every entry."""
     tolerance, _source = _effective_cluster_tolerance(cluster_tolerance_mm)
     curves, _names = _expand(entities)
-    ends = _endpoints(curves)
+    ends = _endpoints(curves, overrides)
     # BUG-159: chain through the same near-coincident tolerance used below. With
     # the old 1e-9 exact union each 3.5e-8 mm joint split the contour into a
     # separate chain, so adjacent arcs looked like separate loops.
@@ -177,6 +196,9 @@ def _plan(
                     "end_a": first["end"],
                     "end_b": second["end"],
                     "gap_mm": gap,
+                    # BUG-241: the gap the caller drew, before arc normalization
+                    # moved one of the endpoints onto its declared circle.
+                    "requested_gap_mm": _distance(first["chain_point"], second["chain_point"]),
                     "required_move_mm": gap / 2.0,
                     "entity_a": curves[first["curve"]].name,
                     "entity_b": curves[second["curve"]].name,
@@ -237,7 +259,7 @@ def _closed_chains(ends: list[dict], chain_of: dict[int, int]) -> dict[int, bool
     """Which chains already close on themselves (every endpoint is shared)."""
     points: dict[int, list[tuple[float, float]]] = {}
     for entry in ends:
-        points.setdefault(chain_of[entry["curve"]], []).append(entry["point"])
+        points.setdefault(chain_of[entry["curve"]], []).append(entry["chain_point"])
     closed: dict[int, bool] = {}
     for chain, positions in points.items():
         open_ends = 0
@@ -256,6 +278,7 @@ def weld_eligibility(
     entities: list[dict[str, Any]],
     max_move_mm: float | None = None,
     cluster_tolerance_mm: float | None = None,
+    overrides: dict[str, dict[str, tuple[float, float]]] | None = None,
 ) -> dict[str, Any]:
     """Whether the policy layer can actually deliver what weld/snap promise.
 
@@ -269,8 +292,10 @@ def weld_eligibility(
     kernel owns the answer.
     """
     tolerance, _source = _effective_cluster_tolerance(cluster_tolerance_mm)
-    curves, _candidates, accepted, refused = _plan(entities, max_move_mm, cluster_tolerance_mm)
-    ends = _endpoints(curves)
+    curves, _candidates, accepted, refused = _plan(
+        entities, max_move_mm, cluster_tolerance_mm, overrides=overrides
+    )
+    ends = _endpoints(curves, overrides)
     chain_of = _chains(curves, ends, ARC_COINCIDENT_TOLERANCE_MM)
     closed = _closed_chains(ends, chain_of)
     blocking: list[dict] = []
@@ -702,6 +727,7 @@ def _open_chain_snap_pairs(
     *,
     allow_arc_snap: bool = False,
     min_gap_mm: float = ARC_COINCIDENT_TOLERANCE_MM,
+    overrides: dict[str, dict[str, tuple[float, float]]] | None = None,
 ) -> list[dict]:
     """Select unambiguous open-chain pairs for explicit snap_endpoints requests.
 
@@ -711,7 +737,7 @@ def _open_chain_snap_pairs(
     greedily by smallest gap while refusing any pair that touches an already
     closed contour or exceeds ``max_move_mm``.
     """
-    ends = _endpoints(curves)
+    ends = _endpoints(curves, overrides)
     chain_of = _chains(curves, ends, min_gap_mm)
     closed = _closed_chains(ends, chain_of)
     used: set[tuple[int, str]] = set()
@@ -752,6 +778,9 @@ def prepare_endpoint_weld(
     max_move_mm: float | None = None,
     snap: bool = False,
     cluster_tolerance_mm: float | None = None,
+    overrides: dict[str, dict[str, tuple[float, float]]] | None = None,
+    normalization: dict[str, Any] | None = None,
+    cocircular: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Describe which endpoint pairs may be welded.
 
@@ -766,6 +795,11 @@ def prepare_endpoint_weld(
     largest move the pairs would need, the failure reason and a bounded sample
     of the pairs. ``requested_geometry`` is what the caller sent; the actual
     geometry stays ``None`` until the native solver reports it.
+
+    BUG-241: ``overrides`` carries the endpoints the caller requested for an
+    arc whose normalization moved them onto the declared circle, ``normalization``
+    is that move's own record and ``cocircular`` is the co-circular receipt.
+    ``max_geometry_move_mm`` is the largest move any of the three applied.
     """
     if policy not in POLICIES:
         raise ValueError(f"endpoint_policy must be one of {', '.join(POLICIES)}")
@@ -778,7 +812,7 @@ def prepare_endpoint_weld(
 
     min_gap = EXACT_TOLERANCE_MM if snap else ARC_COINCIDENT_TOLERANCE_MM
     curves, candidates, accepted, refused = _plan(
-        entities, max_move_mm, cluster_tolerance_mm, min_gap_mm=min_gap
+        entities, max_move_mm, cluster_tolerance_mm, min_gap_mm=min_gap, overrides=overrides
     )
 
     receipt: dict[str, Any] = {
@@ -813,6 +847,11 @@ def prepare_endpoint_weld(
         ],
         "requested_geometry": {"entity_count": len(entities), "curve_count": len(curves)},
         "actual_geometry": None,
+        # BUG-241: the two moves that happen outside the endpoint pairing, plus
+        # the largest move any of the three sources applied.
+        "arc_endpoint_normalization": normalization,
+        "cocircular": cocircular,
+        "max_geometry_move_mm": 0.0,
         "note": (
             "Python reports the pairing evidence only; the native solver owns the "
             "coincidence, so applied stays false until the kernel reports it"
@@ -865,6 +904,7 @@ def prepare_endpoint_weld(
             max_move_mm,
             allow_arc_snap=True,
             min_gap_mm=min_gap,
+            overrides=overrides,
         )
         if snap_pairs:
             snapped, applied_pairs, failure = _snap_entities(
@@ -877,6 +917,8 @@ def prepare_endpoint_weld(
             if failure is not None:
                 receipt["snap"]["failure_reason"] = failure
             else:
+                # The rewritten profile no longer carries the requested arc
+                # endpoints, so the residual check pairs the built points.
                 residual_plan = _plan(
                     snapped, max_move_mm, cluster_tolerance_mm, min_gap_mm=min_gap
                 )
@@ -928,10 +970,49 @@ def prepare_endpoint_weld(
         receipt["would_reject"] = True
     else:
         receipt["would_reject"] = False
+    applied_moves = [
+        value
+        for value in (
+            (normalization or {}).get("max_move_mm"),
+            (cocircular or {}).get("max_move_mm") if (cocircular or {}).get("applied") else None,
+            receipt["snap"].get("max_shift_mm"),
+        )
+        if isinstance(value, (int, float))
+    ]
+    receipt["max_geometry_move_mm"] = max(applied_moves) if applied_moves else 0.0
     return receipt
 
 
 SKETCH_OPS = ("sketch", "airfoil_sketch", "update_sketch_geometry")
+
+
+def _endpoint_overrides(
+    operation: dict[str, Any],
+) -> dict[str, dict[str, tuple[float, float]]]:
+    """Requested arc endpoints that arc normalization moved (BUG-241)."""
+    record = operation.get("arc_endpoint_normalization")
+    overrides: dict[str, dict[str, tuple[float, float]]] = {}
+    if not isinstance(record, dict):
+        return overrides
+    for entry in record.get("entities", []):
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("entity")
+        if not isinstance(name, str):
+            continue
+        points: dict[str, tuple[float, float]] = {}
+        for end in ("start", "end"):
+            requested = entry.get(f"requested_{end}")
+            if isinstance(requested, list) and len(requested) == 2:
+                points[end] = (float(requested[0]), float(requested[1]))
+        if points:
+            overrides[name] = points
+    return overrides
+
+
+def _cocircular_bound(max_move_mm: float | None, pair_tolerance_mm: float) -> float:
+    """The caller's own per-endpoint bound, or the pair scale it implies."""
+    return float(max_move_mm) if max_move_mm is not None else float(pair_tolerance_mm)
 
 
 def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -942,6 +1023,13 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
     reports them, while wider pairs and explicitly requested welding keep the
     documented policy behaviour. The receipt itself is published with the job
     result, not here, so the plan payload stays the caller's.
+
+    BUG-241: an arc endpoint the normaliser moved onto its declared circle is
+    paired against the point the caller drew, so a neighbour follows the arc
+    instead of opening a seam nobody can see. With an explicit
+    ``snap_endpoints`` request the near-co-circular arcs are also unified onto
+    one circle first; without it the co-circular plan is reported and nothing
+    moves.
     """
     for operation in operations:
         if operation.get("op") not in SKETCH_OPS:
@@ -950,21 +1038,54 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
         snap = bool(operation.get("snap_endpoints"))
         cluster_tol = operation.get("closure_tolerance_mm")
         max_move = operation.get("max_endpoint_move_mm")
-        if policy == "report" and not snap:
+        entities = operation.get("entities", [])
+        overrides = _endpoint_overrides(operation)
+        normalization = operation.get("arc_endpoint_normalization")
+        micro_default = policy == "report" and not snap
+        if micro_default:
+            pair_tolerance = max(
+                float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM,
+                AUTO_MICRO_GAP_SNAP_MM,
+            )
+        else:
+            # BUG-228: when a caller explicitly opts into snap_endpoints with
+            # max_endpoint_move_mm and omits closure_tolerance_mm, search for
+            # pairs up to 2 * max_endpoint_move_mm so seams wider than 1e-4 mm
+            # (such as ~0.005 mm arc-arc offset tips) are actually candidates.
+            if snap and cluster_tol is None and max_move is not None:
+                cluster_tol = max(CLUSTER_TOLERANCE_MM, 2.0 * float(max_move))
+            pair_tolerance = float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM
+        cocircular: dict[str, Any] | None = None
+        if isinstance(entities, list) and entities:
+            bound = _cocircular_bound(max_move, pair_tolerance)
+            if snap:
+                rewritten, cocircular = arc_cocircular.apply(entities, bound)
+                if cocircular["applied"]:
+                    operation["entities"] = entities = rewritten
+                    moved = {
+                        name for cluster in cocircular["clusters"] for name in cluster["members"]
+                    }
+                    overrides = {
+                        name: value for name, value in overrides.items() if name not in moved
+                    }
+            else:
+                cocircular = arc_cocircular.plan(entities, bound)
+            operation["cocircular_receipt"] = cocircular
+        if micro_default:
             # Feedback 2026-12-03 S6: close sub-micrometre seams even when the
             # caller left snapping off. Without this, a 2.58e-7 mm gap passed
             # the 1e-4 closure scale untouched and the native sketch refused the
             # profile. Only reports/rewrites joins inside the 1e-3 mm bound; a
             # failed rewrite (e.g. arc-arc) leaves the request unchanged.
             micro = prepare_endpoint_weld(
-                operation.get("entities", []),
+                entities,
                 policy="report",
                 max_move_mm=max_move,
                 snap=True,
-                cluster_tolerance_mm=max(
-                    float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM,
-                    AUTO_MICRO_GAP_SNAP_MM,
-                ),
+                cluster_tolerance_mm=pair_tolerance,
+                overrides=overrides,
+                normalization=normalization,
+                cocircular=cocircular,
             )
             micro_snapped = micro.pop("_snapped_entities", None)
             micro_failure = (micro.get("snap") or {}).get("failure_reason")
@@ -981,24 +1102,19 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                 operation["endpoint_weld_eligibility"] = weld_eligibility(
                     operation.get("entities", []),
                     max_move,
-                    cluster_tolerance_mm=max(
-                        float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM,
-                        AUTO_MICRO_GAP_SNAP_MM,
-                    ),
+                    cluster_tolerance_mm=pair_tolerance,
+                    overrides=overrides,
                 )
             continue
-        # BUG-228: when a caller explicitly opts into snap_endpoints with
-        # max_endpoint_move_mm and omits closure_tolerance_mm, search for pairs
-        # up to 2 * max_endpoint_move_mm so seams wider than 1e-4 mm (such as
-        # ~0.005 mm arc-arc offset tips) are actually candidates for snapping.
-        if snap and cluster_tol is None and max_move is not None:
-            cluster_tol = max(CLUSTER_TOLERANCE_MM, 2.0 * float(max_move))
         receipt = prepare_endpoint_weld(
-            operation.get("entities", []),
+            entities,
             policy=policy,
             max_move_mm=max_move,
             snap=snap,
             cluster_tolerance_mm=cluster_tol,
+            overrides=overrides,
+            normalization=normalization,
+            cocircular=cocircular,
         )
         snapped = receipt.pop("_snapped_entities", None)
         # FEAT-039: the same qualification the admission message quotes decides
@@ -1007,6 +1123,7 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
             operation.get("entities", []),
             operation.get("max_endpoint_move_mm"),
             cluster_tolerance_mm=cluster_tol,
+            overrides=overrides,
         )
         snap_failure = (receipt.get("snap") or {}).get("failure_reason")
         if snap and snap_failure:
@@ -1043,12 +1160,12 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
             ):
                 # Native regularisation supports lines. Check the finer explicit
                 # snap scale so an arc seam cannot silently receive an empty plan.
-                entities = operation["entities"]
                 _, candidates, _, _ = _plan(
-                    entities,
+                    operation["entities"],
                     operation.get("max_endpoint_move_mm"),
                     cluster_tol,
                     min_gap_mm=EXACT_TOLERANCE_MM,
+                    overrides=overrides,
                 )
                 if any(not pair["arc_consistent"] for pair in candidates):
                     raise ValueError(
@@ -1089,6 +1206,8 @@ def annotate_result(result: dict[str, Any], operations: list[dict[str, Any]]) ->
             continue
         policy = operation.get("endpoint_policy", "report")
         stored = operation.get("snap_endpoint_receipt")
+        normalization = operation.get("arc_endpoint_normalization")
+        cocircular = operation.get("cocircular_receipt")
         if isinstance(stored, dict):
             receipt = dict(stored)
         else:
@@ -1097,7 +1216,17 @@ def annotate_result(result: dict[str, Any], operations: list[dict[str, Any]]) ->
                 policy=policy,
                 max_move_mm=operation.get("max_endpoint_move_mm"),
                 cluster_tolerance_mm=operation.get("closure_tolerance_mm"),
+                overrides=_endpoint_overrides(operation),
+                normalization=normalization if isinstance(normalization, dict) else None,
+                cocircular=cocircular if isinstance(cocircular, dict) else None,
             )
+        # BUG-241: the arc normalization and co-circular moves are published on
+        # their own keys as well, so a caller reading only the operation record
+        # sees the real maximum move without unpacking the weld receipt.
+        if isinstance(normalization, dict):
+            entry["arc_endpoint_normalization"] = normalization
+        if isinstance(cocircular, dict):
+            entry["arc_cocircular"] = cocircular
         if (
             policy == "report"
             and receipt.get("accepted_pairs", 0) == 0

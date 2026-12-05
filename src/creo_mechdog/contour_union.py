@@ -20,6 +20,23 @@ _POLYGON_TYPES = {"rectangle", "line", "polyline"}
 _EPS = 1e-6
 
 
+def _analysis_entities(entities: list[Any]) -> list[dict[str, Any]] | None:
+    """Raw sketch entities in the form the profile analyzer can read.
+
+    ``submit`` runs this adapter before schema validation, so an arc can still
+    arrive in a robust input form that carries no derived angles yet:
+    ``three_points`` or ``start``/``end`` plus ``center``/``radius``. A copy is
+    validated through the public ``Entity`` union to obtain exactly the geometry
+    the native payload will use, while the caller's request stays untouched. A
+    payload the schema refuses returns None and the operation is left as
+    written; ``validate_operations`` then reports the normal error instead of
+    this optional union step failing first.
+    """
+    from creo_mechdog.schema import normalized_entities
+
+    return normalized_entities(entities)
+
+
 def _pt_dist(a: tuple[float, float], b: tuple[float, float]) -> float:
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -310,8 +327,12 @@ def auto_union_touching_contours(
         if not isinstance(entities, list) or len(entities) < 2:
             out.append(op)
             continue
+        analysis_entities = _analysis_entities(entities)
+        if analysis_entities is None:
+            out.append(op)
+            continue
         tolerance = float(op.get("closure_tolerance_mm") or CLOSURE_TOLERANCE_MM)
-        report = analyze_profile(entities, tolerance)
+        report = analyze_profile(analysis_entities, tolerance)
         if report.get("analysis") != "complete":
             out.append(op)
             continue
@@ -327,7 +348,7 @@ def auto_union_touching_contours(
             out.append(op)
             continue
 
-        polygons = _extract_polygons(entities, tolerance=tolerance)
+        polygons = _extract_polygons(analysis_entities, tolerance=tolerance)
         if polygons is None:
             out.append(op)
             continue

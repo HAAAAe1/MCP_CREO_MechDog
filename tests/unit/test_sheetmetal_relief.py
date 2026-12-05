@@ -57,8 +57,8 @@ CORNER_RELIEF_TYPES = {
     "square": 7,
     "normal": 8,
 }
-SUPPORTED_RELIEF_TYPES = ("none", "rectangular")
-UNSUPPORTED_RELIEF_TYPES = ("rip", "stretch", "obround", "param")
+SUPPORTED_RELIEF_TYPES = ("none", "rip", "stretch", "rectangular", "obround")
+UNSUPPORTED_RELIEF_TYPES = ("param",)
 NOT_IMPLEMENTED_CORNER_RULES = ("corner_relief", "miter_cut", "edge_rip")
 
 # SDK notes 5-7 (ProSmtEditBendRelief.h) restate the relief constraints for the
@@ -585,12 +585,15 @@ class NativeTreeTest(unittest.TestCase):
             self.assertIn(token, self.flange)
 
     def test_default_tree_is_still_none_on_both_ends(self):
-        self.assertIn("PRO_BEND_RLF_NONE", self.side)
-        self.assertIn("enabled ? PRO_BEND_RLF_RECTANGULAR : PRO_BEND_RLF_NONE", self.side)
+        self.assertIn("PRO_BEND_RLF_NONE", self.flange)
+        self.assertIn(
+            "relief_request.side1 ? relief_request.type_code : PRO_BEND_RLF_NONE", self.flange
+        )
 
     def test_rectangular_sets_width_depth_type_and_blind_depth(self):
         for token in (
-            "PRO_BEND_RLF_RECTANGULAR",
+            "PRO_E_BEND_RELIEF_TYPE",
+            "bend_relief_uses_dimensions(type_code)",
             "PRO_E_BEND_RELIEF_WIDTH",
             "PRO_E_BEND_RELIEF_DEPTH_TYPE",
             "PRO_BEND_RLF_DEPTH_BLIND",
@@ -600,9 +603,6 @@ class NativeTreeTest(unittest.TestCase):
 
     def test_unimplemented_shapes_are_absent_from_the_native_tree(self):
         for token in (
-            "PRO_BEND_RLF_RIP",
-            "PRO_BEND_RLF_STRETCH",
-            "PRO_BEND_RLF_OBROUND",
             "PRO_BEND_RLF_PARAM",
             "PRO_BEND_RLF_DEPTH_TAN_TO_BEND",
             "PRO_E_SMT_CORNER_RELIEF",
@@ -1063,7 +1063,7 @@ class NativeReliefEchoTest(unittest.TestCase):
 
     def test_divergence_fails_with_a_named_message(self):
         self.assertIn("did not persist into the created feature", self.expect)
-        self.assertIn("PRO_BEND_RLF_RECTANGULAR", self.expect)
+        self.assertIn("request.type_code", self.expect)
         self.assertIn("PRO_BEND_RLF_NONE", self.expect)
 
     def test_echo_and_log_are_staged_into_the_result(self):
@@ -1104,7 +1104,11 @@ class EditPathTest(unittest.TestCase):
         self.assertIn("relief is not None", self.server)
 
     def test_tool_description_states_the_supported_subset(self):
-        for token in ("'none'|'rectangular'", "Rip/stretch/obround/param", "miter cuts"):
+        for token in (
+            "'none'|'rip'|'stretch'|'rectangular'|'obround'",
+            "param, corner relief",
+            "miter cuts",
+        ):
             self.assertIn(token, self.server)
 
 

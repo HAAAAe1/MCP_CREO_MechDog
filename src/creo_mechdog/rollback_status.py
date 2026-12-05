@@ -47,6 +47,77 @@ ROLLBACK_STATUSES = (
 
 TERMINAL_STATUSES = ("failed", "unknown_outcome")
 
+#: BUG-240: what the delivered native result actually states. ``failed`` means
+#: the executor reported a definite failure (non-zero Toolkit code, a named
+#: failed stage or ``success=false``); ``unknown`` means no such statement
+#: arrived, so the outcome itself is still open. The protective model status is
+#: unchanged by this field - it only separates "the operation failed" from "we
+#: do not know what happened" (2026-12-04 feedback, section 5.4).
+NATIVE_OUTCOME_FAILED = "failed"
+NATIVE_OUTCOME_UNKNOWN = "unknown"
+NATIVE_OUTCOMES = (NATIVE_OUTCOME_FAILED, NATIVE_OUTCOME_UNKNOWN)
+
+#: The recovery route a terminal job with an unverified model state needs. The
+#: wording names the tools and the arguments because the previous message only
+#: said "inspect before recovery", which left the caller to guess that the
+#: baseline is restored through an evidence token rather than by replaying the
+#: failed job.
+RECOVERY_GUIDANCE = (
+    "Do not replay this job. Read the recovery evidence with "
+    'creo_reconcile_model(mode="inspect", live=true) to confirm the saved baseline identity and '
+    "obtain evidence_token, then apply "
+    'creo_reconcile_model(mode="apply", action="restore_baseline", expected_revision=..., '
+    "expected_pending_job_id=..., idempotency_key=...) to return the model to its last saved "
+    "checkpoint. The model stays protected until that succeeds; a read-only query is not gated "
+    "by the protection."
+)
+
+
+def native_outcome(result: Any) -> str:
+    """Whether the delivered native result states a definite failure."""
+    if not isinstance(result, dict):
+        return NATIVE_OUTCOME_UNKNOWN
+    if result.get("success") is True:
+        # A success claim on a terminal job is never a definite statement: the
+        # finalization or the delivery was not confirmed.
+        return NATIVE_OUTCOME_UNKNOWN
+    if result.get("success") is False:
+        return NATIVE_OUTCOME_FAILED
+    stage = result.get("failed_stage")
+    if isinstance(stage, str) and stage:
+        return NATIVE_OUTCOME_FAILED
+    code = result.get("toolkit_code")
+    if type(code) is int and code != 0:
+        return NATIVE_OUTCOME_FAILED
+    return NATIVE_OUTCOME_UNKNOWN
+
+
+def ensure_native_outcome(manifest: dict) -> None:
+    """Stamp ``native_outcome`` and, when needed, ``recovery_guidance``.
+
+    Only failed and unknown-outcome jobs are touched. The guidance is added when
+    the native result states a definite failure while the rollback did not
+    restore the checkpoint, because that is exactly the case where the model
+    state is unverified and the caller needs the reconciliation route spelled
+    out.
+    """
+    if manifest.get("status") not in TERMINAL_STATUSES:
+        return
+    result = manifest.get("result")
+    outcome = native_outcome(result)
+    manifest["native_outcome"] = outcome
+    if not isinstance(result, dict):
+        return
+    result["native_outcome"] = outcome
+    if outcome == NATIVE_OUTCOME_FAILED and result.get("rollback_status") != ROLLBACK_SUCCEEDED:
+        guidance = (
+            "The native executor reported a definite failure, so this job's outcome is not "
+            "unknown; the model is still protected because the rollback to the last saved "
+            f"checkpoint did not complete. {RECOVERY_GUIDANCE}"
+        )
+        manifest["recovery_guidance"] = guidance
+        result["recovery_guidance"] = guidance
+
 
 def derive_rollback_status(result: Any) -> str:
     """Map the native rollback evidence onto the explicit vocabulary."""

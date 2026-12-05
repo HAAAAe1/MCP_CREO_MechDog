@@ -57,6 +57,9 @@
 #include <ProSrfcollection.h>
 #include <ProSmtFlangeWall.h>
 #include <ProSmtFlatWall.h>
+#include <ProSmtBend.h>
+#include <ProSmtRegularRip.h>
+#include <ProSmtSplitArea.h>
 #include <ProRegularUnbend.h>
 #include <ProSmtBendBack.h>
 #include <ProAsmcomp.h>
@@ -902,12 +905,20 @@ static bool assembly_model() {
 struct AssemblyMassScan {
     static constexpr int max_occurrences = 4096;
     static constexpr int max_depth = 32;
+    //: Feedback 2026-12-04 5.9: one record per active occurrence so an
+    //: assembly-level material_query_failed can name the components and the
+    //: density the kernel actually reports for them.
+    static constexpr int max_component_records = 256;
     int occurrences = 0;
     int suppressed = 0;
     int missing_material = 0;
     int unresolved = 0;
+    int with_material = 0;
     bool truncated = false;
+    bool component_records_truncated = false;
     J without_material = J::array();
+    J missing_material_items = J::array();
+    J components = J::array();
     J unresolved_items = J::array();
     J visit_codes = J::array();
 
@@ -931,6 +942,43 @@ struct MaterialScanContext {
 
 static void scan_assembly_materials(ProSolid owner, const std::vector<int> &path, int depth,
                                     AssemblyMassScan &scan);
+
+// Feedback 2026-12-04 5.9: a part's assigned material as the kernel reports it.
+// "has a material" was not checkable before - the receipt only carried a boolean
+// - and a mass_query_failed could not name the density it tried to read. The
+// name and the model-unit density make both verifiable, and density_g_cm3 is
+// filled only when the length and mass units are both known.
+static J material_record(ProSolid solid) {
+    ProMaterial material = {};
+    const ProError material_code = ProMaterialCurrentGet(solid, &material);
+    J record = {{"material_code", (int)material_code},
+                {"name", nullptr},
+                {"density_mass", nullptr},
+                {"density_g_cm3", nullptr},
+                {"density_query_code", nullptr},
+                {"length_unit", nullptr},
+                {"mass_unit", nullptr}};
+    if (material_code != PRO_TK_NO_ERROR)
+        return record;
+    record["name"] = preview_utf8(std::wstring(material.matl_name));
+    ProMaterialProps props = {};
+    const ProError density_code = ProMaterialDataGet(&material, &props);
+    record["density_query_code"] = (int)density_code;
+    if (density_code != PRO_TK_NO_ERROR)
+        return record;
+    record["density_mass"] = props.mass_density;
+    const auto length_unit = inspect_length_units(solid);
+    const auto mass_unit = inspect_mass_unit(solid);
+    record["length_unit"] = preview_utf8(std::wstring(length_unit.length.name));
+    record["mass_unit"] = preview_utf8(std::wstring(mass_unit.unit.name));
+    const auto grams_per_unit = grams_per_mass_unit(mass_unit.unit.name);
+    const auto scale = length_scale_to_mm((ProMdl)solid, length_unit);
+    if (grams_per_unit && scale.known && std::isfinite(props.mass_density) &&
+        props.mass_density > 0.0)
+        record["density_g_cm3"] = props.mass_density * *grams_per_unit * 1000.0 /
+                                  (scale.scale * scale.scale * scale.scale);
+    return record;
+}
 
 static ProError material_scan_callback(ProFeature *feature, ProError status, ProAppData data) {
     auto *context = static_cast<MaterialScanContext *>(data);
@@ -996,10 +1044,25 @@ static ProError material_scan_callback(ProFeature *feature, ProError status, Pro
         scan_assembly_materials((ProSolid)child, occurrence, context->depth + 1, scan);
         return PRO_TK_NO_ERROR;
     }
-    ProMaterial material = {};
-    if (ProMaterialCurrentGet((ProSolid)child, &material) != PRO_TK_NO_ERROR) {
+    J material = material_record((ProSolid)child);
+    J component = {{"occurrence_path", mass_occurrence_json(occurrence)},
+                   {"material", material},
+                   {"model_name", nullptr}};
+    ProName child_name = L"";
+    if (ProMdlNameGet(child, child_name) == PRO_TK_NO_ERROR)
+        component["model_name"] = preview_utf8(std::wstring(child_name));
+    if (material.value("material_code", -1) != PRO_TK_NO_ERROR) {
         scan.missing_material++;
         scan.without_material.push_back(mass_occurrence_json(occurrence));
+        component["state"] = "material_unassigned";
+        scan.missing_material_items.push_back(component);
+    } else {
+        scan.with_material++;
+        component["state"] = "material";
+        if (scan.components.size() < (size_t)AssemblyMassScan::max_component_records)
+            scan.components.push_back(component);
+        else
+            scan.component_records_truncated = true;
     }
     return PRO_TK_NO_ERROR;
 }
@@ -1040,6 +1103,7 @@ static J mass_properties_json(const J &op) {
              {"mass_unavailable_reason", nullptr},
              {"hint", nullptr},
              {"model_type", assembly ? "assembly" : "part"},
+             {"material", nullptr},
              {"component_scan", nullptr},
              {"source", "ProSolidMassPropertyWithDensityGet"}};
     auto length_units = inspect_length_units(board);
@@ -1111,7 +1175,11 @@ static J mass_properties_json(const J &op) {
         scan_assembly_materials((ProSolid)board, std::vector<int>(), 0, scan);
         out["component_scan"] = {{"occurrences", scan.occurrences},
                                  {"suppressed", scan.suppressed},
+                                 {"with_material", scan.with_material},
                                  {"without_material", scan.without_material},
+                                 {"missing_material", scan.missing_material_items},
+                                 {"components", scan.components},
+                                 {"components_truncated", scan.component_records_truncated},
                                  {"unresolved", scan.unresolved_items},
                                  {"truncated", scan.truncated},
                                  {"visit_codes", scan.visit_codes},
@@ -1121,6 +1189,11 @@ static J mass_properties_json(const J &op) {
     // model rather than a hypothesis about it.
     ProMaterial material = {};
     ProError material_code = ProMaterialCurrentGet((ProSolid)board, &material);
+    // Feedback 2026-12-04 5.9: a part publishes its own material name and
+    // density. An assembly's own material is a different object from its
+    // components', so only the per-component records describe an assembly.
+    if (!assembly)
+        out["material"] = material_record((ProSolid)board);
     if (assembly) {
         out["material_assigned"] = scan.complete() && scan.occurrences > 0;
         if (!scan.complete()) {
@@ -1197,11 +1270,47 @@ static J mass_properties_json(const J &op) {
         // FEAT-057: a material exists but the mass still failed, so the receipt
         // must say which link broke instead of repeating "assign a material".
         if (mass_code != PRO_TK_NO_ERROR) {
-            out["mass_unavailable_reason"] = "material_query_failed";
-            out["hint"] = assembly
-                              ? "Creo's assembly mass query failed; check every component "
-                                "material and its density"
-                              : "The model material could not be measured; mass is unavailable";
+            // Feedback 2026-12-04 5.9: the 0.58.0 TXT assembly reported
+            // material_query_failed while every component carried
+            // PTC_SYSTEM_MTRL_PROPS with density 0, and nothing in the receipt
+            // said so. A zero/absent density is a different fix from a failed
+            // kernel query, so it gets its own reason.
+            bool zero_density = false;
+            std::string material_name;
+            if (assembly) {
+                zero_density = scan.with_material > 0 && scan.missing_material == 0 &&
+                               !scan.component_records_truncated;
+                for (auto &component : scan.components) {
+                    J material = component.value("material", J::object());
+                    zero_density = zero_density && !(material.value("density_mass", 0.0) > 0.0);
+                }
+            } else {
+                const J &material = out["material"];
+                zero_density = material.is_object() &&
+                               material.value("material_code", -1) == PRO_TK_NO_ERROR &&
+                               !(material.value("density_mass", 0.0) > 0.0);
+                if (material.contains("name") && material["name"].is_string())
+                    material_name = material["name"].get<std::string>();
+            }
+            if (zero_density) {
+                out["mass_unavailable_reason"] = "material_density_unavailable";
+                out["hint"] =
+                    assembly
+                        ? "Every component carries a material whose density is zero or "
+                          "unreadable (for example the PTC_SYSTEM_MTRL_PROPS placeholder); "
+                          "assign materials with a real density or pass density_g_cm3 for a "
+                          "uniform what-if"
+                        : "The assigned material" +
+                              (material_name.empty() ? std::string() : " '" + material_name + "'") +
+                              " reports zero or unreadable density; assign a material with a "
+                              "real density or pass density_g_cm3 for an explicit what-if";
+            } else {
+                out["mass_unavailable_reason"] = "material_query_failed";
+                out["hint"] = assembly
+                                  ? "Creo's assembly mass query failed; check every component "
+                                    "material and its density"
+                                  : "The model material could not be measured; mass is unavailable";
+            }
         } else if (!grams_per_unit) {
             out["mass_unavailable_reason"] = "unsupported_mass_unit";
             out["hint"] = "The model mass unit is not g, kg or tonne; mass is not converted";
@@ -2133,11 +2242,22 @@ static void set_refs(ProElement e, const J &refs) {
     CK(ProElementReferencesSet(e, values));
     ProArrayFree((ProArray *)&values);
 }
+// FEAT-119: labels created by this worker session. A sheetmetal bend cannot
+// consume a bend-line sketch created in the same job - Creo 10 creates the bend
+// but regenerates it as unregenerated, while the same bend on a saved and
+// reloaded sketch regenerates correctly. The executor refuses that shape by
+// name so the caller gets the two-step route instead of a bare regeneration
+// failure.
+static std::set<std::string> labels_created_this_job;
+static bool created_this_job(const std::string &label) {
+    return labels_created_this_job.count(label) > 0;
+}
 static void remember(const J &op, ProFeature f, J extra = J::object()) {
     std::string label = op.at("label");
     extra["feature_id"] = f.id;
     extra["op"] = op.at("op");
     aliases[label] = extra;
+    labels_created_this_job.insert(label);
 }
 // Dimension and relation edits reshape sketch entities behind the recorded
 // entity payloads; mark every sketch alias so a later byte-identical
@@ -4703,12 +4823,13 @@ static J extrude_depth_report(ProFeature &f, const J &op);
 // being backfilled from op["depth"]. through_all has no finite interval.
 static J cut_geometry_context(const J &op, bool revolve, int direction_sign, double before_volume,
                               double after_volume, double removed, double threshold,
-                              const J &depth_report, ProFeature &sketch_feature) {
+                              const J &depth_report, ProFeature &sketch_feature,
+                              const std::string &applied_direction) {
     J context = {{"status", "no_material_removed"},
                  {"operation", revolve ? "revolve" : "extrude"},
                  {"mode", "cut"},
                  {"sketch", op.at("sketch")},
-                 {"direction", op.value("direction", "positive")},
+                 {"direction", applied_direction},
                  {"direction_sign", direction_sign},
                  {"volume_mm3",
                   {{"before", before_volume},
@@ -5489,6 +5610,45 @@ static void ensure_revolve_sketch_centerline(const J &op, ProFeature &sketch_f) 
     }
 }
 
+// gap 5.8 (BUG-240): the material side along the sketch normal, measured from
+// the regeneration outline in a frame whose third axis is that normal. Datums
+// and curves are excluded so a datum plane's display extent is not mistaken for
+// material. The outline is a box in the requested orientation, so the interval
+// is conservative: it can be larger than the true swept material, but it never
+// reports material on a side where the box has none.
+static bool material_interval_along_normal(const V &origin, const V &normal, double &lo, double &hi,
+                                           ProError &code) {
+    const double length = std::sqrt(dot(normal, normal));
+    if (!std::isfinite(length) || length < 1e-12) {
+        code = PRO_TK_BAD_INPUTS;
+        return false;
+    }
+    const V n = scale(normal, 1.0 / length);
+    const V helper = std::fabs(n[0]) < 0.9 ? V{1, 0, 0} : V{0, 1, 0};
+    V u = cross(helper, n);
+    const double u_length = std::sqrt(dot(u, u));
+    if (!std::isfinite(u_length) || u_length < 1e-12) {
+        code = PRO_TK_BAD_INPUTS;
+        return false;
+    }
+    u = scale(u, 1.0 / u_length);
+    const V v = cross(n, u);
+    ProMatrix frame = {
+        {u[0], u[1], u[2], 0}, {v[0], v[1], v[2], 0}, {n[0], n[1], n[2], 0}, {0, 0, 0, 1}};
+    ProSolidOutlExclTypes excludes[] = {PRO_OUTL_EXC_DATUM_PLANE, PRO_OUTL_EXC_DATUM_POINT,
+                                        PRO_OUTL_EXC_DATUM_CSYS, PRO_OUTL_EXC_DATUM_AXES,
+                                        PRO_OUTL_EXC_ALL_CRVS};
+    Pro3dPnt corners[2] = {};
+    code = ProSolidOutlineCompute((ProSolid)board, frame, excludes, 5, corners);
+    if (code != PRO_TK_NO_ERROR)
+        return false;
+    const double base = dot(origin, n);
+    const double first = corners[0][2] - base, second = corners[1][2] - base;
+    lo = std::min(first, second);
+    hi = std::max(first, second);
+    return true;
+}
+
 static J extrude_or_revolve(const J &op, bool revolve) {
     if (revolve)
         validate_revolve_axis(op);
@@ -5526,6 +5686,56 @@ static J extrude_or_revolve(const J &op, bool revolve) {
     }
     if (direction == "negative")
         sign = -sign;
+    std::string applied_direction = direction;
+    J cut_direction = nullptr;
+    if (!revolve && cut && op.value("into_material", false)) {
+        const J *entry =
+            op["sketch"].is_string() ? alias_entry(op["sketch"].get<std::string>()) : nullptr;
+        auto frame_vector = [](const J &value) {
+            return value.is_array() && value.size() == 3 && value[0].is_number() &&
+                   value[1].is_number() && value[2].is_number();
+        };
+        if (!entry || !entry->is_object() || !entry->contains("origin") ||
+            !entry->contains("normal") || !frame_vector((*entry)["origin"]) ||
+            !frame_vector((*entry)["normal"]))
+            throw std::runtime_error(
+                "INTO_MATERIAL_FRAME_UNAVAILABLE: into_material needs a sketch label whose alias "
+                "records the sketch origin and normal; use an MCP-created sketch or set direction "
+                "explicitly");
+        const V origin = vec((*entry)["origin"]), normal = vec((*entry)["normal"]);
+        double lo = 0.0, hi = 0.0;
+        ProError outline_code = PRO_TK_NO_ERROR;
+        if (!material_interval_along_normal(origin, normal, lo, hi, outline_code))
+            throw std::runtime_error(
+                "INTO_MATERIAL_SOLID_UNAVAILABLE: the existing solid could not be measured along "
+                "the sketch normal (query code " +
+                std::to_string((int)outline_code) +
+                "); set direction explicitly before the first solid exists");
+        // Material wholly on one side picks that side. A plane inside or through
+        // the box picks the side with more material; equal extents keep positive.
+        const double tolerance = 1e-6;
+        int want = 0;
+        if (hi <= tolerance)
+            want = -1;
+        else if (lo >= -tolerance)
+            want = 1;
+        else
+            want = (-lo >= hi) ? -1 : 1;
+        const int normal_sign = entry->value("section_normal_sign", 1);
+        sign = normal_sign * want;
+        applied_direction = want > 0 ? "positive" : "negative";
+        cut_direction = {{"requested_direction", direction},
+                         {"applied_direction", applied_direction},
+                         {"method", "regeneration_outline_along_sketch_normal"},
+                         {"material_interval_mm", {{"min", lo}, {"max", hi}}},
+                         {"query_code", (int)outline_code},
+                         {"basis", "conservative_orientation_box"}};
+        char material_line[256];
+        std::snprintf(material_line, sizeof(material_line),
+                      "INTO_MATERIAL interval=[%.6f,%.6f] applied=%s\n", lo, hi,
+                      applied_direction.c_str());
+        log(material_line);
+    }
     log("DIRECTION_SIGN=%d\n", sign);
     integer(root, PRO_E_STD_DIRECTION, sign > 0 ? 1 : -1);
     if (op.contains("thin")) {
@@ -5665,6 +5875,8 @@ static J extrude_or_revolve(const J &op, bool revolve) {
     }
     remember(op, f);
     J details = {{"feature_id", f.id}};
+    if (!cut_direction.is_null())
+        details["cut_direction"] = cut_direction;
     if (revolve) {
         details["revolve_axis"] =
             revolve_axis_report(op, f, sketch_f, revolve_axis_id, revolve_axis_code);
@@ -5718,8 +5930,9 @@ static J extrude_or_revolve(const J &op, bool revolve) {
         double threshold = std::max(1e-9, fabs(before_volume) * 1e-12);
         if (removed <= threshold) {
             J depth_report = revolve ? J::object() : details["extrude_depth"];
-            J context = cut_geometry_context(op, revolve, sign, before_volume, after_volume,
-                                             removed, threshold, depth_report, sketch_f);
+            J context =
+                cut_geometry_context(op, revolve, sign, before_volume, after_volume, removed,
+                                     threshold, depth_report, sketch_f, applied_direction);
             J staged = has_staged_operation_result ? staged_operation_result : J::object();
             staged["cut_geometry_context"] = context;
             stage_operation_result(staged);
@@ -6434,6 +6647,47 @@ static J extrude_depth_report(ProFeature &f, const J &op) {
                     block["effective_total_depth_mm"] =
                         block["effective_depth_mm"].get<double>() + from_val;
             }
+        }
+        // MCP-P10-05 (2026-12-05): both_sides=true / direction='symmetric' means
+        // depth is the TOTAL span, not depth on each side. Publish the actual
+        // interval on the sketch normal for every blind extrusion so the caller
+        // never has to infer it from a no-material error message.
+        {
+            J span = {{"axis", "sketch_normal"},
+                      {"source", "feature_tree"},
+                      {"start", nullptr},
+                      {"end", nullptr},
+                      {"depth_meaning", "total_span"}};
+            const bool symmetric = type == PRO_EXT_DEPTH_SYMMETRIC;
+            if (type == PRO_EXT_DEPTH_TO_ALL) {
+                span["source"] = "not_applicable";
+                span["depth_meaning"] = "not_applicable";
+                span["reason"] = "through_all_has_no_blind_span";
+            } else if (block["effective_depth_mm"].is_number()) {
+                double value = block["effective_depth_mm"].get<double>();
+                if (symmetric) {
+                    span["start"] = -value / 2.0;
+                    span["end"] = value / 2.0;
+                } else {
+                    const std::string direction = op.value("direction", "positive");
+                    double back = 0.0;
+                    if (block.contains("effective_depth2_mm") &&
+                        block["effective_depth2_mm"].is_number())
+                        back = block["effective_depth2_mm"].get<double>();
+                    if (direction == "negative") {
+                        span["start"] = -value;
+                        span["end"] = back;
+                    } else {
+                        span["start"] = -back;
+                        span["end"] = value;
+                    }
+                    if (back > 0.0)
+                        span["depth_meaning"] = "two_sided_asymmetric";
+                }
+            } else {
+                span["source"] = "unknown";
+            }
+            block["depth_span_mm"] = span;
         }
         if (op.contains("draft_angle") && op["draft_angle"].is_number()) {
             block["requested_draft_angle_deg"] = op["draft_angle"].get<double>();
@@ -8542,6 +8796,8 @@ static void execute_operation_body(const J &op) {
         generic_sheetmetal_wall(op);
     else if (kind == "sheetmetal_planar_wall")
         generic_sheetmetal_planar_wall(op);
+    else if (kind == "sheetmetal_attached_wall")
+        generic_sheetmetal_attached_wall(op);
     else if (kind == "resize_sheetmetal_planar_wall")
         generic_resize_sheetmetal_planar_wall(op);
     else if (kind == "sheetmetal_base_flange")
@@ -8555,6 +8811,12 @@ static void execute_operation_body(const J &op) {
     else if (kind == "sheetmetal_unbend" || kind == "sheetmetal_flat_pattern" ||
              kind == "sheetmetal_bend_back")
         generic_sheetmetal_unbend(op);
+    else if (kind == "sheetmetal_bend")
+        generic_sheetmetal_bend(op);
+    else if (kind == "sheetmetal_rip")
+        generic_sheetmetal_rip(op);
+    else if (kind == "sheetmetal_split_area")
+        generic_sheetmetal_split_area(op);
     else if (kind == "assemble_component")
         assemble_component(op);
     else if (kind == "component_placement" || kind == "component_constraints" ||
@@ -8862,6 +9124,12 @@ static void execute_operation_body(const J &op) {
         }
     }
     if (material_op) {
+        // MCP-P10-06 (2026-12-05): a round/chamfer can be created and healthy
+        // while Creo's mass property still returns the pre-feature volume. Force
+        // a full regeneration before the after-side probe so the delta reflects
+        // the geometry that the created fillet surfaces describe.
+        if (kind == "round" || kind == "chamfer")
+            ProSolidRegenerate((ProSolid)board, PRO_REGEN_FORCE_REGEN);
         // A cut that removes the last solid still measured a real before volume;
         // only a model that never had one stays not_applicable.
         J mat = material_observation_json(material_probe_before, true, probe_volume(),
@@ -8892,8 +9160,32 @@ static void execute_operation_body(const J &op) {
             }
         }
         if (kind == "round") {
-            const J &delta = mat["material_delta_mm3"];
+            J delta = mat["material_delta_mm3"];
             result["volume_delta_mm3"] = delta;
+            // MCP-P10-06: fillet surfaces are proof that material was reshaped.
+            // An effectively unchanged volume beside those surfaces is a stale
+            // mass-property reading, not "neutral" geometry; report it as
+            // unreliable instead of letting a gate conclude the round did
+            // nothing.
+            const int created_surfaces = result.value("created_surface_count", 0);
+            const double created_area = result.value("created_surface_area_mm2", 0.0);
+            if (delta.is_number() && created_surfaces > 0 && created_area >= 1.0 &&
+                std::fabs(delta.get<double>()) < 1e-4) {
+                result["material_measurement"]["status"] = "unreliable";
+                result["material_measurement"]["reason"] =
+                    "round_volume_unchanged_while_fillet_surfaces_exist";
+                result["round_volume_check"] = {
+                    {"status", "unreliable"},
+                    {"created_surface_count", created_surfaces},
+                    {"created_surface_area_mm2", created_area},
+                    {"measured_material_delta_mm3", delta},
+                    {"note",
+                     "the before/after mass-property volumes agree to <1e-4 mm3 while the round "
+                     "created fillet surfaces; material_delta_mm3 is withheld as unknown"}};
+                result["material_delta_mm3"] = nullptr;
+                result["volume_delta_mm3"] = nullptr;
+                delta = nullptr;
+            }
             std::string round_kind = "unknown";
             if (delta.is_number()) {
                 const double dv = delta.get<double>();
@@ -10588,6 +10880,67 @@ static std::string erase_key(const std::wstring &name, const std::string &model_
     return lowered + "|" + erase_family(model_type);
 }
 
+// BUG-240 / gap 5.7: a failed first wall leaves a never-saved model created
+// from this service's template in the session; it then blocks the same name on
+// retry ("New model name already exists in the Creo session"). This profile
+// proves "no geometry": only datum/reference features exist. An explicit
+// allow_empty_managed inspect/apply may erase such a model, and nothing else is
+// widened: a managed model with any non-reference feature stays blocked.
+struct EraseFeatureProfile {
+    int geometry = 0;
+    bool query_ok = true;
+};
+
+static ProError erase_geometry_feat_cb(ProFeature *feature, ProError status, ProAppData data) {
+    auto *profile = static_cast<EraseFeatureProfile *>(data);
+    if (status || !feature) {
+        profile->query_ok = false;
+        return PRO_TK_NO_ERROR;
+    }
+    ProFeattype type;
+    if (ProFeatureTypeGet(feature, &type) != PRO_TK_NO_ERROR) {
+        profile->query_ok = false;
+        return PRO_TK_NO_ERROR;
+    }
+    switch (type) {
+    case PRO_FEAT_DATUM:
+    case PRO_FEAT_DATUM_AXIS:
+    case PRO_FEAT_DATUM_POINT:
+    case PRO_FEAT_CSYS:
+    case PRO_FEAT_ANNOTATION:
+        break;
+    default:
+        ++profile->geometry;
+        break;
+    }
+    return PRO_TK_NO_ERROR;
+}
+
+// A model's own saved file carries its name plus the type and numeric version
+// (``name.prt.2``). Only that name counts as saved since creation; a template
+// copy inherits the template's origin and must not be read as this model's file.
+static bool erase_never_saved(const EraseModel &model) {
+    if (!model.has_origin)
+        return true;
+    std::wstring stem = std::filesystem::path(model.origin).stem().wstring();
+    std::filesystem::path inner(stem);
+    std::wstring extension = inner.extension().wstring();
+    if (_wcsicmp(extension.c_str(), L".prt") == 0 || _wcsicmp(extension.c_str(), L".asm") == 0)
+        stem = inner.stem().wstring();
+    return _wcsicmp(stem.c_str(), model.name.c_str()) != 0;
+}
+
+static bool erase_empty_profile(const EraseModel &model, EraseFeatureProfile &profile) {
+    profile = EraseFeatureProfile();
+    if (model.model_type == "assembly")
+        return false;
+    ProError code =
+        ProSolidFeatVisit((ProSolid)model.mdl, erase_geometry_feat_cb, nullptr, &profile);
+    if (!profile.query_ok)
+        return false;
+    return (code == PRO_TK_NO_ERROR || code == PRO_TK_E_NOT_FOUND) && profile.geometry == 0;
+}
+
 // One dependency enumeration over every session part/assembly: each entry maps
 // a session key to the set of session keys it depends on.
 static std::map<std::string, std::vector<std::string>> session_dependency_graph(
@@ -10710,6 +11063,7 @@ static void session_erase_native(const J &request, J &report) {
 
     J targets = J::array();
     std::vector<const EraseModel *> manifest;
+    const bool allow_empty_managed = choice.value("allow_empty_managed", false);
     for (const auto &target : choice.at("targets")) {
         std::wstring name = wide(target.at("name").get<std::string>());
         std::string model_type = target.value("model_type", "part");
@@ -10721,17 +11075,28 @@ static void session_erase_native(const J &request, J &report) {
         } else {
             int id = -1;
             ProMdlIdGet(model->mdl, &id);
+            EraseFeatureProfile profile;
+            const bool empty_profile = erase_empty_profile(*model, profile);
+            const bool never_saved = erase_never_saved(*model);
+            const bool empty_managed =
+                allow_empty_managed && is_managed(*model) && !model->modified && empty_profile;
             entry.update({
                 {"session_model_id", id},
                 {"origin", model->has_origin ? J(utf8(model->origin)) : J(nullptr)},
                 {"modified", model->modified},
                 {"is_current", current_code ? J(nullptr) : J(model->mdl == current)},
+                {"geometry_feature_count", profile.geometry},
+                {"geometry_feature_count_known", profile.query_ok},
+                {"saved_since_creation", !never_saved},
+                {"empty_managed", empty_managed},
             });
             if (!model->has_origin)
                 entry["blocked"] = {{"reason", "never_saved"},
                                     {"message",
                                      "The model has no saved origin; explicit erase covers "
                                      "saved session objects only"}};
+            else if (empty_managed)
+                manifest.push_back(model);
             else if (model->modified)
                 // BUG-106: the refusal is only half the story. Saving in the
                 // GUI clears the dirty flag, but the inspect/apply cycle then
@@ -10742,12 +11107,22 @@ static void session_erase_native(const J &request, J &report) {
                      "The model has unsaved changes; save it in Creo (File > Save) or "
                      "discard the changes there, then call "
                      "creo_erase_session_models(action='inspect') again and apply the same "
-                     "targets. Erasing does not save or discard for you"}};
+                     "targets. Erasing does not save or discard for you. A managed leftover "
+                     "with no geometry features and no unsaved changes can be erased with "
+                     "allow_empty_managed=true"}};
             else if (is_managed(*model))
-                entry["blocked"] = {{"reason", "managed"},
-                                    {"message",
-                                     "The model belongs to this service's managed output; use "
-                                     "creo_reconcile_model instead of erasing it here"}};
+                entry["blocked"] = {
+                    {"reason", allow_empty_managed ? "managed_not_empty" : "managed"},
+                    {"message",
+                     allow_empty_managed
+                         ? "The model belongs to this service's managed output and contains "
+                           "geometry; allow_empty_managed only covers an unmodified managed "
+                           "model with no geometry features. Use creo_reconcile_model for a "
+                           "managed model with geometry"
+                         : "The model belongs to this service's managed output; use "
+                           "creo_reconcile_model instead of erasing it here. If it is an empty "
+                           "leftover with no geometry features and no unsaved changes, inspect "
+                           "again with allow_empty_managed=true"}};
             else
                 manifest.push_back(model);
         }
@@ -10832,7 +11207,8 @@ static void session_erase_native(const J &request, J &report) {
                     erase_order.push_back({{"name", entry["name"]},
                                            {"model_type", entry["model_type"]},
                                            {"origin", entry["origin"]},
-                                           {"modified", entry["modified"]}});
+                                           {"modified", entry["modified"]},
+                                           {"empty_managed", entry["empty_managed"]}});
         }
         J remaining = J::array();
         for (const auto &model : session) {
@@ -10847,6 +11223,7 @@ static void session_erase_native(const J &request, J &report) {
                 any_blocked = true;
         summary.update({
             {"available", !any_blocked},
+            {"allow_empty_managed", allow_empty_managed},
             {"reason_code", any_blocked ? J("blocked_targets") : J(nullptr)},
             {"erase_order", erase_order},
             {"remaining_after", remaining},
@@ -10881,7 +11258,19 @@ static void session_erase_native(const J &request, J &report) {
                                        "turn; earlier items stay erased"}};
             break;
         }
-        if (model->modified) {
+        EraseFeatureProfile profile;
+        const bool empty_managed_now = allow_empty_managed && item.value("empty_managed", false) &&
+                                       is_managed(*model) && !model->modified &&
+                                       erase_empty_profile(*model, profile);
+        if (allow_empty_managed && item.value("empty_managed", false) && !empty_managed_now) {
+            unconfirmed = {{"name", item.at("name")},
+                           {"stage", "empty_managed_recheck"},
+                           {"message", "The item no longer proves an empty, never-saved managed "
+                                       "model (it now has geometry, was saved, or left the managed "
+                                       "output); it was not erased; earlier items stay erased"}};
+            break;
+        }
+        if (model->modified && !empty_managed_now) {
             unconfirmed = {{"name", item.at("name")},
                            {"stage", "modification_recheck"},
                            {"message", "The item reports unsaved changes now; it was not "
@@ -10897,7 +11286,7 @@ static void session_erase_native(const J &request, J &report) {
                                        "erased"}};
             break;
         }
-        if (is_managed(*model)) {
+        if (is_managed(*model) && !empty_managed_now) {
             unconfirmed = {{"name", item.at("name")},
                            {"stage", "managed_recheck"},
                            {"message", "The item now looks managed by this service; it "
@@ -10936,7 +11325,9 @@ static void session_erase_native(const J &request, J &report) {
             break;
         }
         done.insert(key);
-        erased.push_back({{"name", item.at("name")}, {"model_type", model_type}});
+        erased.push_back({{"name", item.at("name")},
+                          {"model_type", model_type},
+                          {"empty_managed", item.value("empty_managed", false)}});
     }
     SessionInventory after;
     collect_session_models(after);

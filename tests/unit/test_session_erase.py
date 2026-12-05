@@ -183,6 +183,58 @@ class SessionEraseContract(unittest.TestCase):
                 "apply", evidence_token="f" * 32, idempotency_key="replay_key_001"
             )
 
+    def test_empty_managed_flag_is_frozen_into_the_token(self):
+        requests = []
+
+        def inspect_probe(directory, manifest):
+            requests.append(json.loads((directory / "request.json").read_text(encoding="utf-8")))
+            return self._probe_result(_native_summary(True))
+
+        with patch.object(session_erase, "_probe", side_effect=inspect_probe):
+            response = session_erase.erase_session_models(
+                "inspect",
+                [{"name": "COMP", "model_type": "part"}],
+                allow_empty_managed=True,
+            )
+        self.assertTrue(requests[0]["session_erase"]["allow_empty_managed"])
+        self.assertTrue(response["allow_empty_managed"])
+        record = bridge.read_json(
+            self.root / "session_erase" / f"evidence-{response['evidence_token']}.json"
+        )
+        self.assertTrue(record["allow_empty_managed"])
+
+    def test_apply_replays_the_frozen_flag_and_rejects_a_new_one(self):
+        with patch.object(
+            session_erase,
+            "_probe",
+            side_effect=lambda d, m: self._probe_result(_native_summary(True)),
+        ):
+            token = session_erase.erase_session_models(
+                "inspect",
+                [{"name": "COMP", "model_type": "part"}],
+                allow_empty_managed=True,
+            )["evidence_token"]
+        submitted = session_erase.erase_session_models(
+            "apply", evidence_token=token, idempotency_key="empty_managed_1"
+        )
+        request = json.loads(
+            (bridge.job_path(submitted["job_id"]) / "request.json").read_text(encoding="utf-8")
+        )
+        self.assertTrue(request["session_erase"]["allow_empty_managed"])
+        with self.assertRaises(ValueError):
+            session_erase.erase_session_models(
+                "apply",
+                evidence_token=token,
+                idempotency_key="empty_managed_2",
+                allow_empty_managed=True,
+            )
+        with self.assertRaises(ValueError):
+            session_erase.erase_session_models(
+                "inspect",
+                [{"name": "COMP", "model_type": "part"}],
+                allow_empty_managed="yes",
+            )
+
     def test_apply_records_session_change_on_success(self):
         manifest = {
             "job_id": "1" * 32,

@@ -696,6 +696,18 @@ def adapt_region_extrudes(
                 "an earlier sketch operation in this plan"
             )
         _usable_sketch(source, source_label)
+        # BUG-241: this adapter runs before schema validation, so a robust arc
+        # form (three_points, or start/end without angles) has no derived
+        # centre/radius/angles yet and the loop analysis below would raise
+        # KeyError. Analyze the geometry the native payload will use, and let
+        # the derived sketch carry that same geometry. A payload the schema
+        # refuses keeps its original entities here; validate_operations reports
+        # the real error instead of this optional adapter raising first.
+        from creo_mechdog.schema import normalized_entities
+
+        normalized = normalized_entities(source.get("entities"))
+        if normalized is not None:
+            source = {**source, "entities": normalized}
         tolerance = _tolerance(selector)
         closed_chain = selector.get("closed_chain")
         signature = selector.get("signature_yz_mm")

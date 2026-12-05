@@ -89,6 +89,8 @@ SDK 依据：本机 `ProChamfer.h` 声明 `PRO_CHM_D1_X_D2 = 603`，该 schema �
 
 零件和装配的 `bounding_box_mm` 在当前模型坐标系内从裁剪后的实体面网格取边界。旋转装配先把实体面网格变换至装配坐标系再求极值。`bounding_box_source="solid_face_tessellation"`，`bounding_box_status` 披露采样目标弦高，以及 `measured`、`no_solid` 或 `unavailable`。旧快照的历史轮廓保存在 `legacy_regeneration_outline_mm`，用 `creo_refresh_model` 可重新测量。 [FEAT-078](work-items/FEAT-078.md)
 
+装配另外发布几何审计块（零件不发布）：`component_bounds` 给出每个实例的世界包围盒（`feature_id`/`path`/`depth`/`state`/`cylindrical_axis_count`/`bounding_box_mm`，上界 1024 个实例，超出只截断列表并标记 `truncated`）；`bounding_box_extremes` 按轴给出 `min`/`max` 的 `value_mm`、`point_mm`（产生该极值的网格顶点）、`feature_id`、`surface_id` 与 `path`，即"极值点 → 实例 → 面"反查；`component_cylindrical_axes` 给出逐实例世界坐标圆柱面轴（`surface_id`/`radius_mm`/`axis_world` 单位向量/`origin_mm`/`span_mm`/`start_mm`/`end_mm`，每实例 64、全装配 512 条上限）；`envelope_consistency` 比较已发布包络与组件盒并集（`state`=`consistent`/`mismatch`、`max_delta_mm`）；`native_outline_mm` 是内核再生轮廓，`outline_vs_tessellation` 给出它与 tessellated 包络的 `state`/`max_delta_mm`/`tolerance_mm`，用于三口径对照。圆柱面不等于孔，`span_mm` 是该面沿轴的跨距。`creo_inspect_model` 摘要只带 `component_bounds` 与 `component_cylindrical_axes` 的计数与 `items_hint`，逐实例明细用 `detail="full"` 读取。 [FEAT-120](work-items/FEAT-120.md)
+
 ## 启动未就绪与持续不可达（0.45.0）
 
 自动发现会话时，已观察到 Creo 进程且 Toolkit 返回 `-4`（`PRO_TK_E_NOT_FOUND`），`waiting_for_connection` 与 `diagnosis=session_not_ready` 表示协调器会在原连接截止时间内再查。`probe_attempts` 统计已经返回的连接探针。现有进程在原预算内持续查询失败时，`timeout` 附 `stale_session_needs_restart` 和 `last_lookup_failure`。探针自身超时通过 `native.connection_state=probe_timeout` 表示。 [BUG-170](work-items/BUG-170.md)
@@ -137,6 +139,59 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
 ```
 
 它指定展开/折回过程中保持固定的几何；`references` 省略时作用于全部折弯。选中的几何能否真正固定由原生执行器判定，Python 侧不预判。
+
+### 草图折弯与折弯端让空（FEAT-119）
+
+`sheetmetal_bend` 沿一条直线折弯：`sketch`（墙面上已保存的草图，取其直线曲线）或 `curves`（显式直线曲线）；`angle_deg`、`radius`、`angle_type`、`radius_side`、`fixed_side`/`bend_location`/`direction`（`ProBendSide` 的 `one`/`two`/**`both`**）。`y_factor` 强制写入原生 `PRO_E_SMT_DEV_LEN_Y_FACTOR`（默认 `π/4≈0.7854`，对 SolidWorks K=0.5）；该因子控制折弯展开区落在固定侧还是活动侧——`bend_location="one"` 会将整个展开区压到固定侧，使舌片全部悬在折弯下方；`bend_location="two"` 将展开区放在活动侧，折后舌片从板侧自然伸出。一个折弯特征只承载一条直线；两条平行线的实测结果是 `ProFeatureWithoptionsCreate=-1`，多段折弯请拆成多个特征。
+
+`relief` 复用 `sheetmetal_flange` 的折弯端让空契约，支持四种类型：
+
+```json
+{"type": "rectangular", "ends": "both", "width": 2.0, "depth": 2.0}
+{"type": "rip", "ends": "both"}
+{"type": "stretch", "ends": "both"}
+{"type": "obround", "ends": "both", "width": 2.0, "depth": 2.0}
+```
+
+`rectangular` 和 `obround` 需要 `width`/`depth`（模型单位绝对值，不按板厚缩放），`depth` 为盲深；`ends` 可取 `both`/`side1`/`side2`。`rip` 和 `stretch` 仅需 `ends`。执行器在创建后从特征树回读 `PRO_E_SMT_BEND_RELIEF`，两侧让空的 `type`/`depth_type`/`width`/`depth` 必须与请求一致；任一项被 Creo 默认值覆盖就整体回滚。`param`、corner relief 与 edge rip 仍不支持并明确拒绝。
+
+### 常规撕裂（sheetmetal_rip，FEAT-119）
+
+`sheetmetal_rip` 构建 Creo 的 Regular Rip（`PRO_FEAT_RIP` + `PRO_SMT_RIP_REGULAR`）。`sketch` 必须是一个**已保存**的草图特征（与折弯相同，同作业截面会再生 unregenerated，执行器在建特征前拒绝）；`normal_dir` 取 `green`（驱动面法向）或 `white`（偏置面法向），`projection` 取 `one`/`two`，`material_side` 取 `one`/`two`，`body` 省略时选当前默认实体。
+
+```json
+{"op": "sheetmetal_rip", "label": "tear", "sketch": "rip_line",
+ "normal_dir": "green", "projection": "one", "material_side": "one"}
+```
+
+撕裂不切除材料。2026-12-04 Creo 10 实测：120×80×2 壁的全宽截面撕裂后体积 `19200 mm³`、包络 `120×80×2 mm` 不变、保存重载通过。边界：截面两端都必须到达板边界（内部端点截面再生 status 6）；`projection="both"` 同样 unregenerated，已在准入拒绝。由于必须边界到边界，常规撕裂不能隔离内部舌片做局部折弯；局部折弯仍用“边界到达的切除让空 + `sheetmetal_bend`”。
+
+### 分割区域（sheetmetal_split_area，FEAT-119）
+
+`sheetmetal_split_area` 构建 Creo 的 Deform Area（`PRO_FEAT_DEFORM_AREA` + `PRO_SMT_SPLIT_AREA`）。它**不在板上切任何材料**，而是在板的一个区域边界内隔离出一个“可折叠”的子区域，使后续 `sheetmetal_bend` 只作用于这个子区域（局部折弯的前置）。`sketch` 必须是一个**已保存**的草图特征（同作业截面会再生 unregenerated，执行器在建特征前拒绝），其轮廓完全落在板的当前边界内；`normal_dir` 取 `green`（驱动面法向）或 `white`（偏置面法向），`projection` 取 `one`/`two`/**`both`**，`material_side` 取 `one`/`two`。
+
+```json
+{"op": "sheetmetal_split_area", "label": "ear_zone", "sketch": "ear_patch",
+ "normal_dir": "green", "projection": "both", "material_side": "one"}
+```
+
+Creo 10 实测：120×120×2 壁 → `split_area`（X 40..80 矩形，位于板内部）→ 区域内 `sheetmetal_bend`（Y=60、R1、90°、`bend_location="two"`）成功，折叠面全部留在 X 40..80 内；但**折弯线必须严格位于区域内部**（区域边界上的折弯失败，Creo 会把它当作整张面的折弯）。2026-12-04 P08 双竖耳路线确认：每个耳一个 patch，耳间共享边不切材料，后续折弯独立。
+
+### 自定义线轮廓折边（sheetmetal_flange_profile）
+
+`sheetmetal_flange_profile` 在一条自由边上扫掠 2-32 段线段截面；截面从 `[0,0]` 开始、按顺序连续、开放且不自交。截面 **+x 是父墙面法向，+y 在父墙内**：90° 外腿写 `[0,0]→[10,0]`，再折一次唇边写 `[10,0]→[10,10]`。`radius` 是折弯内半径，`flip` 控制截面相对附着面的伸展方向。
+
+```json
+{"op": "sheetmetal_flange_profile", "label": "ear",
+ "edge": {"kind": "edge", "id": 59},
+ "profile": {"entities": [
+   {"type": "line", "name": "leg", "start": [0, 0], "end": [10, 0]},
+   {"type": "line", "name": "lip", "start": [10, 0], "end": [10, 10]}
+ ]},
+ "radius": 1.0, "flip": false}
+```
+
+2026-12-04 Creo 10 实测：200×100×1 壁 + 该 L 截面折后包络 `210×100×11 mm`、体积 `21871.238898 mm³`，`sheetmetal_flat_pattern` 展平 `218.14×100×1 mm`、体积 `21814.159265 mm³`，两次保存重载均通过。当前只准入线段截面；弧段（以及 hem/joggle、该路径上的 relief/miter）未实测，弧段在准入时拒绝。
 
 ## 任意平面 coordinates 标注（FEAT-010 / T04）
 
@@ -394,8 +449,8 @@ CLI 也可读取保存的质量回执或单接缝 `native_result.json`。输入�
 | hole.standard | `{"series":"ISO","size":"M6","thread_depth":8}`：按安装孔表建螺纹孔。此时 `diameter` 可省略（给了必须等于表内名义直径），`depth` 必填，`thread_depth` 必须严格小于钻尖深度且不超表内上限；回执给 `thread_metadata` 与 `thread_metadata_verified`（只有创建后特征树回读一致才为 true），非标准孔回执不变 |
 | draft.surfaces/neutral_plane/pull_direction | surfaces 是裸面引用数组；neutral_plane 和 pull_direction 分别是裸单引用。neutral_plane 优先用 `{kind:"plane",normal,offset}` 或巡检的 `plane`/`surface` 几何 ID；`datum_plane` 的 axis+offset 只在候选唯一时成立，多张平行面会被拒绝并列出候选（BUG-116）。`pull_direction` 省略或为 null 时取中性面法向 |
 | draft.angle/flip | `angle` 为带符号的度数。`flip=false`（默认）沿 Creo 的拔模引用方向，`flip=true` 反向。以底面为中性面且拔模方向指向自由端的外圆柱为例，正角缩小自由端，负角扩大自由端。改变 `flip` 或角度符号均反转锥度。`draft_geometry.effective_flip` 来自原生树，平面引用的 `applied_pull_vector` 给出应用反向设置后的模型坐标向量。基准轴的 `pull_vector` 为轴线几何方向，`applied_pull_vector` 为 null。 |
-| boolean_bodies.targets/tools | 裸 body 引用数组，须明确不同 body ID；不能传特征 ID。巡检可能返回负 body ID，但当前布尔入口不支持把负 ID 作为目标或工具；这不表示巡检记录无效。正 ID 也不保证能把独立实体并入钣金主体：报告方在 Creo 10 对钣金体与实体做双向 union 均遇到原生 `-1` 并回滚，当前未提供钣金体融合能力 |
-| 钣金模型的 extrude/revolve add | 普通 `extrude(mode="add", thin=null, new_body=false)` 在建模前以 `SHEETMETAL_SOLID_ADD_UNSUPPORTED` 拒绝；`new_body=true` 创建的是独立实体，不保证能与钣金主体融合。`thin` 增料与 `revolve` 增料未被该准入规则阻断，但目标 body 与合并结果尚无可靠契约，不能据此视为钣金主体增料 |
+| boolean_bodies.targets/tools | 裸 body 引用数组，须明确不同 body ID；不能传特征 ID。巡检可能返回负 body ID，但当前布尔入口不支持把负 ID 作为目标或工具；这不表示巡检记录无效。正 ID 也不保证能把独立实体并入钣金主体：报告方在 Creo 10 对钣金体与实体做双向 union 均遇到原生 `-1` 并回滚。钣金体加料请走 `sheetmetal_attached_wall`（selected-body Fill 树），不要用布尔体融合 |
+| 钣金模型的 extrude/revolve add | 普通 `extrude(mode="add", thin=null, new_body=false)` 在建模前以 `SHEETMETAL_SOLID_ADD_UNSUPPORTED` 拒绝；`new_body=true` 创建的是独立实体，不保证能与钣金主体融合。**需要向既有钣金体加料时改用 `sheetmetal_attached_wall`**：它走 Fill 树的 selected-body 分支，2026-12-05 Creo 10 实测可把 P10 5.5×6.35×2 凸台并入原 body（体积增量 69.85 mm³、body 数不变、保存重载通过）。`thin` 增料与 `revolve` 增料未被该准入规则阻断，但目标 body 与合并结果尚无可靠契约，不能据此视为钣金主体增料 |
 | solidify.reference | 裸平面/曲面参考，可用已验证平面的 `plane.id` 几何 ID；平面裁剪示例使用 mode=cut，quilt 分支按既有能力限制验收 |
 | surface_fill.sketch | 草图特征标签或特征 ID（字符串或整数），无需 `{kind:...}` 对象 |
 | thicken.reference | 裸 quilt 或 quilt_feature 引用 |
@@ -409,7 +464,12 @@ CLI 也可读取保存的质量回执或单接缝 `native_result.json`。输入�
 | sheetmetal_base_flange.section | 由两条直线组成的开口 90° 折线：`[{"type":"line","start":[u,v,0],"end":[u,v,0]}, {...}]`，必须按给定顺序 end-to-start 连续、两段互相垂直、条数恰为 2；其余条数、非 90° 折角、共线折返与断链在入口（schema）就拒绝。只取两段长度和 90° 折角：第一段是有标签的 `native_planar` 矩形平面壁（同时生成 `<label>_sk`），第二段挂在壁自由端的 90° 法兰（`<label>_leg2`）。因此这是**两个特征**，结果 `composed_features` 逐一列出两者的特征 ID 与参数，不声称单特征基体法兰，也不等价于 0.24.1 反馈里那个中面加厚的原生基体法兰（体积口径不同）。单侧加厚：板沿 +normal 占 0..thickness，折弯腿在板的另一侧；`second_leg_mm` 是自板外表面起算的自由腿长，故原生法兰高 = `second_leg + thickness`；包络为 `first_leg × width × (second_leg + thickness)`，体积上界 = `(first+second)×width×thickness − (1−π/4)((R+t)²−R²)×width`，实测偏离超过 1 mm³ 或 0.5% 即失败。`radius` 为内半径，`k_factor` ∈ (0,1] 且 Y = K·π/2；`origin=[u0,v0]` 与 `sheetmetal_planar_wall` 同义；label ≤ 22 字符（要留出两个后缀）。实测（Creo 12.4.0.0，2026-11-15）：腿 8/12、t=2、宽 20、R=0.7366、K=0.5 得到 770.1858 mm³、包络 8×20×14，与上界差 6.4e-6 mm³，保存重载核验通过 |
 | sheetmetal_unbend/flat_pattern/bend_back.fixed_surface | 裸面引用，如 `{"kind":"surface","id":N}`，取自当前巡检；`references` 省略时作用全部折弯，能否固定由原生执行判定 |
 | sheetmetal_flange.flip_thickness | 布尔值，缺省 false。独立于改变伸展方向的 `flip`，启用后在已实测的直边 90° 法兰上让板厚向首壁自由端以外延伸。以包络、弯曲半径、体积及保存重载回执验证几何。 |
-| sheetmetal_flange.relief | 可选对象 `{type:"none"\|"rectangular", ends:"both"\|"side1"\|"side2", width:>0, depth:>=0}`；省略等于 `none`（两端保持 `PRO_BEND_RLF_NONE`）。宽深是**绝对模型单位**、不按板厚缩放；`rip`/`stretch`/`obround`/`param`、角部释放与边撕裂不支持。这是 **bend-end relief**，不是 corner relief 或斜接，当前未证明能解决角部重叠；传入它也不会跳过 `adjacent_bend_ends` 创建前拒绝。释放是创建期属性，改它要删除/抑制折边后重建，没有就地改释放的入口 |
+| sheetmetal_flange.relief | 可选对象 `{type:"none"\|"rip"\|"stretch"\|"rectangular"\|"obround", ends:"both"\|"side1"\|"side2", width:>0, depth:>=0}`；省略时走 `auto_relief` 探测（见下）。`rectangular`/`obround` 必须给 width 与 depth，`rip`/`stretch`/`none` 不接受尺寸；宽深是**绝对模型单位**、不按板厚缩放。显式 `param`、角部释放与边撕裂（edge rip）不接受。这是 **bend-end relief**，不是 corner relief 或斜接，当前未证明能解决角部重叠；传入它也不会跳过 `adjacent_bend_ends` 创建前拒绝。释放是创建期属性，改它要删除/抑制折边后重建，没有就地改释放的入口 |
+| sheetmetal_flange.auto_relief | 布尔值，缺省 true（MCP-P10-01 直接修复，2026-12-05 实机）。`relief` 省略时先按旧的无释放树建折边；创建后测量材料包络，只有相邻材料确实被裁掉时才删除该特征并用 `{type:"rip", ends:"both"}` 重建一次。P10 缺口底边实测：`adjacent_material.status="none"`、包络保持 `44.65×41×30`；P08 侧唇不触发重试，体积/面积与旧树逐位一致。显式 `relief` 或 `auto_relief=false` 跳过探测与重建 |
+| sheetmetal_flange.reject_adjacent_material_loss | 布尔值，缺省 false。折边创建后原生测量前后材料包络；任一轴收缩超过 `radius + SMT_THICKNESS + 0.05` 时，`aliases.<label>.adjacent_material` 报 `status="detected"`、轴与移出跨度。设 true 时该检出直接失败并由作业回滚。`auto_relief` 已能修复的 P10 形状不会再触发；遇到 rip 也保不住的形状时才用它做硬闸门（MCP-P10-01，2026-12-05 实机） |
+| sheetmetal_bend.height | 可选正数（mm），MCP-P10-02 直接修复。设置后要求折弯线恰为一条直线曲线、其两端点无向唯一匹配一条当前模型自由边；执行器不再创建 Bend，而是在该边上直接生成同角度/同半径的折边（`route="flange_on_free_edge"`），一次调用得到 P10 耳。仅支持 `angle_type="external"`、`radius_side="inside"`；`bend_location/fixed_side/direction` 在该路线不适用。`fallback_flip`（默认 false）控制截面伸展方向，`fallback_tolerance_mm`（默认 1e-3）控制端点匹配容差。不设 height 时保持原 Bend 行为 |
+| sheetmetal_attached_wall | 在**既有**钣金 body 内加一块矩形平面墙/凸台（MCP-P10-03 直接修复；工具 `creo_sheetmetal_attached_wall`，也可在 `creo_execute_plan` 中直接使用）。字段：`label`、`length`、`width`、`thickness`、`plane`、`direction`、`origin=[u0,v0]`（草图局部 mm）、可选 `body_id`（取自 `creo_inspect_model` bodies[]；省略时要求恰有一个有材料的钣金 body）。原生使用 Fill 树的 selected-body 分支（`PRO_E_BODY_USE=PRO_BODY_USE_SELECTED` + `PRO_E_BODY_SELECT`），并入目标 body，不新建 body；墙沿用零件板厚，`thickness` 必须等于实测板厚，原生不写 `SMT_THICKNESS`。回执给 `body_id`、`volume_before/after_mm3`、`volume_added_mm3`、`expected_volume_mm3`、`volume_status`（`verified`/`partial_overlap`）与包络。2026-12-05 Creo 10 实测：P10 5.5×6.35×2 回填凸台一次调用加入，体积增量 69.85 mm³、body 数 1→1、保存重载通过 |
+| sheetmetal_planar_wall.profile | 可选闭合多边形 `[[u,v],…]`（3…200 点，mm；自动闭合，末点不得重复首点，零面积拒绝），与 `length/width` 互斥。原生用闭合多段线建第一壁，按鞋带面积×厚度验证体积，按 profile 的 u/v 范围验证包络；回执 `form="polygon"`、`profile_area_mm2`、`profile_points`。首版不支持孔/多环/自交轮廓，且多边形壁不能被矩形 resize（MCP-P10-04，2026-12-05 实机 P10 轮廓一次建成） |
 | sheetmetal_flange.end_trim_mm | 可选正数（`>0`，上限 100000，布尔拒绝），模型单位；省略时元素树与旧行为逐字一致。**Creo 把它读作「距链端各内缩 setback」还是「自截面起算的壁长」尚未实机确认**，属诊断参数：先在自由壁上用实测体积分类再依赖修剪几何（开发分支未发布） |
 | sheetmetal_flange.miter_cuts | 可选对象 `{width:>0, offset:>=0}`（模型单位，布尔拒绝；`offset` 省略时等于 `width`）。写入折边自身 `PRO_E_SMT_MTR_CUTS` 的 **BLIND（`PRO_DIM_ENTER`）数值**宽度/偏移，创建时由 Creo 切掉墙端与相邻折弯的重叠。**这是 `adjacent_bend_ends` 创建前拒绝的唯一放行方式**：不传 `miter_cuts` 的请求照旧被拒；传入后放行并回显 `miter_cuts` 与放行证据 `adjacent_bend_ends_allowed`。实测（2026-11-06）：GAP 型会被 Creo 重置为 PARAM 且值清 0，故改用 BLIND；四壁盒子四墙均建成并保存重载，但 1 mm 宽度/偏移在自由首壁探针上无可测体积变化，切角量尚未定标 |
 | feature_state.action / targets | `action` ∈ `delete`/`suppress`/`resume`；`targets` 是特征标签或非负特征 ID 的数组，同一批目标必须互不相同。仅用于零件/钣金模型；装配组件走 `creo_remove_component` |
@@ -467,6 +527,23 @@ XZ 的法向是 negative Y，因此 `direction="positive"` 会让实体向更小
 这些集合和坐标包装承载不同的参数含义，不能简单地给所有裸引用增加同一层包装。此修复兼容报告中的轴标签、补齐引用契约，不更改原生执行器或创建额外几何。
 
 实现与当前验收范围见 [BUG-006](archive/work-items/BUG-006.md) 和 [本次证据](validation/BUG-006.md)。
+
+### TXT/SolidWorks 视图 → MCP 草图框架（0.58.0 反馈 7.5）
+
+跨软件 TXT 常用 SolidWorks 的 Top/Front/Right 视图描述草图，而 MCP 主平面有自己的 u/v 与法向。换算助手 `python -m creo_mechdog.sketch_frame_mapping [top|front|right]` 输出下表（`src/creo_mechdog/sketch_frame_mapping.py`）；`map_point()` 与 `extrude_direction()` 给出同一换算，未验证的视图不会被标成实测。
+
+| TXT 视图 | MCP 平面 | u/v（MCP 实测） | 点换算 | TXT 正法向 → MCP `direction` |
+| --- | --- | --- | --- | --- |
+| Top | XZ | `u=+X, v=+Z, normal=-Y` | `u_mcp=+u_txt`, `v_mcp=-v_txt` | TXT 正拉伸沿 +Y，与 MCP 法向相反 → `direction="negative"` |
+| Front | XY | `u=+X, v=+Y, normal=+Z` | 恒等 | TXT 正拉伸 → `direction="positive"` |
+| Right | YZ | `u=+Y, v=+Z, normal=+X` | `u_mcp=-u_txt`, `v_mcp=+v_txt` | TXT 正拉伸 → `direction="positive"` |
+
+Top 视图的 `v_mcp=-v_txt` 来自 2026-12-04 监视器支架实建（P13–P17 首版朝向相反，重建后一致），是唯一实机验证的视图；Front/Right 只按源工具轴定义给出，标为未验证。换算只负责坐标与方向，不改几何：`direction` 的正负仍由调用方决定，或改用下面的高层语义。
+
+`extrude` 新增两个高层方向字段（与 `direction` 同一契约，几何仍由原生确证）：
+
+- `both_sides=true`：等价于 `direction="symmetric"`（`depth` 为总长，两侧各 `depth/2`）；省略 `direction`，显式给 `positive`/`negative` 会拒绝，避免两个入口冲突。原生回执 `extrude_depth.depth_span_mm` 始终给出实际区间（`start`/`end`，沿草图法向，`depth_meaning="total_span"`；通孔标 `not_applicable`），所以“跨了多远”不再靠空切错误反推（MCP-P10-05）。
+- `into_material=true`（仅 `mode="cut"`）：原生在创建切除前沿草图法向测量现有实体的材料区间，自动把方向翻到有材料的一侧，并在操作结果 `cut_direction` 发布 `requested_direction`、`applied_direction` 与 `material_interval_mm`。测量用定向包围盒（排除基准与曲线），区间是保守值；无实体或无法测量时在创建前拒绝并给出查询码。它也是“在面上画草图、往零件里切”的配方；与 `both_sides`、`direction="symmetric"` 互斥。
 
 ## 选择性切除作用域（DEV-081/F08）
 

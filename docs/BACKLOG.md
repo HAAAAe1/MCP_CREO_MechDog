@@ -8,19 +8,19 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **346**（BUG **185**、FEAT **115**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **351**（BUG **187**、FEAT **118**、DEV **46**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 148 |
+| 已有修复但待验收 | 150 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
-| 部分交付，剩余待验收 | 63 |
-| 部分交付，剩余待规划 | 20 |
-| 待规划 | 55 |
+| 部分交付，剩余待验收 | 64 |
+| 部分交付，剩余待规划 | 21 |
+| 待规划 | 56 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
 
@@ -81,6 +81,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-238](work-items/BUG-238.md) | P1 | 已有修复但待验收 | 0.57.0 | `plan_file` 对象包装报 `PLAN_FILE_NOT_ARRAY` 且入口转 `ToolError`、再生失败拼接特征名与原因、`feature_state` 默认 `include_dependencies=true`、`inspect_model(section="features", label=...)`、亚微米圆弧焊接与 panel 多曲线预检；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-239](work-items/BUG-239.md) | P2 | 已有修复但待验收 | 0.57.0 | 原生质量属性 `PRO_MP_DENS_DEFAULT` 失败回退 `ProSolidMassPropertyGet` 并输出完整 `inertia` 张量（`about_cg`/`about_csys`/`principal_moments`/`principal_axes`）；`sweep` 截面坐标系文档化与求解顶点偏差校验（`SWEEP_PROFILE_DEVIATION`）；Creo 10 实机立方体惯性张量（`16.6667 g·mm²`）与 `+Y` 扫描通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [FEAT-117](work-items/FEAT-117.md) | P1 | 已有修复但待验收 | 0.57.0 | 切除作用域 `scope.body_ids` 支持最多 100 实体（`ProElementReferencesSet`/`Get`）；同计划特征级镜像自动展开（含链式镜像）与原生 `quilt_feature` 安全解析、`inspect quilts` 暴露 `id`/`name`；Creo 10 实机多实体切除与特征/曲面镜像通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-240](work-items/BUG-240.md) | P2 | 已有修复但待验收 | 0.59.0 | 依据 [2026-12-04 监视器支架 TXT 建模缺口](validation/2026-12-04_CREO_0.58.0_复杂钣金特征与草图求解及装配验收缺口.md) 修复七项并收口 5.7/5.8/7.5：终态作业区分 `native_outcome` 与 `restore_baseline` 恢复路线；钣金模板/同名残留模型的下一步动作；`no_material_removed` 补方向、深度区间、法向建议与 compact 摘要；质量属性 `diagnosis` 与原生材质/密度/逐实例 `component_materials`；`merged_counts` 拓扑归一化规则；`iso` 导出别名；`startup_owner`。新增 `creo_erase_session_models(allow_empty_managed)` 仅擦除未修改、无几何特征的托管空残留（token 冻结、逐项复验），`ExtrudeOp.both_sides` 与 `into_material`（原生测材料区间后翻转方向并回执 `cut_direction`），以及 `sketch_frame_mapping` 的 TXT→MCP 换算表。单测通过；Creo 10 实机已验证材质/密度（PTC_SYSTEM_MTRL_PROPS 密度 0、46 实例）、`into_material`（移除 785.398163 mm³、`[0,10]`、重载 true）与空托管擦除（默认 `managed`、带标志成功、名称消失，随后同名重建并再次擦除）；待 WorkBuddy 黑盒与 Creo 12.4。 |
+| [FEAT-120](work-items/FEAT-120.md) | P2 | 已有修复但待验收 | 0.59.0 | 装配级几何审计（缺口文档 5.5）四项范围已交付：逐实例世界包围盒 `component_bounds`、极值反查 `bounding_box_extremes`（数值/网格点/实例/`surface_id`）、包络自洽 `envelope_consistency`、世界坐标圆柱面轴 `component_cylindrical_axes`（半径/单位轴/原点/面跨距，逐实例变换，上限 512）与 `native_outline_mm`/`outline_vs_tessellation` 三口径对照；摘要只带计数与极值。Creo 10 实机三实例装配与 46 实例只读反查通过（46 实例发布 205 条轴、未截断，极值仍反查到 76/127/172/175，原生轮廓与 tessellation `consistent`、delta 0.042894 mm）；带孔装配 4 条轴（R5、跨距 6、两个实例原点各自变换正确）、原生轮廓 delta 0；待 WorkBuddy 黑盒与 Creo 9/12.4 复测。 |
 | [FEAT-118](work-items/FEAT-118.md) | P2 | 已有修复但待验收 | 0.57.0 | 对称带拔模自动拆两段拉伸与圆角自交预检（`DRAFT_FILLET_SELF_INTERSECTION`）、同草图相接闭合多边形自动 2D 并集（`contour_union.py`）、轻量 `status` 视图（<1 KB）、`round` 集合链标记 `solving_mode` 及装配副本磁盘口径；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-235](work-items/BUG-235.md) | P2 | 已有修复但待验收 | 0.56.0 | `Arc` 校验对 `start_deg`/`end_deg`/`direction`/`clockwise`/`ccw` 直接建议 `start_angle`/`end_angle`/`dir`，字典 `plane.reference` 报错补充 `"XY"|"XZ"|"YZ" + offset` 快捷写法提示；单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-236](work-items/BUG-236.md) | P3 | 已有修复但待验收 | 0.56.0 | `creo_get_job.sections` 描述明确推荐 `detail="compact", sections=["inspection_summary"]` 精简轮询组合；单测通过，待 WorkBuddy 黑盒验收。 |
@@ -193,7 +195,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-160](work-items/BUG-160.md) | P0 | 已有修复但待验收 | 0.37.0 | 坐标尺寸接受精确 B 样条；不完整分析面积返回 null 并带 `area_status`。实机 4 条闭合 B 样条通过并保存重载。剩：原始模型、Creo 9。 |
 | [BUG-161](work-items/BUG-161.md) | P0 | 已有修复但待验收 | 0.37.0 | 同圆重复边在建特征前明确拒绝（72/90），单边 72 成功并保存重载。剩：原始垫板 116/174、Creo 9。 |
 | [BUG-145](work-items/BUG-145.md) | P1 | 已有修复但待验收 | 0.35.6（修复已交付）；Creo Toolkit 探针与外部宿主未排期 | 真实 Explorer 的 Unicode 路径、清理异常和探针诊断离线验证通过；剩 Creo Toolkit 探针及外部宿主验收。 |
-| [DEV-078](work-items/DEV-078.md) | P2 | 离线完成；实机待样件 | 未排期 | 四边双方向填充、独立角释放/quilt成形、多段flange全部门禁已在 2026-11-08 离线交付并冻结，3031单测与SDK12.4编译通过；2026-11-17 复核无离线剩余。剩余全是真实样件/实机：Offset/PunchDie、格栅实测、保存重载/回滚、Creo9/10、非mm、WorkBuddy。 2026-11-29 派工 D：一体成形实机评估完成（Creo 10/12.4 钣金体 union 均安全回滚拒绝），门禁保持；0.51.1 登记。 |
+| [DEV-078](work-items/DEV-078.md) | P2 | 部分交付，实机待样件 | 0.59.0 | 四边双方向填充、独立角释放/quilt成形、多段flange全部门禁已在 2026-11-08 离线交付并冻结，3031单测与SDK12.4编译通过；2026-11-17 复核无离线剩余。剩余全是真实样件/实机：Offset/PunchDie、格栅实测、保存重载/回滚、Creo9/10、非mm、WorkBuddy。 2026-11-29 派工 D：一体成形实机评估完成（Creo 10/12.4 钣金体 union 均安全回滚拒绝），门禁保持；0.51.1 登记。2026-12-04：`sheetmetal_flange_profile` 以线轮廓 L 截面实机通过并解除门禁（折后 210×100×11、体积 21871.238898 mm³，展平 218.14×100×1、体积 21814.159265 mm³，均重载 true）；弧段在准入拒绝，corner relief/quilt form/fill 门禁不变。 |
 | [BUG-010](BACKLOG_COMPLETED.md#legacy-bug-010) | P1 | 已有修复但待验收 | 未排期 | 视图 scale=2 已有成功证据；位置更新、图纸保存重载/revision 仍未验。 |
 | [BUG-013](work-items/BUG-013.md) | P1 | 已有修复但待验收 | 未排期 | 摘要/分页已有；模型查询精确32KiB及单项超限未验，不能复用 capabilities 结论。 |
 | [BUG-019](work-items/BUG-019.md) | P2 | 部分交付 0.32.0（边与面引用结构预检已实施；公开终验仍缺） | 0.32.0（子项已交付） | 引用语法主线已验；计划/三入口公开终验仍缺，先核真实请求和部署。 |
@@ -331,6 +333,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-052](work-items/FEAT-052.md) | P2 | 部分交付，剩余待验收 | 未排期 | 分族上色主线已实机通过；真实 busy 并发与其余卡内矩阵未验，random/标签键归 FEAT-056。 |
 | [FEAT-053](work-items/FEAT-053.md) | P2 | 部分交付，剩余待验收 | 未排期 | 三点定面与斜面草图已验；约束引用逐条核对未验证，关联 BUG-098 保留。 |
 | [FEAT-058](work-items/FEAT-058.md) | P2 | 已交付 0.12.0/0.15.0/0.16.1/0.17.0/0.18.3 子项；坐标换参/扩展 frame 未排期 | 0.18.3（子项已交付） | H01 非零 `origin` 大跨度 resize 已修复（Creo 12.4 实机 14/14）；坐标换参、板厚回执新诊断、扩展 frame 与非矩形截面留原批未排期。 |
+| [BUG-241](work-items/BUG-241.md) | P2 | 部分交付，剩余待验收 | 0.59.0 | 草图圆弧与失败诊断（缺口文档 5.3/5.5）已交付 Python 侧六项：`Arc.three_points=[start, on_arc, end]` 精确解圆并由 on-arc 点决定短弧/长弧与 `dir`（与端点/角度形式互斥，冲突与共线报错，不静默修复）、失败记录在 compact 结果保留各阶段偏差并由 `failed_operation.geometry_deviation_summary` 给出一行摘要、装配 `near` 查询显式拒绝并给出逐件替代路线、弧归一化实际位移以 `arc_endpoint_normalization` 公示且邻接端点跟随实际建造点、`snap_endpoints=true` 时相邻近共圆弧统一到成员圆并发布逐弧位移（`arc_cocircular`）、parse 与 python 轮廓检查两阶段合并进 `geometry_deviation.stages`（原生未测量时显式 unavailable 而不伪造）；另修复提交前轮廓联合、region 与镜像三个适配器对未派生 `center` 的弧抛 `KeyError`（统一走 `schema.normalized_entities()` 校验副本），三点弧/端点式弧可在实机提交、镜像与 region 切削。单测通过；Creo 10 实机 `tools/test_bug241_three_point_arc.py` 11 项通过（三点弧 D 形体积 `785.3981633988521 mm³`、镜像 `1570.796327000226 mm³`、region 切除后 `14429.2037085784 mm³`、共圆吸附 `applied_cluster_count=1` 且 `max_move_mm=0.000499992 mm`，均重载 true）。剩余：Creo 12.4 复测与 WorkBuddy 黑盒验收。 |
 
 ## 部分交付，剩余待规划
 
@@ -352,6 +355,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-033](work-items/FEAT-033.md) | P1 | 部分交付，剩余待规划 | 未排期（0.19.3 B 批 opt-in 已交付） | small/large 基准已有；`execute_plan(timeout_seconds)` 受控覆盖（60—7200，默认=服务配置）与 job 回执 `timeout_seconds`/`timeout_source`、看门狗按作业预算判定已交付；自动预算公式、阶段耗时公开契约与到期动作仍待规划，不以取消保存重载缩时。 |
 | [FEAT-066](work-items/FEAT-066.md) | P1 | 部分交付，剩余待规划 | 0.23.0（已交付子项） | `b_spline` 精确 NURBS 实体随 0.23.0 发布，Creo 12.4 实机控制点回读偏差 2.6e-31 mm、两截面面积 1058.017278 mm² 对齐独立 de Boor oracle、保存重载一致，`surface_loft` 回归 PASS。剩余 `closed`、`dimensioning="coordinates"`、页面编辑未排期；Creo 10 运行期未验。 |
 | [BUG-120](work-items/BUG-120.md) | P1 | 部分交付 0.31.0（任务 1–4 已交付，任务 5 接缝几何已验） | 0.31.0（本版子项） | 接缝 G1 已达标；实体化主体引用失效，健康相切实体尚未保存。Creo 10 单特征“末端点＋导线”再生失败，真实非圆船体截面映射待验。 |
+| [FEAT-119](work-items/FEAT-119.md) | P2 | 部分交付，剩余待验收（P08/P09 实机闭环；P10-01/02/03 已直接修复） | 0.59.0 | 钣金"沿草图线折弯/折后壁"与成形状态加料能力（缺口文档 5.1/5.2）。已交付 `sheetmetal_bend`（`sketch`/`curves` 二选一、`PRO_FEAT_BEND`、折前/折后材料包络与 `growth_mm`、`bend_location=one/two/both`、强制 `PRO_FACTOR_Y`）、`sheetmetal_rip`（边界到边界常规撕裂）、`sheetmetal_split_area`（分割区域，解锁内部舌片局部折弯）、折弯端让空 `rip`/`stretch`/`rectangular`/`obround`（创建后回读校验）与 `sheetmetal_flange_profile`（2-32 段线段截面，弧段拒绝），并补登记 `sheetmetal_bend`/`sheetmetal_rip`/`sheetmetal_split_area` 到 `REGISTERED_OPERATIONS` 及修复 `sheetmetal_flange` Y 因子类型。**核心绕过路径已验证**：`sheetmetal_flange angle=0` = 同平面共面延伸壁（原生 `advanced.cpp:2652` 注释"angle 0 is a straight in-plane continuation"），schema `Field(gt=0)` → `Field(ge=0)` 放行。**P08**：Creo 10 实机闭环、保存重载 true；偏差源于求解器三角化（vol +0.024%、area +0.017%、面数 45/34 vs TXT 30/23，非建模错误）。**P09**：Creo 10 实机闭环、vol 3042 vs TXT 3043 (-0.04%)、area 3681 vs TXT 3683 (-0.06%)、flange Z=-6.3500 精确、四角 R1 验证；两 -Y 凸台因 flange+round 拓扑相交面积 7.8 vs 理想 9.2。**P10 v4**：Creo 10 实机 11/11 checks 通过、plate 44.65×41×2 → notch gap 4.65 mm（2×20mm FREE segments）→ angle=0 flanges（上臂 flip=False Y 20.5→50.5、下臂 flip=True Y -20.5→-50.5）→ R1 rounds → **trapezoid cuts（8 polyline triangles，每侧 shrink 3.728mm，root 20 → tip 12.544mm）** → **R6.35 round heads（4 circles at tip centers X=±12.325, Y=±50.5）** → center Ø25 + 2×Ø5 holes；box X=44.65 Y=100.04 Z=2，vol=5934.20 mm³，area=6924.04 mm³，saved=True（`tools/test_feat119_p10_v4.py`、report `build/feat119_p10_v4/report.json`）。polyline sketch schema 原生支持 `closed=True` + ≥3 points，Creo 10 sketch solver 接受 8 个闭合 polyline + 4 个 circle 同 sketch 单次 cut 成功。实机约束：① flange attach edge 必须是 **plate FREE 外边界**；② flanges 必须在 rounds 之前。2026-12-05 晚直接修复：`sheetmetal_flange.auto_relief`（先建旧无释放树，仅实测相邻材料被裁时删除并用 rip/both 重建一次；P10 缺口底边包络保持 44.65×41×30，P08 体积/面积逐位不变）、`sheetmetal_bend.height`（自由边上的单条直线折弯线直接路由为 flange，`route=flange_on_free_edge`，一次调用得到 P10 耳）、`sheetmetal_attached_wall`（Fill 树 selected-body 分支，把 P10 5.5×6.35×2 凸台并入既有钣金 body：+69.85 mm³、body 数 1→1、保存重载 true）。三项专项 13/13、P10 反馈驱动 51/51、全量单测 5101 项 0 失败。剩余：P10 完整钣金件的 v5 下游切除/草图求解失败、FEAT-014 角部让空/斜接/成形、Creo 12.4 与 WorkBuddy 黑盒验收。 |
 
 <a id="未来能力候选"></a>
 <a id="当前优先功能"></a>
@@ -419,6 +423,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-087](work-items/FEAT-087.md) | P1 | 待规划 | 未排期 | 按重建镜像特征的一等操作，公开反射帧规则；保留 `PRO_FEATURE` 挂死拒绝。 |
 | [FEAT-098](work-items/FEAT-098.md) | P1 | 待规划 | 未排期 | 关联式 Mirror（改阵列间距后另一侧跟随更新），以“改间距、再生、重载、两侧同步”验收。 |
 | [FEAT-111](work-items/FEAT-111.md) | P2 | 待规划 | 未排期 | 增强 `creo_surface_loft(mode="preflight_references")` 支持按草绘 `label` 声明端点快照与 `resident_panel` 表单联动；补充 `ExtrudeOp.draft_angle` 圆角退化诊断提示与 `creo_export_model(view_matrix)` 行/列向量示例说明。 |
+| [FEAT-121](work-items/FEAT-121.md) | P2 | 部分交付，剩余待规划 | 0.59.0 | 作业内局部 checkpoint 与逐轮廓试建（缺口文档 5.3）：`creo_execute_plan` 当前单作业单 checkpoint，复杂轮廓失败即整批回滚。2026-12-04 已评估并冻结边界：替代路线是拆小作业 + `expected_revision` + `restore_baseline`，单草图可先单独提交；作业内多 checkpoint 需原生保存/回滚语义，未冻结前不实施，不改变单通道与版本保护契约。另已交付安全收口：`validate_save_position()` 在作业创建前拒绝 mid-plan `save`（中间 save 是静默 no-op），错误给出拆作业/恢复路线并声明 `No job was created`；单测 4 项。 |
 
 ## 近期动态
 

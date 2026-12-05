@@ -97,11 +97,17 @@ def solid_add_on_sheetmetal_problem(operations: list[dict[str, Any]]) -> str | N
     return (
         f"{SOLID_ADD_UNSUPPORTED}: Creo rejects an extrude add that merges solid material "
         "into a sheetmetal body (ProFeatureWithoptionsCreate returns -1, measured on Creo "
-        "12.4.0.0 with and without overlap). Add material with sheetmetal_wall or "
-        "sheetmetal_flange, or request new_body=true to create a separate solid body "
-        "(not fused with the sheetmetal body). On Creo 12.4, union into the sheetmetal body returns -1, and reverse union consumes the sheetmetal body (wall contours -8, unbend fails). Creo 10 is untested for these fusion paths. Cut and surface extrudes are outside "
-        "this rule; thin extrude add and revolve add are not blocked here, but their "
-        "target body and merge behavior are not verified. "
+        "12.4.0.0 with and without overlap; Creo 10.0.0.0 returned -1 again on 2026-12-05 with "
+        "thin=2.0 and boolean_bodies failed at ProSmtedgeContourGet=-8). Add material with "
+        "sheetmetal_attached_wall (the verified formed-state pad route: selected-body Fill tree, "
+        "one body, part gauge, live Creo 10 2026-12-05), sheetmetal_wall or sheetmetal_flange, or "
+        "request new_body=true to create a separate "
+        "solid body (not fused with the sheetmetal body). On Creo 12.4, union into the sheetmetal "
+        "body returns -1, and reverse union consumes the sheetmetal body (wall contours -8, "
+        "unbend fails). A sheetmetal-plus-solid hybrid is therefore an explicit non-sheetmetal "
+        "fallback: label it in the receipt and do not call it a sheetmetal part. Cut and surface "
+        "extrudes are outside this rule; thin extrude add and revolve add are not blocked here, "
+        "but their target body and merge behavior are not verified. "
         f"Blocked operations: {labels}"
     )
 

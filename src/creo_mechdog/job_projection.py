@@ -504,8 +504,32 @@ def compact_operation(operation: dict[str, Any]) -> dict[str, Any]:
                 "accepted_pairs",
                 "refused_pairs",
                 "failure_reason",
+                # BUG-241: the largest move actually applied to the profile.
+                "max_geometry_move_mm",
             )
             if key in weld
+        }
+    normalization = projected.get("arc_endpoint_normalization")
+    if isinstance(normalization, dict):
+        projected["arc_endpoint_normalization"] = {
+            key: normalization[key]
+            for key in ("max_move_mm", "endpoint_count")
+            if key in normalization
+        }
+    cocircular = projected.get("arc_cocircular")
+    if isinstance(cocircular, dict):
+        projected["arc_cocircular"] = {
+            key: cocircular[key]
+            for key in (
+                "bound_mm",
+                "applied",
+                "applied_cluster_count",
+                "refused_cluster_count",
+                "max_move_mm",
+                "cluster_count",
+                "applicable_clusters",
+            )
+            if key in cocircular
         }
     precheck = projected.get("precheck")
     if isinstance(precheck, dict):

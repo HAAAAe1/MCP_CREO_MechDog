@@ -376,17 +376,15 @@ static double planar_wall_measured_volume(const J &state) {
 // The measured signed envelope is appended when it is available: a volume
 // mismatch on a non-zero origin is otherwise only a number, and the axis that
 // solved to the wrong side cannot be identified from it.
-static void planar_wall_require_volume(double measured, double length, double width,
-                                       double thickness, const char *phase,
-                                       const J *envelope = nullptr) {
-    double expected = length * width * thickness;
+static void planar_wall_require_volume_expected(double measured, double expected, const char *phase,
+                                                const J *envelope, const char *expression) {
     double tolerance = std::max(0.01, fabs(expected) * PLANAR_WALL_VOLUME_TOLERANCE);
     log("PLANAR_WALL_VOLUME phase=%s measured_mm3=%.9f expected_mm3=%.9f tolerance=%.9f\n", phase,
         measured, expected, tolerance);
     if (fabs(measured - expected) > tolerance) {
         std::string message = std::string("The ") + phase + " wall volume " +
-                              std::to_string(measured) + " mm3 does not match length*width*" +
-                              "thickness = " + std::to_string(expected) + " mm3";
+                              std::to_string(measured) + " mm3 does not match " + expression +
+                              " = " + std::to_string(expected) + " mm3";
         if (envelope) {
             message += " (measured u=[" + std::to_string((*envelope)["u"]["min"].get<double>()) +
                        ", " + std::to_string((*envelope)["u"]["max"].get<double>()) + "] v=[" +
@@ -397,6 +395,13 @@ static void planar_wall_require_volume(double measured, double length, double wi
         }
         throw std::runtime_error(message);
     }
+}
+
+static void planar_wall_require_volume(double measured, double length, double width,
+                                       double thickness, const char *phase,
+                                       const J *envelope = nullptr) {
+    planar_wall_require_volume_expected(measured, length * width * thickness, phase, envelope,
+                                        "length*width*thickness");
 }
 
 // R10/H01: a coordinate dimension reports the distance to a section axis, so
@@ -512,8 +517,8 @@ static V planar_wall_support_normal(const J &plane) {
 static void generic_sheetmetal_planar_wall(const J &op) {
     planar_wall_require_empty_sheetmetal("sheetmetal_planar_wall");
     std::string label = op["label"].get<std::string>();
-    double length = op["length"].get<double>();
-    double width = op["width"].get<double>();
+    const bool profiled = op.contains("profile") && !op.at("profile").is_null();
+    double length = 0.0, width = 0.0;
     double thickness = op["thickness"].get<double>();
     bool negative = op.value("direction", "positive") == "negative";
     // R10: the origin is a sketch-local [u0, v0] offset in mm. The named-plane
@@ -528,9 +533,70 @@ static void generic_sheetmetal_planar_wall(const J &op) {
             "sheetmetal_planar_wall origin must be a finite [u0, v0] pair in mm");
     double u0 = origin_pair[0].get<double>(), v0 = origin_pair[1].get<double>();
 
-    // 1) The driving sketch: one rectangle covering u0..u0+length by v0..v0+width,
-    //    fully dimensioned by coordinates so a later resize can drive its
-    //    dimensions.
+    // MCP-P10-04: a closed polygon profile replaces the rectangle. Every point
+    // is a sketch-frame [u, v] in mm and the origin still shifts the whole
+    // profile, matching the rectangle contract. Area and u/v extents are
+    // measured here and become the analytic volume/envelope expectation.
+    J profile_points = J::array();
+    double profile_area_mm2 = 0.0;
+    double profile_umin = 0.0, profile_umax = 0.0, profile_vmin = 0.0, profile_vmax = 0.0;
+    if (profiled) {
+        const J &profile = op.at("profile");
+        if (!profile.is_array() || profile.size() < 3)
+            throw std::runtime_error(
+                "sheetmetal_planar_wall profile must be an array of at least three [u, v] points");
+        if (op.contains("length") || op.contains("width"))
+            throw std::runtime_error(
+                "sheetmetal_planar_wall accepts either profile or length/width, not both");
+        std::vector<double> us, vs;
+        for (size_t index = 0; index < profile.size(); ++index) {
+            const J &point = profile[index];
+            if (!point.is_array() || point.size() != 2 || !point[0].is_number() ||
+                !point[1].is_number() || !std::isfinite(point[0].get<double>()) ||
+                !std::isfinite(point[1].get<double>()))
+                throw std::runtime_error("sheetmetal_planar_wall profile[" + std::to_string(index) +
+                                         "] must be finite [u, v]");
+            const double u = point[0].get<double>() + u0, v = point[1].get<double>() + v0;
+            if (!us.empty() && std::fabs(u - us.back()) < 1e-12 && std::fabs(v - vs.back()) < 1e-12)
+                throw std::runtime_error(
+                    "sheetmetal_planar_wall profile contains two identical consecutive points");
+            us.push_back(u);
+            vs.push_back(v);
+            if (us.size() == 1) {
+                profile_umin = profile_umax = u;
+                profile_vmin = profile_vmax = v;
+            } else {
+                profile_umin = std::min(profile_umin, u);
+                profile_umax = std::max(profile_umax, u);
+                profile_vmin = std::min(profile_vmin, v);
+                profile_vmax = std::max(profile_vmax, v);
+            }
+            profile_points.push_back(J::array({u, v}));
+        }
+        if (std::fabs(us.front() - us.back()) < 1e-12 && std::fabs(vs.front() - vs.back()) < 1e-12)
+            throw std::runtime_error(
+                "sheetmetal_planar_wall profile must omit the duplicated final point; the wall "
+                "closes the polygon");
+        double twice_area = 0.0;
+        for (size_t index = 0; index < us.size(); ++index) {
+            const size_t next = (index + 1) % us.size();
+            twice_area += us[index] * vs[next] - us[next] * vs[index];
+        }
+        profile_area_mm2 = std::fabs(twice_area) / 2.0;
+        if (!(profile_area_mm2 > 1e-9))
+            throw std::runtime_error(
+                "sheetmetal_planar_wall profile encloses no area; supply a non-degenerate "
+                "closed polygon");
+        length = profile_umax - profile_umin;
+        width = profile_vmax - profile_vmin;
+    } else {
+        length = op["length"].get<double>();
+        width = op["width"].get<double>();
+    }
+
+    // 1) The driving sketch: one rectangle or one closed polygon covering the
+    //    requested region, fully dimensioned by coordinates so a later resize
+    //    can drive the rectangle dimensions.
     std::string sketch_name = label + "_sk";
     // The internal sketch is a real feature name: creating it while the name is
     // already taken would overwrite a managed alias behind the caller's back.
@@ -538,13 +604,20 @@ static void generic_sheetmetal_planar_wall(const J &op) {
         throw std::runtime_error(
             "The planar wall would create " + label + " and " + sketch_name +
             ", but that name already exists in this model; managed labels are never overwritten");
+    J entities = J::array();
+    if (profiled) {
+        entities.push_back(
+            {{"type", "polyline"}, {"name", "wall"}, {"points", profile_points}, {"closed", true}});
+    } else {
+        entities.push_back(J{{"type", "rectangle"},
+                             {"name", "wall"},
+                             {"min", J::array({u0, v0})},
+                             {"max", J::array({u0 + length, v0 + width})}});
+    }
     J sketch_op = {{"op", "sketch"},
                    {"label", sketch_name},
                    {"plane", op["plane"]},
-                   {"entities", J::array({J{{"type", "rectangle"},
-                                            {"name", "wall"},
-                                            {"min", J::array({u0, v0})},
-                                            {"max", J::array({u0 + length, v0 + width})}}})},
+                   {"entities", entities},
                    {"dimensioning", "coordinates"}};
     J sketch_details = sketch(sketch_op);
     ProFeature sketch_feature = feature(sketch_name);
@@ -587,14 +660,18 @@ static void generic_sheetmetal_planar_wall(const J &op) {
     // 3) The wall is accepted only on measured evidence.
     J state = inspection();
     double measured = planar_wall_measured_volume(state);
-    planar_wall_require_volume(measured, length, width, thickness, "created");
+    if (profiled)
+        planar_wall_require_volume_expected(measured, profile_area_mm2 * thickness, "created",
+                                            nullptr, "profile_area*thickness");
+    else
+        planar_wall_require_volume(measured, length, width, thickness, "created");
     J bounds = planar_wall_material_bounds(state);
     J envelope = planar_wall_envelope(bounds, origin, u, v, n);
     int dimensions = planar_wall_dimension_count(sketch_name);
     PlanarWallBodies bodies = planar_wall_bodies();
     planar_wall_log_bodies(bodies, "created");
-    log("PLANAR_WALL_CREATED feature_id=%d sketch=%s dimensions=%d\n", wall.id, sketch_name.c_str(),
-        dimensions);
+    log("PLANAR_WALL_CREATED feature_id=%d sketch=%s dimensions=%d form=%s\n", wall.id,
+        sketch_name.c_str(), dimensions, profiled ? "polygon" : "rectangle");
     if (dimensions < PLANAR_WALL_MIN_DIMENSIONS)
         throw std::runtime_error("The driving sketch carries only " + std::to_string(dimensions) +
                                  " point dimensions; the rectangle would stay under-constrained");
@@ -606,7 +683,8 @@ static void generic_sheetmetal_planar_wall(const J &op) {
         throw std::runtime_error(
             "The wall regenerated but no sheetmetal body carries geometry; the feature did not "
             "build a wall body");
-    planar_wall_require_envelope(envelope, length, width, thickness, negative, "created", u0, v0);
+    planar_wall_require_envelope(envelope, length, width, thickness, negative, "created",
+                                 profiled ? profile_umin : u0, profiled ? profile_vmin : v0);
     log("PLANAR_WALL_ORIGIN u0=%.9f v0=%.9f\n", u0, v0);
     // R03: a wall just created by this job has no downstream feature, so the
     // geometry fallback can measure its own material extent.
@@ -644,6 +722,8 @@ static void generic_sheetmetal_planar_wall(const J &op) {
                 {"thickness", thickness},
                 {"direction", direction},
                 {"origin", J::array({u0, v0})},
+                {"profile", profiled},
+                {"profile_area_mm2", profiled ? J(profile_area_mm2) : J(nullptr)},
                 {"frame", frame}}}});
     planar_walls_created_this_job.insert(label);
     stage_operation_result(
@@ -651,12 +731,15 @@ static void generic_sheetmetal_planar_wall(const J &op) {
          {"feature", label},
          {"feature_id", wall.id},
          {"sketch", sketch_name},
+         {"form", profiled ? "polygon" : "rectangle"},
          {"length", length},
          {"width", width},
          {"thickness", thickness},
          {"direction", direction},
          {"origin", J::array({u0, v0})},
-         {"square", fabs(length - width) <= 1e-9},
+         {"profile_points", profiled ? profile_points : J(nullptr)},
+         {"profile_area_mm2", profiled ? J(profile_area_mm2) : J(nullptr)},
+         {"square", !profiled && fabs(length - width) <= 1e-9},
          {"dimension_count", dimensions},
          {"volume_mm3", measured},
          {"frame", frame},
@@ -677,6 +760,237 @@ static void generic_sheetmetal_planar_wall(const J &op) {
          {"body_linked", bodies.linked_known ? J(bodies.linked) : J(nullptr)}});
 }
 
+// MCP-P10-03 direct fix (2026-12-05): add a planar wall's material to an
+// existing sheetmetal body. ProFlatSrf.h Table 4 documents the selected-body
+// branch (PRO_E_BODY_USE=PRO_BODY_USE_SELECTED + PRO_E_BODY_SELECT) next to the
+// new-body branch used by the first wall; PRO_E_SMT_NEW_BODY_LINKED is mandatory
+// only for NEW. The part already owns SMT_THICKNESS, so the wall inherits the
+// gauge and this tree deliberately writes no thickness element: re-driving the
+// parameter would re-gauge the whole part. The added volume is measured against
+// the pre-create part volume instead of the whole-body volume.
+static void generic_sheetmetal_attached_wall(const J &op) {
+    ProError subtype_code = PRO_TK_NO_ERROR;
+    if (!planar_wall_part_is_sheetmetal(&subtype_code))
+        throw std::runtime_error(
+            "sheetmetal_attached_wall needs a sheetmetal part (ProMdlSubtypeGet=" +
+            std::to_string((int)subtype_code) +
+            "); the selected-body Fill tree only regenerates in a sheetmetal model");
+    const std::string label = op["label"].get<std::string>();
+    const std::string sketch_name = label + "_sk";
+    if (alias_entry(label) || alias_entry(sketch_name))
+        throw std::runtime_error(
+            "sheetmetal_attached_wall would create " + label + " and " + sketch_name +
+            ", but that name already exists in this model; managed labels are never overwritten");
+    const double length = op["length"].get<double>();
+    const double width = op["width"].get<double>();
+    const double thickness = op["thickness"].get<double>();
+    if (!(std::isfinite(length) && length > 0.0) || !(std::isfinite(width) && width > 0.0) ||
+        !(std::isfinite(thickness) && thickness > 0.0))
+        throw std::runtime_error(
+            "sheetmetal_attached_wall length, width and thickness must be finite positive mm");
+    const bool negative = op.value("direction", "positive") == "negative";
+    double u0 = 0.0, v0 = 0.0;
+    if (op.contains("origin") && op["origin"].is_array() && op["origin"].size() == 2) {
+        u0 = op["origin"][0].get<double>();
+        v0 = op["origin"][1].get<double>();
+    }
+    // Target body: an explicit body_id, otherwise the single sheetmetal body
+    // that carries material. Selecting "the largest" or the default body would
+    // publish a receipt for a body the caller did not name.
+    ProSolidBody *bodies = nullptr;
+    CK(ProSolidBodiesCollect((ProSolid)board, &bodies));
+    int body_count = 0;
+    CK(ProArraySizeGet((ProArray)bodies, &body_count));
+    const int requested_body =
+        op.contains("body_id") && !op["body_id"].is_null() ? op["body_id"].get<int>() : 0;
+    int chosen_index = -1, chosen_id = 0, material_bodies = 0, sheetmetal_bodies = 0;
+    for (int index = 0; index < body_count; index++) {
+        ProBoolean sheetmetal = PRO_B_FALSE;
+        if (ProSolidBodyIsSheetmetal(&bodies[index], &sheetmetal) != PRO_TK_NO_ERROR || !sheetmetal)
+            continue;
+        sheetmetal_bodies++;
+        ProOutline outline = {};
+        if (ProSolidBodyOutlineGet(&bodies[index], outline) != PRO_TK_NO_ERROR)
+            continue;
+        double size = 0.0;
+        for (int axis = 0; axis < 3; axis++)
+            size += std::fabs(outline[1][axis] - outline[0][axis]);
+        if (size <= PLANAR_WALL_ENVELOPE_TOLERANCE)
+            continue;
+        material_bodies++;
+        if (requested_body != 0 && bodies[index].id == requested_body) {
+            chosen_index = index;
+            chosen_id = bodies[index].id;
+        } else if (requested_body == 0 && material_bodies == 1) {
+            chosen_index = index;
+            chosen_id = bodies[index].id;
+        }
+    }
+    ProArrayFree((ProArray *)&bodies);
+    if (requested_body != 0) {
+        if (chosen_index < 0)
+            throw std::runtime_error(
+                "sheetmetal_attached_wall body_id " + std::to_string(requested_body) +
+                " is not a sheetmetal body with material in this part; read bodies[] from "
+                "creo_inspect_model and pass a current body id");
+    } else if (material_bodies != 1) {
+        throw std::runtime_error(
+            "sheetmetal_attached_wall needs exactly one sheetmetal body with material when "
+            "body_id is omitted, but this part reports " +
+            std::to_string(material_bodies) +
+            "; pass body_id from creo_inspect_model bodies[] to choose the target");
+    }
+    log("ATTACHED_WALL_BODY requested=%d chosen=%d sheetmetal_bodies=%d material_bodies=%d\n",
+        requested_body, chosen_id, sheetmetal_bodies, material_bodies);
+    double gauge = 0.0;
+    if (!sheetmetal_body_thickness_mm(&gauge))
+        throw std::runtime_error(
+            "sheetmetal_attached_wall cannot read the part sheet gauge, so the requested " +
+            std::to_string(thickness) +
+            " mm cannot be checked; inspect the sheetmetal thickness first");
+    if (std::fabs(gauge - thickness) > 1e-6)
+        throw std::runtime_error(
+            "sheetmetal_attached_wall uses the part sheet gauge " + std::to_string(gauge) +
+            " mm, but the request carries " + std::to_string(thickness) +
+            " mm. A second wall cannot re-gauge the part; pass the measured gauge or create a "
+            "separate sheetmetal model");
+    J before_state = inspection();
+    const double before_volume = planar_wall_measured_volume(before_state);
+    const PlanarWallBodies before_bodies = planar_wall_bodies();
+    // Driving sketch: one closed rectangle at the requested sketch-local origin.
+    J entities = J::array();
+    entities.push_back(J{{"type", "rectangle"},
+                         {"name", "wall"},
+                         {"min", J::array({u0, v0})},
+                         {"max", J::array({u0 + length, v0 + width})}});
+    J sketch_op = {{"op", "sketch"},
+                   {"label", sketch_name},
+                   {"plane", op["plane"]},
+                   {"entities", entities},
+                   {"dimensioning", "coordinates"}};
+    J sketch_details = sketch(sketch_op);
+    ProFeature sketch_feature = feature(sketch_name);
+    V origin = vec(sketch_details["origin"]), u = vec(sketch_details["u_axis"]),
+      v = vec(sketch_details["v_axis"]), n = vec(sketch_details["normal"]);
+    ProSelection reference = selection(sketch_feature.id, PRO_FEATURE);
+    ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DATUM_SURF);
+    integer(root, PRO_E_FEATURE_FORM, PRO_FLAT);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(label).c_str());
+    ref(node(root, PRO_E_STD_SECTION), PRO_E_SEC_USE_SKETCH, reference);
+    ProSelectionFree(&reference);
+    integer(root, PRO_E_IS_UNATTACHED_WALL, PRO_B_TRUE);
+    V support_normal = planar_wall_support_normal(op["plane"]);
+    const bool support_flipped = dot(support_normal, n) < 0;
+    const int tree_direction = (support_flipped == negative) ? 1 : -1;
+    integer(root, PRO_E_STD_DIRECTION, tree_direction);
+    integer(root, PRO_E_STD_SMT_SWAP_DRV_SIDE, PRO_B_FALSE);
+    ProElement body_options = node(root, PRO_E_BODY);
+    integer(body_options, PRO_E_BODY_USE, PRO_BODY_USE_SELECTED);
+    ProSelection body_selection = selection(chosen_id, PRO_BODY);
+    ref(body_options, PRO_E_BODY_SELECT, body_selection);
+    ProSelectionFree(&body_selection);
+    log("ATTACHED_WALL_TREE direction=%s support_flipped=%d tree=%d body_id=%d length=%.6f "
+        "width=%.6f origin=%.6f,%.6f\n",
+        negative ? "negative" : "positive", (int)support_flipped, tree_direction, chosen_id, length,
+        width, u0, v0);
+    ProFeature wall = create(root);
+    CK(ProElementFree(&root));
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    if (!feature_is_healthy_active(&wall))
+        throw std::runtime_error(
+            "sheetmetal_attached_wall created feature #" + std::to_string(wall.id) + " ('" + label +
+            "') but regeneration did not leave it active; the selected-body Fill tree was "
+            "refused by the kernel (the operation is rolled back)");
+    J state = inspection();
+    const double after_volume = planar_wall_measured_volume(state);
+    const double added = after_volume - before_volume;
+    const double expected = length * width * thickness;
+    const double tolerance = std::max(0.01, std::fabs(expected) * PLANAR_WALL_VOLUME_TOLERANCE);
+    std::string status = "verified";
+    if (!(added > 1e-6))
+        throw std::runtime_error(
+            "sheetmetal_attached_wall added no material: part volume stayed " +
+            std::to_string(after_volume) + " mm3 (expected +" + std::to_string(expected) +
+            " mm3). Check the plane, origin, direction and that the rectangle is not outside "
+            "the existing body");
+    if (added > expected + tolerance)
+        throw std::runtime_error(
+            "sheetmetal_attached_wall added " + std::to_string(added) +
+            " mm3, more than length*width*thickness = " + std::to_string(expected) +
+            " mm3; the created wall is larger than requested");
+    if (std::fabs(added - expected) > tolerance)
+        status = "partial_overlap";
+    const PlanarWallBodies after_bodies = planar_wall_bodies();
+    if (after_bodies.total != before_bodies.total)
+        throw std::runtime_error(
+            "sheetmetal_attached_wall created a new body (bodies " +
+            std::to_string(before_bodies.total) + " -> " + std::to_string(after_bodies.total) +
+            ") instead of adding material to the selected body; the selected-body element was "
+            "not honoured");
+    if (after_bodies.material != 1)
+        throw std::runtime_error(
+            "sheetmetal_attached_wall left " + std::to_string(after_bodies.material) +
+            " sheetmetal bodies with material; the target body is no longer unique");
+    J bounds = planar_wall_material_bounds(state);
+    J envelope = planar_wall_envelope(bounds, origin, u, v, n);
+    // Placement is only judged when the measured added volume is the nominal
+    // patch: an overlapping (partial_overlap) wall cannot prove its far face
+    // from the union envelope.
+    if (status == "verified") {
+        const double slack = 1e-3;
+        const double want_u_low = u0, want_u_high = u0 + length;
+        const double want_v_low = v0, want_v_high = v0 + width;
+        const double n_low = negative ? -thickness : 0.0;
+        const double n_high = negative ? 0.0 : thickness;
+        const auto &eu = envelope["u"];
+        const auto &ev = envelope["v"];
+        const auto &en = envelope["n"];
+        if (eu["min"].get<double>() > want_u_low + slack ||
+            eu["max"].get<double>() < want_u_high - slack ||
+            ev["min"].get<double>() > want_v_low + slack ||
+            ev["max"].get<double>() < want_v_high - slack ||
+            en["min"].get<double>() > n_low + slack || en["max"].get<double>() < n_high - slack)
+            throw std::runtime_error(
+                "sheetmetal_attached_wall volume matched but the material envelope does not "
+                "contain the requested patch: u=[" +
+                std::to_string(eu["min"].get<double>()) + ", " +
+                std::to_string(eu["max"].get<double>()) + "] v=[" +
+                std::to_string(ev["min"].get<double>()) + ", " +
+                std::to_string(ev["max"].get<double>()) + "] n=[" +
+                std::to_string(en["min"].get<double>()) + ", " +
+                std::to_string(en["max"].get<double>()) + "] mm; check plane/origin/direction");
+    }
+    J frame = {{"origin", xyz(origin.data())},
+               {"u_axis", xyz(u.data())},
+               {"v_axis", xyz(v.data())},
+               {"normal", xyz(n.data())}};
+    const std::string direction = negative ? "negative" : "positive";
+    J receipt = {{"op", "sheetmetal_attached_wall"},
+                 {"feature", label},
+                 {"feature_id", wall.id},
+                 {"sketch", sketch_name},
+                 {"body_id", chosen_id},
+                 {"length", length},
+                 {"width", width},
+                 {"thickness", thickness},
+                 {"direction", direction},
+                 {"origin", J::array({u0, v0})},
+                 {"frame", frame},
+                 {"envelope", envelope},
+                 {"volume_before_mm3", before_volume},
+                 {"volume_after_mm3", after_volume},
+                 {"volume_added_mm3", added},
+                 {"expected_volume_mm3", expected},
+                 {"volume_status", status},
+                 {"sheetmetal_bodies", after_bodies.sheetmetal},
+                 {"material_bodies", after_bodies.material},
+                 {"body_count_before", before_bodies.total},
+                 {"body_count_after", after_bodies.total}};
+    remember(op, wall, {{"attached_wall", receipt}});
+    stage_operation_result(receipt);
+}
+
 // Resize drives the existing sketch's coordinate dimensions: the wall keeps its
 // feature id and its thickness, and unrelated constraints are never rebuilt.
 static void generic_resize_sheetmetal_planar_wall(const J &op) {
@@ -687,6 +1001,11 @@ static void generic_resize_sheetmetal_planar_wall(const J &op) {
             "resize_sheetmetal_planar_wall only resizes walls created by sheetmetal_planar_wall: " +
             label);
     J record = (*wall_meta)["planar_wall"];
+    if (record.value("profile", false))
+        throw std::runtime_error(
+            "resize_sheetmetal_planar_wall only resizes the rectangular form: " + label +
+            " was created from a closed polygon profile and has no length/width dimensions to "
+            "drive; rebuild it if the outline must change");
     std::string sketch_name = record["sketch"].get<std::string>();
     double thickness = record["thickness"].get<double>();
     bool negative = record.value("direction", "positive") == "negative";

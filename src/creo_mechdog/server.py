@@ -435,7 +435,7 @@ async def creo_startup_status(
     force_new_session: bool = False,
     detail: Literal["full", "compact"] = "full",
 ) -> dict[str, Any]:
-    """Read a background snapshot with verified_at, verification_age_seconds and stale. retry=true rechecks the channel within 180s preparation plus configured startup budget; overlapping retries share coordination. In automatic discovery, a running Creo process with toolkit_code=-4 (PRO_TK_E_NOT_FOUND) stays waiting_for_connection with diagnosis='session_not_ready' while the coordinator retries within the connection deadline. Repeated lookup failures for an existing session at the deadline report timeout and diagnosis='stale_session_needs_restart'. probe_attempts counts completed connection probes within that startup attempt. For persistent failure, next_steps include retry=true with force_new_session=true to explicitly launch a fresh session while preserving existing processes. session_id with retry=true selects the Creo session to connect to for this process (FEAT-072): it is validated by that connection, applies to every following worker, is never written to config.json, never survives a restart and is never replaced by another session when it is absent; clear_session_id=true with retry=true drops the selection and falls back to config.json. session_selection reports which source applies and its fingerprint (the raw id is never echoed); session_candidates lists the observed Creo processes as diagnostic_only (selectable_by_pid=false), because a Toolkit session id cannot be derived from a Windows PID. force_ready=true is an operator override that opens modeling admission despite a non-ready snapshot (sets force_ready/force_ready_at; verify Toolkit connectivity before modeling); force_ready=false clears it. Unreadable startup history can be archived/rebuilt only when it predates a verified Windows reboot, both recovery locks are held and no Creo session exists; startup_recovery identifies the backup. Same-boot/unverified history requires manual reconciliation. waiting_for_channel includes busy details. Never closes Creo, clears unknown job/model reservations or replays jobs. Poll until ready; inspect recovery guidance otherwise. session_health is a read-only evidence summary (unknown/suspected_damage/no_failure_observed) built from recorded save/connection results; it opens no connection, saves nothing and is not a health guarantee. Pass detail='compact' for a bounded summary keeping state, blockers, panel guard, callback advisory and next steps."""
+    """Read a background snapshot with verified_at, verification_age_seconds and stale. retry=true rechecks the channel within 180s preparation plus configured startup budget; overlapping retries share coordination. In automatic discovery, a running Creo process with toolkit_code=-4 (PRO_TK_E_NOT_FOUND) stays waiting_for_connection with diagnosis='session_not_ready' while the coordinator retries within the connection deadline. Repeated lookup failures for an existing session at the deadline report timeout and diagnosis='stale_session_needs_restart'. probe_attempts counts completed connection probes within that startup attempt. For persistent failure, next_steps include retry=true with force_new_session=true to explicitly launch a fresh session while preserving existing processes. session_id with retry=true selects the Creo session to connect to for this process (FEAT-072): it is validated by that connection, applies to every following worker, is never written to config.json, never survives a restart and is never replaced by another session when it is absent; clear_session_id=true with retry=true drops the selection and falls back to config.json. session_selection reports which source applies and its fingerprint (the raw id is never echoed); session_candidates lists the observed Creo processes as diagnostic_only (selectable_by_pid=false), because a Toolkit session id cannot be derived from a Windows PID. force_ready=true is an operator override that opens modeling admission despite a non-ready snapshot (sets force_ready/force_ready_at; verify Toolkit connectivity before modeling); force_ready=false clears it. Unreadable startup history can be archived/rebuilt only when it predates a verified Windows reboot, both recovery locks are held and no Creo session exists; startup_recovery identifies the backup. Same-boot/unverified history requires manual reconciliation. waiting_for_channel includes busy details. startup_owner names who owns the startup build or channel in this snapshot: this_connection, other_client (another live MCP client; this connection is waiting, not hung), stale_owner (the recorded pid is not running), unknown or none, with the evidence it used. Never closes Creo, clears unknown job/model reservations or replays jobs. Poll until ready; inspect recovery guidance otherwise. session_health is a read-only evidence summary (unknown/suspected_damage/no_failure_observed) built from recorded save/connection results; it opens no connection, saves nothing and is not a health guarantee. Pass detail='compact' for a bounded summary keeping state, blockers, panel guard, callback advisory and next steps."""
     if force_ready and (session_id is not None or clear_session_id or force_new_session):
         raise ValueError(
             "session_id, clear_session_id and force_new_session control connection/launch "
@@ -845,9 +845,17 @@ async def creo_erase_session_models(
     targets: list[dict[str, Any]] | None = None,
     evidence_token: str | None = None,
     idempotency_key: str | None = None,
+    allow_empty_managed: bool = False,
 ) -> dict[str, Any]:
-    """Explicitly erase selected models from the connected Creo session (FEAT-046). Never saves models and never deletes disk files. inspect(targets=[{name, model_type}]) verifies a manifest and returns per-target identity, blocking reasons, the assembly-before-components erase order, the expected remaining session objects and a 600-second evidence_token; targets qualify only when saved (has origin), unmodified, not MCP-managed, not referenced by session models outside the manifest and free of manifest dependency cycles; incomplete session enumeration refuses. apply(evidence_token, idempotency_key) executes exactly the token's manifest under one Toolkit channel lock and returns a job_id; poll creo_get_job. Each item re-verifies identity, modification state and origin before ProMdlErase, and absence is confirmed through two independent queries; a mid-manifest failure stops remaining items and reports erased, unconfirmed and remaining lists without resubmitting. The currently displayed model may be erased when it qualifies. Copy each chosen creo_list_session_models item’s erase_target into targets. Inspect determines eligibility. For a managed model, use creo_reconcile_model."""
-    return await invoke(erase_session_models, mode, targets, evidence_token, idempotency_key)
+    """Explicitly erase selected models from the connected Creo session (FEAT-046). Never saves models and never deletes disk files. inspect(targets=[{name, model_type}]) verifies a manifest and returns per-target identity, blocking reasons, the assembly-before-components erase order, the expected remaining session objects and a 600-second evidence_token; targets qualify only when saved (has origin), unmodified, not MCP-managed, not referenced by session models outside the manifest and free of manifest dependency cycles; incomplete session enumeration refuses. allow_empty_managed (inspect only) also qualifies an unmodified model under this service's managed output that has no geometry features (only datum/reference features), which is the leftover of a failed first wall that blocks recreating the same name; it is frozen into the token and apply refuses a different value. apply(evidence_token, idempotency_key) executes exactly the token's manifest under one Toolkit channel lock and returns a job_id; poll creo_get_job. Each item re-verifies identity, modification state, origin and the empty-managed proof before ProMdlErase, and absence is confirmed through two independent queries; a mid-manifest failure stops remaining items and reports erased, unconfirmed and remaining lists without resubmitting. The currently displayed model may be erased when it qualifies. Copy each chosen creo_list_session_models item’s erase_target into targets. Inspect determines eligibility. For a managed model with geometry, use creo_reconcile_model."""
+    return await invoke(
+        erase_session_models,
+        mode,
+        targets,
+        evidence_token,
+        idempotency_key,
+        allow_empty_managed,
+    )
 
 
 @mcp.tool(annotations=READ)
@@ -999,6 +1007,12 @@ def _capabilities_payload(tool_entries: list[dict[str, Any]]) -> dict[str, Any]:
             "the extrude_depth receipt reports depth_semantics/per_side_mm."
         ),
         "extrude_two_sided_asymmetric": True,
+        "extrude_into_material": (
+            "cut only: the executor measures the solid along the sketch normal and cuts into the "
+            "material, publishing cut_direction{requested_direction,applied_direction,"
+            "material_interval_mm}; the interval is a conservative oriented box"
+        ),
+        "extrude_both_sides_alias": "both_sides=true selects direction='symmetric' (depth is total span)",
         "extrude_through_all_modes": ["cut"],
         "revolve_modes": ["add", "cut", "surface"],
         "thin_features": True,
@@ -1667,7 +1681,10 @@ async def creo_create_sketch(
             description=(
                 "When true, snap near-coincident line and arc endpoints (including different-center "
                 "arc-arc seams down to 1e-9 mm) into shared coordinates before submission, bounded "
-                "by max_endpoint_move_mm / closure_tolerance_mm, and report shifts in endpoint_weld.snap."
+                "by max_endpoint_move_mm / closure_tolerance_mm, and report shifts in endpoint_weld.snap. "
+                "Adjacent arcs that describe one circle but differ slightly in centre/radius are first "
+                "unified onto the member circle with the smallest endpoint move (arc_cocircular on the "
+                "operation record); without this flag that unification is only reported."
             )
         ),
     ] = False,
@@ -1694,7 +1711,16 @@ async def creo_create_sketch(
     Arc angles are degrees CCW; arcs also accept signed sweep_deg instead of end_angle
     to express >180 deg major arcs directly, or endpoint coordinates start=[u1,v1] and
     end=[u2,v2] around center (with optional dir=+1/-1, omitting start_angle/end_angle)
-    so radius and angles are derived without rounding drift.
+    so radius and angles are derived without rounding drift. An arc may instead be given
+    as three_points=[start, on_arc, end]: the circle through the three points is solved
+    exactly, the on-arc point decides minor versus major arc (dir is derived), and
+    center/radius/start_angle/end_angle are normalized before submission. three_points
+    cannot be combined with start/end/start_angle/end_angle/sweep_deg.
+    An arc given as center+radius with start/end lands on the declared circle, so a
+    rounded endpoint can sit a fraction of a micrometre off the point that is built;
+    the operation record publishes that move as arc_endpoint_normalization
+    (requested point, built point, distance) and the neighbouring endpoints follow the
+    built point.
     Rectangle/polyline expand to named lines e.g. box_0, box_1. spline fits an
     interpolating curve through points; b_spline writes an exact NURBS with degree,
     clamped knots, control_points and optional weights (creation-only, no in-place
@@ -1763,6 +1789,8 @@ async def creo_extrude(
     thin: float | None = None,
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
+    into_material: bool = False,
+    both_sides: bool = False,
     draft_angle: Annotated[
         float | None,
         Field(
@@ -1807,15 +1835,27 @@ async def creo_extrude(
     tree plus non_target_bodies_unchanged, which covers the other bodies' surface counts and
     bounding boxes (null when a query could not complete, never true on missing evidence). A
     created feature that does not carry the requested scope fails the job with
-    F08_SCOPE_RESOLVE_FAILED and rolls back."""
+    F08_SCOPE_RESOLVE_FAILED and rolls back.
+    into_material (cut only) measures the existing solid along the sketch normal and flips the cut into
+    the material; the operation result publishes cut_direction with the requested/applied direction and
+    material_interval_mm. both_sides=true is the 'both sides' recipe: direction becomes symmetric (depth
+    is the total span); leave direction at its default when using it. into_material and both_sides are
+    mutually exclusive."""
     op = {
         "op": "extrude",
         "label": label,
         "sketch": sketch,
         "mode": mode,
-        "direction": direction,
         "new_body": new_body,
     }
+    if both_sides:
+        op["both_sides"] = True
+        if direction != "positive":
+            op["direction"] = direction
+    else:
+        op["direction"] = direction
+    if into_material:
+        op["into_material"] = True
     if scope is not None:
         op["scope"] = scope
     if depth is not None:
@@ -2419,7 +2459,7 @@ async def creo_new_sheetmetal(
     terminal state before submitting wall operations. creo_execute_plan without model_id creates
     a plain part by default and never converts an existing solid part into sheetmetal implicitly.
     """
-    return await invoke(
+    receipt = await invoke(
         general.submit,
         [],
         None,
@@ -2427,6 +2467,21 @@ async def creo_new_sheetmetal(
         model_type="sheetmetal",
         template_name=("mmns_part_sheetmetal_abs.prt" if template == "native_planar" else None),
     )
+    if isinstance(receipt, dict):
+        # BUG-240: the default template cannot host the native planar wall, and
+        # the failure only surfaced later at the wall operation. Name the route
+        # this model can host so the caller does not have to rediscover it.
+        receipt["sheetmetal_template"] = template
+        receipt["first_wall_route"] = (
+            "creo_sheetmetal_planar_wall" if template == "native_planar" else "creo_sheetmetal_wall"
+        )
+        if template != "native_planar":
+            receipt["template_hint"] = (
+                "This model uses the conversion template: build its first wall with "
+                "creo_sheetmetal_wall. creo_sheetmetal_planar_wall needs a model created with "
+                'creo_new_sheetmetal(template="native_planar").'
+            )
+    return receipt
 
 
 @mcp.tool(annotations=CREATE)
@@ -2479,9 +2534,10 @@ async def creo_sheetmetal_planar_wall(
     model_id: str,
     expected_revision: int,
     label: str,
-    length: float,
-    width: float,
     thickness: float,
+    length: float | None = None,
+    width: float | None = None,
+    profile: list[list[float]] | None = None,
     plane: Literal["XY", "XZ", "YZ"] = "XY",
     direction: Literal["positive", "negative"] = "positive",
     origin: list[float] | None = None,
@@ -2508,26 +2564,79 @@ async def creo_sheetmetal_planar_wall(
     thickness_api_scope/thickness_api_reason and thickness_fallback_source explain that case. Use
     creo_resize_sheetmetal_planar_wall to change the rectangle; do not rebuild the wall. A flange
     can attach to this wall, which then makes the wall a parent of that feature.
+
+    MCP-P10-04: pass `profile` ([[u,v],...], closed automatically, no repeated final point,
+    3..200 points) instead of length/width to build a non-rectangular first wall in one feature;
+    the receipt reports form="polygon", profile_area_mm2 and the measured envelope. Holes are not
+    supported yet, and a polygon wall cannot be resized in place.
     """
+    operation: dict[str, Any] = {
+        "op": "sheetmetal_planar_wall",
+        "label": label,
+        "plane": plane,
+        "thickness": thickness,
+        "direction": direction,
+        "origin": list(origin) if origin is not None else [0.0, 0.0],
+    }
+    if profile is not None:
+        operation["profile"] = [list(point) for point in profile]
+    else:
+        operation["length"] = length
+        operation["width"] = width
     payload = await invoke(
         general.submit,
-        [
-            {
-                "op": "sheetmetal_planar_wall",
-                "label": label,
-                "plane": plane,
-                "length": length,
-                "width": width,
-                "thickness": thickness,
-                "direction": direction,
-                "origin": list(origin) if origin is not None else [0.0, 0.0],
-            }
-        ],
+        [operation],
         model_id,
         None,
         expected_revision,
     )
     return payload
+
+
+@mcp.tool(annotations=CREATE)
+async def creo_sheetmetal_attached_wall(
+    model_id: str,
+    expected_revision: int,
+    label: str,
+    length: float,
+    width: float,
+    thickness: float,
+    plane: Literal["XY", "XZ", "YZ"] = "XY",
+    direction: Literal["positive", "negative"] = "positive",
+    origin: list[float] | None = None,
+    body_id: int | None = None,
+) -> dict[str, Any]:
+    """Add a rectangular planar wall (pad/boss) into an existing sheetmetal body.
+
+    MCP-P10-03: Creo's Fill tree documents the selected-body branch
+    (PRO_E_BODY_USE=PRO_BODY_USE_SELECTED + PRO_E_BODY_SELECT), so this op merges the
+    new wall's material into one existing sheetmetal body instead of creating a second
+    body or failing like a solid extrude add. The wall inherits the part sheet gauge;
+    `thickness` is checked against the measured gauge and never re-drives SMT_THICKNESS.
+    `length` runs along the sketch u axis, `width` along v, and the gauge grows along the
+    signed normal like creo_sheetmetal_planar_wall. `origin=[u0,v0]` is sketch-local mm.
+    Pass `body_id` from creo_inspect_model bodies[] when the part has more than one
+    sheetmetal body with material; otherwise the single such body is used.
+
+    The receipt reports feature_id, body_id, the measured volume before/after and the
+    added volume: volume_status=verified when the added volume equals
+    length*width*thickness within 0.01 mm3, partial_overlap when the wall overlaps
+    existing material, and the operation fails when no material or more than the
+    nominal patch was added. This is a sheetmetal wall feature, not a solid extrude.
+    """
+    operation: dict[str, Any] = {
+        "op": "sheetmetal_attached_wall",
+        "label": label,
+        "length": length,
+        "width": width,
+        "thickness": thickness,
+        "plane": plane,
+        "direction": direction,
+        "origin": list(origin) if origin is not None else [0.0, 0.0],
+    }
+    if body_id is not None:
+        operation["body_id"] = body_id
+    return await invoke(general.submit, [operation], model_id, None, expected_revision)
 
 
 @mcp.tool(annotations=CREATE)
@@ -2683,13 +2792,13 @@ async def creo_sheetmetal_flange(
         dict[str, Any] | None,
         Field(
             description=(
-                "Optional bend-end relief {type:'none'|'rectangular', "
+                "Optional bend-end relief {type:'none'|'rip'|'stretch'|'rectangular'|'obround', "
                 "ends:'both'|'side1'|'side2', width:model units, depth:model units}. "
                 "Omit it for the previous behaviour (no relief on either end). rectangular "
-                "requires width>0 and depth>=0; both are absolute model units and are not "
-                "scaled by the sheet thickness. Rip/stretch/obround/param, corner relief "
-                "and edge rips are not supported; miter cuts are only the flange-time "
-                "miter_cuts section, never bend-end relief. "
+                "and obround require width>0 and depth>=0 (absolute model units, not "
+                "scaled by the sheet thickness); rip and stretch take no width/depth. "
+                "param, corner relief and edge rips are not supported; miter cuts are only "
+                "the flange-time miter_cuts section, never bend-end relief. "
                 "Relief is fixed when the flange is created: change it by "
                 "deleting/re-creating the flange, not in place."
             )
@@ -2721,6 +2830,7 @@ async def creo_sheetmetal_flange(
         ),
     ] = None,
     flip_thickness: StrictBool = False,
+    auto_relief: StrictBool = True,
 ) -> dict[str, Any]:
     """Attach a native bent flange to a sheetmetal edge. The section exposes named height for dimension edits.
 
@@ -2744,9 +2854,15 @@ async def creo_sheetmetal_flange(
     the current inspection (endpoint coordinates, adjacent surfaces), never by a
     historical edge id.
 
-    Optional relief adds a single rectangular notch to the selected bend end(s); without it
-    both ends keep PRO_BEND_RLF_NONE exactly as before. Relief geometry is not verified
-    against the corner overlap and the flange keeps no in-place relief edit.
+    Optional relief adds the selected bend-end relief (none/rip/stretch/rectangular/obround)
+    to the selected end(s). MCP-P10-01:
+    when relief is omitted and auto_relief stays true, the executor first keeps the pre-fix
+    no-relief tree; only when its receipt measures adjacent material loss does it delete
+    that flange and rebuild once with rip relief on both bend ends. Live 2026-12-05 this
+    keeps the P10 adjacent strip (envelope 44.65 x 41 x 30) while P08 lips keep their exact
+    no-relief volume and surface. Pass an explicit relief to override it or
+    auto_relief=false to disable the rebuild. Relief geometry is not verified against the
+    corner overlap and the flange keeps no in-place relief edit.
     """
     operation: dict[str, Any] = {
         "op": "sheetmetal_flange",
@@ -2757,6 +2873,7 @@ async def creo_sheetmetal_flange(
         "radius": radius,
         "flip": flip,
         "y_factor": y_factor,
+        "auto_relief": auto_relief,
     }
     if flip_thickness is not False:
         operation["flip_thickness"] = flip_thickness
@@ -3222,13 +3339,22 @@ async def creo_get_mass_properties(
     call needs no polling.
     When mass is null, mass_unavailable_reason names the broken link
     (no_density, unsupported_mass_unit, material_density_unavailable,
-    material_query_failed, volume_unavailable).
+    material_query_failed, volume_unavailable). A part publishes material
+    {name, material_code, density_mass, density_g_cm3, density_query_code,
+    length_unit, mass_unit} as the kernel reports it, so "a material is
+    assigned" is checkable and material_density_unavailable names the zero or
+    unreadable density it found (for example the PTC_SYSTEM_MTRL_PROPS
+    placeholder).
     Parts and assemblies are supported. For an assembly, mass is only reported
     when a read-only occurrence scan proves every active component has a
     material and resolved; otherwise the reason is component_material_missing,
     component_unavailable, component_scan_incomplete or no_components, and the
     component_scan block lists the occurrence paths. Suppressed components are
-    skipped as Creo skips them. An assembly built from mixed materials reports
+    skipped as Creo skips them. component_materials lists one bounded record per
+    occurrence ({occurrence_path, model_name, state, material}; at most 256,
+    components_truncated marks a longer tree) and missing_material lists the
+    occurrences with no assigned material, so an assembly-level density failure
+    names the components. An assembly built from mixed materials reports
     density_g_cm3 as total mass over total volume with
     density_is_effective_average=true; it is not a component material density.
     For several models use creo_get_mass_properties_batch, which keeps one
@@ -3551,6 +3677,16 @@ async def creo_inspect_model(
     Assemblies report part-level counts.surfaces/edges/bodies/quilts and merged_counts as null
     with counts_applicability='not_applicable_for_assembly'; counts.components and the measured
     volume/area stay real, so "not measured" is never confused with a measured zero.
+    An assembly additionally publishes the geometry audit: component_bounds (one world
+    bounding_box_mm per component occurrence, with feature_id/path; the summary carries only the
+    counts and items_hint, detail='full' carries the boxes), bounding_box_extremes (per axis the
+    min/max value, the tessellated point, the owning component feature_id/path and the owning
+    surface_id), envelope_consistency (published envelope versus the union of the component boxes),
+    component_cylindrical_axes (bounded world-space cylinder faces per occurrence: surface_id,
+    radius_mm, unit axis_world, origin_mm and the span_mm/start_mm/end_mm measured on that face;
+    these are cylinder faces, not necessarily holes) and native_outline_mm with
+    outline_vs_tessellation (the kernel's regeneration outline compared with the tessellated
+    bounds, so the audit is a three-way check).
     surface_areas_available (with surface_areas_state complete|partial|unknown) states whether
     every surfaces[].area_mm2 is readable; the compact job inspection_summary carries the same
     verdict. snapshot.at is the original save timestamp; snapshot.measured_at (with
@@ -3700,7 +3836,8 @@ async def creo_export_model(
         Field(
             description=(
                 "Part and assembly JPEG only: view is isometric, front, back, top, bottom, "
-                "left, or right (right views the YZ plane along -X). Optional view_matrix accepts "
+                "left, or right (right views the YZ plane along -X); 'iso' is accepted as an "
+                "alias of isometric. Optional view_matrix accepts "
                 "a 3x3 right-handed orthonormal rotation matrix (row-major, v_screen = v_model * M) "
                 "for arbitrary datum-plane or custom views. width_px and height_px each accept "
                 "200–2400 pixels."

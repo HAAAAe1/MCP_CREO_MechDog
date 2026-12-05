@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.58.0（2026-12-04 MINOR，公开工具 118，内置种子 12 枚）。本版交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](../work-items/FEAT-099.md) 与 [FEAT-101](../work-items/FEAT-101.md) · [版本说明](../release-notes/RELEASE_NOTES_0.58.0.md) · [发布记录](../validation/RELEASE-0.58.0.md)
+当前版本为 0.59.0（2026-12-05 MINOR，公开工具 119，内置种子 12 枚）。本版交付钣金局部折弯与成形加料直接能力（`sheetmetal_flange.auto_relief`、`sheetmetal_bend.height` 自由边折边、`sheetmetal_attached_wall`）、监视器支架 TXT 反馈收口、草图三点圆弧与失败诊断、装配级几何审计、mid-plan `save` 拒绝与 `sheetmetal_flange_profile` 实机解锁。[BUG-240](../work-items/BUG-240.md)、[BUG-241](../work-items/BUG-241.md)、[FEAT-119](../work-items/FEAT-119.md)、[FEAT-120](../work-items/FEAT-120.md)、[FEAT-121](../work-items/FEAT-121.md) 与 [DEV-078](../work-items/DEV-078.md) · [版本说明](../release-notes/RELEASE_NOTES_0.59.0.md) · [发布记录](../validation/RELEASE-0.59.0.md)
+
+此前的 0.58.0（2026-12-04 MINOR，公开工具 118，内置种子 12 枚）。交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](../work-items/FEAT-099.md) 与 [FEAT-101](../work-items/FEAT-101.md) · [版本说明](../release-notes/RELEASE_NOTES_0.58.0.md) · [发布记录](../validation/RELEASE-0.58.0.md)
 
 此前的 0.57.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-237](../work-items/BUG-237.md)–[BUG-239](../work-items/BUG-239.md) 与 [FEAT-117](../work-items/FEAT-117.md)–[FEAT-118](../work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/包围盒与顶点对应防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。[版本说明](../release-notes/RELEASE_NOTES_0.57.0.md) · [发布记录](../validation/RELEASE-0.57.0.md)
 

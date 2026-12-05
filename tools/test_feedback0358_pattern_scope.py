@@ -62,7 +62,13 @@ def wait_job(job_id: str, timeout: float = 300.0) -> dict:
     while time.time() < deadline:
         path = ROOT / "jobs" / job_id / "job.json"
         if path.is_file():
-            record = json.loads(path.read_text(encoding="utf-8"))
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (PermissionError, json.JSONDecodeError):
+                # The worker may be replacing job.json while the poller opens it
+                # on Windows; retry instead of failing the whole driver.
+                time.sleep(0.1)
+                continue
             if record.get("status") in terminal:
                 return record
         time.sleep(0.5)

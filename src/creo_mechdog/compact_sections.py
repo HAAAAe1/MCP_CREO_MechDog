@@ -49,6 +49,10 @@ RESULT_KEYS = (
     "panel_execution_unconfirmed",
     "rollback_succeeded",
     "rollback_status",
+    # BUG-240: what the native result stated and the reconciliation route for an
+    # unverified model state. Outcome evidence, never a selectable detail block.
+    "native_outcome",
+    "recovery_guidance",
     "model_unchanged",
     "rollback_message",
     "rollback_code",
@@ -112,6 +116,10 @@ PROTECTED_RESULT_KEYS = (
     "panel_execution_unconfirmed",
     "rollback_succeeded",
     "rollback_status",
+    # BUG-240: what the native result stated and the reconciliation route for an
+    # unverified model state. Outcome evidence, never a selectable detail block.
+    "native_outcome",
+    "recovery_guidance",
     "model_unchanged",
     "rollback_message",
     "rollback_code",
@@ -207,11 +215,17 @@ OPERATION_KEYS = (
     "material_delta_mm3",
     "material_effect",
     "endpoint_weld",
+    # BUG-241: the real move of the arc normaliser and of co-circular snapping,
+    # so a compact poll can see how far the submitted geometry is from the
+    # requested one without unpacking the full weld receipt.
+    "arc_endpoint_normalization",
+    "arc_cocircular",
     "material_measurement",
     "draft_geometry",
     "loft_geometry",
     "sweep_geometry",
     "extrude_depth",
+    "cut_direction",
     "scope_applied",
     "scope_rejection",
     "reference_application",

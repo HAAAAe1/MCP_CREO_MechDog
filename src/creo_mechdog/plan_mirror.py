@@ -161,6 +161,25 @@ def _mirror_entity(ent: dict[str, Any], flip_u: bool, flip_v: bool) -> dict[str,
     return e
 
 
+def _mirrored_entities(sketch: dict[str, Any], flip_u: bool, flip_v: bool) -> list[dict[str, Any]]:
+    """Reflect the sketch entities after normalising the robust arc forms.
+
+    BUG-241: mirror expansion runs before schema validation, so a ``three_points``
+    arc still has no centre and the reflection would raise KeyError. Normalising
+    a copy through the public entity union gives the reflection exactly the
+    geometry the native payload will carry; the caller's sketch is untouched.
+    """
+    from creo_mechdog.schema import normalized_entities
+
+    entities = normalized_entities(sketch.get("entities"))
+    if entities is None:
+        # Keep the previous behaviour for a payload the schema refuses: reflect
+        # it as written and let validate_operations report the real error.
+        raw = sketch.get("entities")
+        entities = raw if isinstance(raw, list) else []
+    return [_mirror_entity(ent, flip_u, flip_v) for ent in entities]
+
+
 def _flip_direction(direction: str) -> str:
     if direction == "positive":
         return "negative"
@@ -253,9 +272,7 @@ def adapt_mirrored_extrudes(
             mir_sketch["label"] = mir_sketch_label
             if flip_offset:
                 mir_sketch["offset"] = -float(src_sketch.get("offset", 0.0))
-            mir_sketch["entities"] = [
-                _mirror_entity(ent, flip_u, flip_v) for ent in src_sketch.get("entities", [])
-            ]
+            mir_sketch["entities"] = _mirrored_entities(src_sketch, flip_u, flip_v)
             sketches_by_label[mir_sketch_label] = mir_sketch
 
             mir_ext = copy.deepcopy(orig_ext)
@@ -398,10 +415,7 @@ def adapt_feature_mirrors(
                     mir_sketch["label"] = mir_sk_label
                     if flip_offset:
                         mir_sketch["offset"] = -float(src_sketch.get("offset", 0.0))
-                    mir_sketch["entities"] = [
-                        _mirror_entity(ent, flip_u, flip_v)
-                        for ent in src_sketch.get("entities", [])
-                    ]
+                    mir_sketch["entities"] = _mirrored_entities(src_sketch, flip_u, flip_v)
                     mir_ext = copy.deepcopy(src_ext)
                     mir_ext["label"] = mir_ext_label
                     mir_ext["sketch"] = mir_sk_label

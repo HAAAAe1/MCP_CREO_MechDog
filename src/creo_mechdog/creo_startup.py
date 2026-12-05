@@ -122,6 +122,100 @@ def _iso_age_seconds(value: object) -> float | None:
     return max(0.0, (datetime.now(timezone.utc) - stamp).total_seconds())
 
 
+def _pid_alive(pid: object) -> bool | None:
+    """Whether a recorded pid still runs; None when it cannot be determined."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        return process_identity(pid) is not None
+    except (OSError, RuntimeError):
+        return None
+
+
+def classify_startup_owner(evidence: dict) -> dict:
+    """Name who owns the startup build/channel a snapshot describes (BUG-240).
+
+    A fresh client used to see ``building_worker``/``startup_build`` with
+    ``coordinator_running=true`` and could not tell its own coordinator from
+    another live client or a leftover owner record. The classification uses
+    only recorded evidence; nothing here starts, stops or repairs anything.
+    """
+    own_pid = evidence.get("own_pid")
+    own_running = evidence.get("own_coordinator_running") is True
+    owner = evidence.get("channel_owner") or {}
+    owner_pid = owner.get("pid")
+    owner_alive = evidence.get("channel_owner_pid_alive")
+    shared = evidence.get("shared_state") or {}
+    shared_pid = shared.get("coordinator_pid")
+    shared_alive = evidence.get("shared_coordinator_pid_alive")
+    shared_active = shared.get("state") in ACTIVE
+
+    if isinstance(owner_pid, int) and not isinstance(owner_pid, bool):
+        if owner_pid == own_pid:
+            classification, basis = "this_connection", "toolkit_owner_file"
+        elif owner_alive is True:
+            classification, basis = "other_client", "toolkit_owner_file"
+        elif owner_alive is False:
+            classification, basis = "stale_owner", "toolkit_owner_file"
+        else:
+            classification, basis = "unknown", "toolkit_owner_file"
+    elif shared_active:
+        if isinstance(shared_pid, int) and not isinstance(shared_pid, bool):
+            if shared_pid == own_pid or own_running:
+                classification, basis = "this_connection", "shared_startup_state"
+            elif shared_alive is True:
+                classification, basis = "other_client", "shared_startup_state"
+            elif shared_alive is False:
+                classification, basis = "stale_owner", "shared_startup_state"
+            else:
+                classification, basis = "unknown", "shared_startup_state"
+        else:
+            # An active phase without a coordinator pid is a record written
+            # before pids were published: it cannot be attributed to a client.
+            classification, basis = "stale_owner", "shared_startup_state"
+    elif own_running:
+        classification, basis = "this_connection", "own_coordinator_thread"
+    else:
+        classification, basis = "none", "no_recorded_owner"
+
+    interpretations = {
+        "this_connection": (
+            "The startup build/channel belongs to this MCP connection; keep polling "
+            "creo_startup_status until the phase budget ends it. It is not another client."
+        ),
+        "other_client": (
+            "Another live MCP client owns the startup build/channel; this connection is "
+            "waiting for it rather than hung. Keep the session connected and poll until "
+            "the owner finishes. The owner file names a process, and only a failed lock "
+            "acquisition proves contention."
+        ),
+        "stale_owner": (
+            "The recorded owner is not running, so the record is leftover. Do not delete "
+            "reservations automatically: inspect jobs/models, then request an explicit "
+            "creo_startup_status(retry=true)."
+        ),
+        "unknown": (
+            "An owner is recorded but its liveness cannot be determined; treat the phase "
+            "as still in flight and poll before retrying."
+        ),
+        "none": "No startup build or channel owner is recorded for this snapshot.",
+    }
+    result = {
+        "classification": classification,
+        "basis": basis,
+        "interpretation": interpretations[classification],
+        "own_pid": own_pid,
+        "own_coordinator_running": own_running,
+    }
+    if owner:
+        result["channel_owner"] = owner
+        result["channel_owner_pid_alive"] = owner_alive
+    if shared:
+        result["shared_state"] = shared
+        result["shared_coordinator_pid_alive"] = shared_alive
+    return result
+
+
 def _retry_explanation(state: str, *, allowed: bool, blocked_by: str | None, running: bool) -> dict:
     """Explain retry timing without inventing a schedule the service cannot keep."""
     if state == "ready":
@@ -762,6 +856,7 @@ class CreoStartup:
                 stale=not value.get("connected") or age is None or age > READY_FRESHNESS_SECONDS,
                 coordinator_running=running,
             )
+            value["startup_owner"] = self._startup_owner(running)
             # ready/connected describe the stored observation for compatibility;
             # a read-only status call cannot establish a current connection.
             value["connection_verification"] = (
@@ -824,6 +919,34 @@ class CreoStartup:
             return callback_advisory(bridge.callback_admission_status(artifacts))
         except (OSError, ValueError, RuntimeError):
             return None
+
+    def _startup_owner(self, running: bool) -> dict:
+        """Gather read-only owner evidence and classify it (BUG-240, gap 5.10)."""
+        evidence: dict = {
+            "own_pid": os.getpid(),
+            "own_coordinator_running": running,
+        }
+        try:
+            owner = bridge.toolkit_owner()
+        except (OSError, ValueError):
+            owner = {}
+        if owner:
+            evidence["channel_owner"] = owner
+            evidence["channel_owner_pid_alive"] = _pid_alive(owner.get("pid"))
+        directory = self._directory or self._directory_override
+        if directory is not None:
+            try:
+                shared = read_startup_state(directory / "state.json", bridge.read_json)
+            except (StartupStateError, OSError, ValueError):
+                shared = {}
+            if shared:
+                evidence["shared_state"] = {
+                    key: shared[key]
+                    for key in ("state", "phase", "coordinator_pid", "retry_id", "updated_at")
+                    if key in shared
+                }
+                evidence["shared_coordinator_pid_alive"] = _pid_alive(shared.get("coordinator_pid"))
+        return classify_startup_owner(evidence)
 
     def start(
         self,

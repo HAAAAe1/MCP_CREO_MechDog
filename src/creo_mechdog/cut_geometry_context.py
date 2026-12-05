@@ -258,6 +258,69 @@ def _diagnosis(change: dict[str, Any], volume: dict[str, Any]) -> str | None:
     )
 
 
+def _suggestions(entry: dict[str, Any]) -> list[str]:
+    """Actionable next steps for a zero-material cut, from recorded evidence only.
+
+    BUG-240: the receipt already carried the frame and the depth interval, but a
+    caller still had to derive the material side by hand. Every sentence here is
+    built from a recorded field; a field the executor did not report is named as
+    missing instead of being guessed.
+    """
+    suggestions: list[str] = []
+    direction = entry["direction"]
+    opposite = {"positive": "negative", "negative": "positive"}.get(direction)
+    if opposite is not None:
+        suggestions.append(
+            f'retry with direction="{opposite}": the cut travelled in the {direction} sense '
+            "along the sketch normal and removed no material"
+        )
+    else:
+        suggestions.append(
+            "the recorded direction is not positive or negative; set direction explicitly or use "
+            'depth_type="symmetric" so the cut reaches both sides of the sketch plane'
+        )
+    interval = entry["depth_interval_mm"]
+    start = _scalar(interval.get("start_offset_mm"))
+    end = _scalar(interval.get("end_offset_mm"))
+    if start is not None and end is not None:
+        suggestions.append(
+            f"the cut covered [{start:.6f}, {end:.6f}] mm along the sketch normal; the material "
+            "has to lie inside that interval, so extend the depth, move the start offset or use "
+            'depth_type="symmetric"'
+        )
+    frame = entry["sketch_frame"]
+    if frame.get("available") is True and frame.get("normal") is not None:
+        normal = ", ".join(f"{component:.6f}" for component in frame["normal"])
+        suggestions.append(
+            f"the sketch normal is [{normal}]; place the sketch on the face the material is on, "
+            "or reverse the cut so that it travels into the material"
+        )
+    else:
+        suggestions.append(
+            "the sketch frame was not recorded, so the material side cannot be derived from this "
+            "receipt; re-read the sketch plane and normal before retrying"
+        )
+    return suggestions
+
+
+def _summary(entry: dict[str, Any]) -> str | None:
+    """One line for the compact failed-operation block, or None without evidence."""
+    if entry["status"] != NO_MATERIAL_REMOVED:
+        return None
+    direction = entry["direction"] or "unrecorded direction"
+    interval = entry["depth_interval_mm"]
+    start = _scalar(interval.get("start_offset_mm"))
+    end = _scalar(interval.get("end_offset_mm"))
+    span = (
+        f", covered [{start:.6f}, {end:.6f}] mm along the sketch normal"
+        if start is not None and end is not None
+        else ""
+    )
+    removed = _scalar(entry["volume_mm3"].get("removed"))
+    removed_text = f", removed {removed:.6f} mm3" if removed is not None else ""
+    return f"no material removed ({direction}{span}{removed_text})"
+
+
 def normalize_cut_geometry_context(block: Any) -> dict[str, Any]:
     """Validate the executor's zero-material-cut receipt without inventing data."""
     entry: dict[str, Any] = {
@@ -273,6 +336,8 @@ def normalize_cut_geometry_context(block: Any) -> dict[str, Any]:
         "volume_mm3": _empty_volume(),
         "volume_change": _empty_volume_change("cut_geometry_context_missing"),
         "diagnosis": None,
+        "suggestions": [],
+        "summary": None,
         "note": None,
     }
     if not isinstance(block, dict) or not block:
@@ -310,6 +375,8 @@ def normalize_cut_geometry_context(block: Any) -> dict[str, Any]:
     if entry["status"] == NO_MATERIAL_REMOVED:
         entry["available"] = True
         entry["reason"] = None
+        entry["suggestions"] = _suggestions(entry)
+        entry["summary"] = _summary(entry)
     else:
         entry["reason"] = "unexpected_status"
     return entry
@@ -335,4 +402,28 @@ def annotate_cut_geometry_context(result: dict[str, Any]) -> dict[str, Any]:
         operation["cut_geometry_context"] = normalize_cut_geometry_context(
             operation.get("cut_geometry_context")
         )
+    return result
+
+
+def attach_failed_operation_summary(result: dict[str, Any]) -> dict[str, Any]:
+    """Copy the one-line cut summary onto the bounded ``failed_operation`` block.
+
+    BUG-240: the compact failure summary used to omit the cut receipt entirely, so
+    a zero-material cut had to be diagnosed from the full operation record. The
+    block stays absent when no receipt or no failing index exists.
+    """
+    block = result.get("failed_operation")
+    if not isinstance(block, dict):
+        return result
+    index = block.get("index")
+    if type(index) is not int:
+        return result
+    operations = result.get("operations")
+    if not isinstance(operations, list) or not 0 <= index < len(operations):
+        return result
+    record = operations[index]
+    context = record.get("cut_geometry_context") if isinstance(record, dict) else None
+    summary = _text(context.get("summary")) if isinstance(context, dict) else None
+    if summary:
+        block["cut_geometry_summary"] = summary
     return result

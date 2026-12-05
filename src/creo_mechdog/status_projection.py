@@ -22,6 +22,7 @@ _COMMON_KEYS = (
     "retry_allowed",
     "retry_blocked_by",
     "coordinator_running",
+    "startup_owner",
     "stale",
     "verified_at",
     "checked_at",

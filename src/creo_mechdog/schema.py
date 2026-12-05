@@ -297,8 +297,44 @@ def _strict_arc_dir(value: Any) -> int:
     return value
 
 
+def _circumcircle(
+    p0: list[float], p1: list[float], p2: list[float]
+) -> tuple[tuple[float, float], float]:
+    """Centre and radius of the unique circle through three 2D points.
+
+    BUG-241: the three-point form is the robust input for an arc whose centre
+    and angles the caller does not want to hand-compute. Collinear points do
+    not determine a circle and are refused here instead of producing an
+    arbitrary centre.
+    """
+    ax, ay = float(p0[0]), float(p0[1])
+    bx, by = float(p1[0]), float(p1[1])
+    cx, cy = float(p2[0]), float(p2[1])
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if not math.isfinite(d) or abs(d) <= 1e-12:
+        raise ValueError(
+            "Arc three_points are collinear (or nearly collinear) and do not determine a "
+            "circle; supply center/radius with start/end, or move the on-arc point"
+        )
+    a_sq = ax * ax + ay * ay
+    b_sq = bx * bx + by * by
+    c_sq = cx * cx + cy * cy
+    ux = (a_sq * (by - cy) + b_sq * (cy - ay) + c_sq * (ay - by)) / d
+    uy = (a_sq * (cx - bx) + b_sq * (ax - cx) + c_sq * (bx - ax)) / d
+    radius = math.dist((ux, uy), (ax, ay))
+    if not math.isfinite(ux) or not math.isfinite(uy) or not math.isfinite(radius):
+        raise ValueError(
+            "Arc three_points do not determine a usable circle; supply center/radius with "
+            "start/end instead"
+        )
+    return (ux, uy), radius
+
+
 class Arc(Circle):
     type: Literal["arc"]
+    # BUG-241: optional only because three_points derives it; every other form
+    # still requires it and the validator fills it before serialization.
+    center: Point2 | None = None
     radius: Dimension | None = None
     start_angle: float | None = None
     end_angle: float | None = None
@@ -311,6 +347,12 @@ class Arc(Circle):
     # callers do not have to hand-compute 10-digit angles to satisfy 1e-4 mm closure.
     start: Annotated[Point2 | None, Field(default=None, exclude=True)] = None
     end: Annotated[Point2 | None, Field(default=None, exclude=True)] = None
+    # BUG-241: [start, on_arc, end] in sketch coordinates. The circle through the
+    # three points is exact and the on-arc point decides minor versus major arc,
+    # so no angle arithmetic and no separate direction flag are needed. Normalized
+    # to center/radius/start_angle/end_angle/dir and excluded from native
+    # serialization; the derived values are never rounded or repaired.
+    three_points: Annotated[list[Point2] | None, Field(default=None, exclude=True)] = None
     # FEAT-034/T02: +1 sweeps counterclockwise from start_angle to end_angle in
     # the sketch-local frame (the legacy start/end meaning); -1 sweeps
     # clockwise. The default keeps every legacy request's geometry unchanged.
@@ -329,6 +371,8 @@ class Arc(Circle):
             "direction": "dir (1 for ccw, -1 for cw)",
             "clockwise": "dir (-1 for cw, 1 for ccw)",
             "ccw": "dir (1 for ccw, -1 for cw)",
+            "through": "three_points ([start, on_arc, end])",
+            "mid_point": "three_points ([start, on_arc, end])",
         }
         hints = [f"'{k}' -> use {aliases[k]}" for k in sorted(data) if k in aliases]
         if hints:
@@ -336,13 +380,82 @@ class Arc(Circle):
                 "Unknown arc field(s): "
                 + "; ".join(hints)
                 + ". Valid arc fields: type, name, center, radius, start_angle, end_angle, "
-                "sweep_deg, start, end, dir, construction"
+                "sweep_deg, start, end, three_points, dir, construction"
             )
         return data
 
     @model_validator(mode="after")
     def span(self):
-        if self.start is not None or self.end is not None:
+        if self.three_points is not None:
+            if (
+                self.start is not None
+                or self.end is not None
+                or self.start_angle is not None
+                or self.end_angle is not None
+                or self.sweep_deg is not None
+            ):
+                raise ValueError(
+                    "Provide either three_points or start/end/start_angle/end_angle/sweep_deg "
+                    "for an arc, not both"
+                )
+            points = list(self.three_points)
+            if len(points) != 3:
+                raise ValueError(
+                    "Arc three_points must be exactly [start, on_arc, end] (three points)"
+                )
+            start_point, on_arc_point, end_point = points
+            for label, first, second in (
+                ("start/on_arc", start_point, on_arc_point),
+                ("on_arc/end", on_arc_point, end_point),
+                ("start/end", start_point, end_point),
+            ):
+                if math.dist(first, second) <= 1e-8:
+                    raise ValueError(f"Arc three_points {label} points coincide")
+            (center_x, center_y), radius = _circumcircle(start_point, on_arc_point, end_point)
+            if radius > 1_000_000:
+                raise ValueError(
+                    f"Arc three_points are collinear or nearly collinear (implied radius "
+                    f"{radius:.6g} mm exceeds the 1000000 mm limit); supply center/radius with "
+                    "start/end, or move the on-arc point"
+                )
+            if self.center is not None:
+                offset = math.dist(self.center, (center_x, center_y))
+                if offset > 0.05:
+                    raise ValueError(
+                        "Arc center conflicts with the circle through three_points "
+                        f"(offset {offset:.6g} mm > 0.05 mm)"
+                    )
+            if self.radius is not None and abs(self.radius - radius) > 0.05:
+                raise ValueError(
+                    "Arc radius conflicts with the circle through three_points "
+                    f"(difference {abs(self.radius - radius):.6g} mm > 0.05 mm)"
+                )
+            start_angle = math.degrees(
+                math.atan2(start_point[1] - center_y, start_point[0] - center_x)
+            )
+            on_arc_angle = math.degrees(
+                math.atan2(on_arc_point[1] - center_y, on_arc_point[0] - center_x)
+            )
+            end_angle = math.degrees(math.atan2(end_point[1] - center_y, end_point[0] - center_x))
+            # The on-arc point decides the direction: it lies on the
+            # counterclockwise run from start to end only when its own
+            # counterclockwise offset is smaller than the start-to-end sweep.
+            derived_dir = (
+                1 if (on_arc_angle - start_angle) % 360 < (end_angle - start_angle) % 360 else -1
+            )
+            if "dir" in self.model_fields_set and self.dir != derived_dir:
+                raise ValueError(
+                    "Arc dir conflicts with the on-arc point of three_points; omit dir or move "
+                    "the on-arc point onto the intended arc"
+                )
+            self.center = [center_x + 0.0, center_y + 0.0]
+            self.radius = radius
+            self.start_angle = start_angle
+            self.end_angle = end_angle
+            self.dir = derived_dir
+        elif self.start is not None or self.end is not None:
+            if self.center is None:
+                raise ValueError("Arc requires center when start/end are provided")
             if self.start is None or self.end is None:
                 raise ValueError("Provide both start and end for an endpoint-defined arc")
             if (
@@ -382,6 +495,11 @@ class Arc(Circle):
                 math.atan2(self.end[1] - self.center[1], self.end[0] - self.center[0])
             )
         else:
+            if self.center is None:
+                raise ValueError(
+                    "Arc requires center with start_angle/end_angle/sweep_deg "
+                    "(or three_points / start+end forms)"
+                )
             if self.radius is None:
                 raise ValueError("Arc requires radius when start/end are not provided")
             if self.start_angle is None:
@@ -420,6 +538,54 @@ class Arc(Circle):
                 "use circle for a complete circle"
             )
         return self
+
+
+def arc_endpoint_normalization(entities: list[Any]) -> dict[str, Any] | None:
+    """BUG-241: how far arc normalization moved a requested endpoint.
+
+    An arc submitted with ``center``/``radius`` plus ``start``/``end`` keeps the
+    caller's direction but lands on the declared circle, so a text coordinate
+    rounded to three decimals can sit a fraction of a micrometre off the arc
+    that is actually built. That move used to be silent; this record publishes
+    the requested point, the point that will be built and the distance between
+    them for every such endpoint, so the caller (and the endpoint policy) can
+    see the real maximum move instead of inferring it.
+    """
+    entries: list[dict[str, Any]] = []
+    for entity in entities:
+        if getattr(entity, "type", None) != "arc":
+            continue
+        requested_start = getattr(entity, "start", None)
+        requested_end = getattr(entity, "end", None)
+        if requested_start is None and requested_end is None:
+            continue
+        center = getattr(entity, "center", None)
+        radius = getattr(entity, "radius", None)
+        start_angle = getattr(entity, "start_angle", None)
+        end_angle = getattr(entity, "end_angle", None)
+        if center is None or radius is None or start_angle is None or end_angle is None:
+            continue
+        entry: dict[str, Any] = {"entity": entity.name}
+        for key, requested, angle in (
+            ("start", requested_start, start_angle),
+            ("end", requested_end, end_angle),
+        ):
+            if requested is None:
+                continue
+            actual = (
+                float(center[0]) + float(radius) * math.cos(math.radians(angle)),
+                float(center[1]) + float(radius) * math.sin(math.radians(angle)),
+            )
+            entry[f"requested_{key}"] = [float(requested[0]), float(requested[1])]
+            entry[f"actual_{key}"] = [actual[0], actual[1]]
+            entry[f"{key}_move_mm"] = math.dist((float(requested[0]), float(requested[1])), actual)
+        entries.append(entry)
+    if not entries:
+        return None
+    moves = [
+        entry[key] for entry in entries for key in ("start_move_mm", "end_move_mm") if key in entry
+    ]
+    return {"entities": entries, "max_move_mm": max(moves), "endpoint_count": len(moves)}
 
 
 class Polyline(StrictModel):
@@ -626,6 +792,32 @@ Entity = Annotated[
     Field(discriminator="type"),
 ]
 
+_ENTITY_ADAPTER = TypeAdapter(Entity)
+
+
+def normalized_entities(entities: Any) -> list[dict[str, Any]] | None:
+    """Sketch entities in the form the native payload will carry, or None.
+
+    ``submit`` runs several adapters (contour union, region extrudes, mirror
+    expansion) before ``validate_operations``. Those adapters analyse geometry
+    from the caller's raw dicts, but the robust arc input forms -- BUG-241's
+    ``three_points`` and the endpoint form with only ``start``/``end`` -- carry
+    no derived centre/radius/angles until the model validates them. This helper
+    validates a *copy* through the public ``Entity`` union so an adapter sees
+    exactly the geometry the native payload will use, without replacing the
+    caller's request. A payload the schema refuses returns None; the adapter
+    must then leave the plan to ``validate_operations`` for the normal error.
+    """
+    if not isinstance(entities, list) or not all(isinstance(entry, dict) for entry in entities):
+        return None
+    try:
+        return [
+            _ENTITY_ADAPTER.validate_python(entity).model_dump(exclude_none=True)
+            for entity in entities
+        ]
+    except ValidationError:
+        return None
+
 
 class EntityRef(StrictModel):
     entity: str
@@ -687,18 +879,36 @@ MAX_ENDPOINT_MOVE_DESCRIPTION = (
 )
 
 
+#: BUG-241: receipts the service itself attaches to a sketch operation. An
+#: echoed plan (or a re-submitted normalized operation) carries them back, and
+#: re-validation must drop them instead of refusing an unknown field: the raw
+#: requested endpoints they describe are already gone from the dumped payload.
+INTERNAL_SKETCH_RECEIPT_KEYS = (
+    "arc_endpoint_normalization",
+    "cocircular_receipt",
+    "snap_endpoint_receipt",
+    "endpoint_weld_eligibility",
+)
+
+
 class _SketchWeldInput(StrictModel):
     @model_validator(mode="before")
     @classmethod
     def reject_internal_weld_pairs(cls, value):
-        if isinstance(value, dict) and "weld_pairs" in value:
+        if not isinstance(value, dict):
+            return value
+        if "weld_pairs" in value:
             if value["weld_pairs"] != []:
                 raise ValueError(
                     "weld_pairs is generated internally. Use endpoint_policy='weld' or "
                     "snap_endpoints=true with max_endpoint_move_mm."
                 )
             # Older clients can echo the previously published empty default.
-            return {key: item for key, item in value.items() if key != "weld_pairs"}
+            value = {key: item for key, item in value.items() if key != "weld_pairs"}
+        if any(key in value for key in INTERNAL_SKETCH_RECEIPT_KEYS):
+            value = {
+                key: item for key, item in value.items() if key not in INTERNAL_SKETCH_RECEIPT_KEYS
+            }
         return value
 
 
@@ -1326,6 +1536,28 @@ class ExtrudeOp(StrictModel):
             "both directions."
         ),
     )
+    #: BUG-240 / gap 5.8: higher-level direction semantics. The native executor
+    #: measures the material extent along the sketch normal before creating the
+    #: cut and flips the sign so the cut travels into the existing material, so
+    #: the caller no longer has to derive the face normal by hand.
+    into_material: bool = Field(
+        default=False,
+        description=(
+            "cut only: measure the existing solid's extent along the sketch normal and cut into "
+            "the material, overriding direction. The measured interval and the applied sign are "
+            "published in the operation result as cut_direction. Refused when the solid cannot be "
+            "measured, and it is the recipe for 'sketch on a face, cut into the part'."
+        ),
+    )
+    both_sides: bool = Field(
+        default=False,
+        description=(
+            "Alias for direction='symmetric': depth is the total length, depth/2 on each side. "
+            "When both_sides=true you may omit direction; combining it with an explicit "
+            "positive/negative direction is refused. It is the natural-language 'both sides' "
+            "recipe and does not depend on the material side."
+        ),
+    )
     depth_type: Literal["blind", "through_all"] = Field(
         default="blind",
         description=(
@@ -1368,6 +1600,30 @@ class ExtrudeOp(StrictModel):
 
     @model_validator(mode="after")
     def through_cut(self):
+        if self.both_sides:
+            if self.into_material:
+                raise ValueError(
+                    "both_sides and into_material are different direction semantics: both_sides "
+                    "cuts depth/2 to each side, into_material picks the side with material. Keep "
+                    "one of them"
+                )
+            if "direction" in self.model_fields_set and self.direction != "symmetric":
+                raise ValueError(
+                    "both_sides=true already selects direction='symmetric'; omit direction "
+                    "instead of passing a conflicting positive/negative value"
+                )
+            self.direction = "symmetric"
+        if self.into_material:
+            if self.mode != "cut":
+                raise ValueError(
+                    "into_material is supported for cuts only (mode='cut'); an add extrusion has "
+                    "no existing material to cut into"
+                )
+            if self.direction == "symmetric":
+                raise ValueError(
+                    "into_material picks one material side; it cannot be combined with "
+                    "direction='symmetric' (use both_sides=true for a two-sided cut)"
+                )
         if self.depth_type == "through_all" and self.mode != "cut":
             # BUG-221: keep the historical prefix (tests and clients match it)
             # and add the rewrite the client needs.
@@ -2324,20 +2580,93 @@ class SheetmetalPlanarWallOp(StrictModel):
     sketch u axis, `width` along v, and `thickness` is the sheet gauge along the
     signed sketch normal. The internal sketch is named `<label>_sk`.
 
-    R10: `origin=[u0,v0]` moves the rectangle to u0..u0+length / v0..v0+width in
-    the sketch frame (mm) instead of starting at 0,0, so the first wall can be
-    placed around a model origin. The named plane frame, its signed envelope and
-    the growth direction do not change; a resize keeps the recorded origin.
+    MCP-P10-04 (2026-12-05): `profile` builds the same first wall from a closed
+    polygon in the sketch frame (u, v in mm) instead of a rectangle, so a plate
+    with notches/tabs no longer needs a rectangular blank plus destructive cuts.
+    The polygon is closed automatically; the final point must not repeat the
+    first. `length`/`width` are then omitted. The receipt reports form='polygon'
+    and the measured profile area.
+
+    R10: `origin=[u0,v0]` moves the rectangle (or every profile point) to
+    u0+u / v0+v in the sketch frame (mm) instead of starting at 0,0, so the first
+    wall can be placed around a model origin. The named plane frame, its signed
+    envelope and the growth direction do not change; a resize keeps the recorded
+    origin. Polygon walls have no rectangle dimensions, so the in-place resize
+    refuses them.
     """
 
     op: Literal["sheetmetal_planar_wall"]
     label: Label
     plane: Literal["XY", "XZ", "YZ"] | dict[str, Any] = "XY"
-    length: Positive
-    width: Positive
+    length: Positive | None = Field(
+        default=None,
+        description="Rectangle length along the sketch u axis (mm); required unless profile is given",
+    )
+    width: Positive | None = Field(
+        default=None,
+        description="Rectangle width along the sketch v axis (mm); required unless profile is given",
+    )
+    profile: Annotated[list[list[float]], Field(min_length=3, max_length=200)] | None = Field(
+        default=None,
+        description=(
+            "Closed polygon as [[u,v], ...] points in the sketch frame (mm), at least 3 and at "
+            "most 200. The wall closes the polygon automatically; do not repeat the first point "
+            "at the end. Mutually exclusive with length/width. Holes are not supported in this "
+            "first version."
+        ),
+    )
     thickness: Positive
     direction: Literal["positive", "negative"] = "positive"
     origin: list[float] = Field(default_factory=lambda: [0.0, 0.0])
+
+    @field_validator("profile", mode="before")
+    @classmethod
+    def profile_is_a_finite_closed_polygon(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, (list, tuple)) or not 3 <= len(value) <= 200:
+            raise ValueError(
+                "sheetmetal_planar_wall profile must be an array of 3 to 200 [u, v] points"
+            )
+        points: list[list[float]] = []
+        for index, item in enumerate(value):
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                raise ValueError(f"sheetmetal_planar_wall profile[{index}] must be [u, v]")
+            pair = []
+            for component in item:
+                if isinstance(component, bool) or not isinstance(component, (int, float)):
+                    raise ValueError(
+                        f"sheetmetal_planar_wall profile[{index}] components must be numbers"
+                    )
+                number = float(component)
+                if not math.isfinite(number):
+                    raise ValueError(
+                        f"sheetmetal_planar_wall profile[{index}] components must be finite"
+                    )
+                if abs(number) > 1_000_000:
+                    raise ValueError("sheetmetal_planar_wall profile is limited to +/-1000000 mm")
+                pair.append(number)
+            points.append(pair)
+        for index, (a, b) in enumerate(zip(points, points[1:])):
+            if math.dist(a, b) < 1e-8:
+                raise ValueError(
+                    f"sheetmetal_planar_wall profile points {index} and {index + 1} are identical"
+                )
+        if math.dist(points[0], points[-1]) < 1e-8:
+            raise ValueError(
+                "sheetmetal_planar_wall profile must omit the duplicated final point; "
+                "the wall closes the polygon"
+            )
+        area = 0.0
+        for index, (x1, y1) in enumerate(points):
+            x2, y2 = points[(index + 1) % len(points)]
+            area += x1 * y2 - x2 * y1
+        if abs(area) / 2.0 <= 1e-9:
+            raise ValueError(
+                "sheetmetal_planar_wall profile encloses no area; supply a non-degenerate "
+                "closed polygon"
+            )
+        return points
 
     @field_validator("origin", mode="before")
     @classmethod
@@ -2366,11 +2695,89 @@ class SheetmetalPlanarWallOp(StrictModel):
         # 28-character feature-name limit.
         if len(self.label) > 25:
             raise ValueError("sheetmetal_planar_wall label must be at most 25 characters")
+        if self.profile is None:
+            if self.length is None or self.width is None:
+                raise ValueError(
+                    "sheetmetal_planar_wall needs either length and width for a rectangle or "
+                    "profile for a closed polygon"
+                )
+        elif self.length is not None or self.width is not None:
+            raise ValueError(
+                "sheetmetal_planar_wall accepts either profile or length/width, not both"
+            )
         if not isinstance(self.plane, str) and any(abs(value) > 0 for value in self.origin):
             # A dictionary plane already carries its own world-coordinate origin;
             # combining it with a sketch-local [u0, v0] would be ambiguous.
             raise ValueError(
                 "sheetmetal_planar_wall origin is a sketch-local offset on XY/XZ/YZ; "
+                "a dictionary plane carries its own origin"
+            )
+        return self
+
+
+class SheetmetalAttachedWallOp(StrictModel):
+    """MCP-P10-03 direct fix: add a planar wall (pad/boss) into an existing body.
+
+    Creo's Fill tree used for the first wall also documents the selected-body
+    branch (ProFlatSrf.h Table 4): ``PRO_E_BODY_USE=PRO_BODY_USE_SELECTED`` plus
+    ``PRO_E_BODY_SELECT`` adds the unattached wall's material to one existing
+    body instead of creating a new body. This operation exposes exactly that
+    branch, so a formed sheetmetal part can receive the P10 5.5 x 6.35 x 2
+    backfill boss without a solid extrude or a second body.
+
+    The wall uses the part's own sheet gauge: ``thickness`` is checked against
+    the measured gauge and no ``SMT_THICKNESS`` change is written, because a
+    second wall must not silently re-gauge the whole part. ``body_id`` selects
+    the target from creo_inspect_model bodies[]; when omitted the part must
+    carry exactly one sheetmetal material body. ``length`` runs along the sketch
+    u axis, ``width`` along v and the gauge grows along the signed normal.
+    """
+
+    op: Literal["sheetmetal_attached_wall"]
+    label: Label
+    length: Positive
+    width: Positive
+    thickness: Positive
+    plane: Literal["XY", "XZ", "YZ"] | dict[str, Any] = "XY"
+    direction: Literal["positive", "negative"] = "positive"
+    origin: list[float] = Field(default_factory=lambda: [0.0, 0.0])
+    body_id: Annotated[
+        int | None,
+        Field(
+            default=None,
+            description=(
+                "Optional exact sheetmetal body ID from creo_inspect_model bodies[]. "
+                "When omitted, exactly one sheetmetal body must carry material."
+            ),
+        ),
+    ]
+
+    @field_validator("origin", mode="before")
+    @classmethod
+    def origin_is_two_finite_mm(cls, value: Any) -> Any:
+        return SheetmetalPlanarWallOp.origin_is_two_finite_mm(value)
+
+    @field_validator("body_id", mode="before")
+    @classmethod
+    def valid_body_id(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, bool) or type(value) is not int or value == 0:
+            raise ValueError(
+                "sheetmetal_attached_wall body_id must be a non-zero integer from "
+                "creo_inspect_model bodies[]"
+            )
+        if not -2147483648 <= value <= 2147483647:
+            raise ValueError("sheetmetal_attached_wall body_id must be a 32-bit integer")
+        return value
+
+    @model_validator(mode="after")
+    def label_leaves_room_for_sketch(self):
+        if len(self.label) > 25:
+            raise ValueError("sheetmetal_attached_wall label must be at most 25 characters")
+        if not isinstance(self.plane, str) and any(abs(value) > 0 for value in self.origin):
+            raise ValueError(
+                "sheetmetal_attached_wall origin is a sketch-local offset on XY/XZ/YZ; "
                 "a dictionary plane carries its own origin"
             )
         return self
@@ -2499,7 +2906,7 @@ class FlangeRelief(StrictModel):
     # a flange when this relief is supplied.
     # Rip/stretch/obround/param, corner relief, miter cuts and edge rips remain
     # unsupported and are rejected instead of being silently replaced by "none".
-    type: Literal["none", "rectangular"] = "none"
+    type: Literal["none", "rip", "stretch", "rectangular", "obround"] = "none"
     ends: Literal["both", "side1", "side2"] = "both"
     width: Annotated[float, Field(gt=0, le=100000)] | None = None
     depth: Annotated[float, Field(ge=0, le=100000)] | None = None
@@ -2518,15 +2925,20 @@ class FlangeRelief(StrictModel):
         if self.type == "none":
             if self.width is not None or self.depth is not None:
                 raise ValueError(
-                    "relief type none takes no width or depth; omit them or use type rectangular"
+                    "relief type none takes no width or depth; omit them or use rectangular/obround"
                 )
             if self.ends != "both":
                 raise ValueError(
-                    "relief type none has no ends to select; ends applies to rectangular"
+                    "relief type none has no ends to select; ends applies to rip/stretch/rectangular/obround"
+                )
+        elif self.type in ("rip", "stretch"):
+            if self.width is not None or self.depth is not None:
+                raise ValueError(
+                    f"relief type {self.type} takes no width or depth; omit them or use rectangular/obround"
                 )
         elif self.width is None or self.depth is None:
             raise ValueError(
-                "relief type rectangular requires width (>0) and depth (>=0) in model units"
+                f"relief type {self.type} requires width (>0) and depth (>=0) in model units"
             )
         return self
 
@@ -2575,7 +2987,7 @@ class SheetmetalFlangeOp(StrictModel):
         )
     )
     height: Positive
-    angle: Annotated[float, Field(gt=0, lt=180)] = 90
+    angle: Annotated[float, Field(ge=0, lt=180)] = 90
     radius: Positive = 1
     flip: bool = False
     flip_thickness: StrictBool = False
@@ -2593,6 +3005,30 @@ class SheetmetalFlangeOp(StrictModel):
     # measurement; the T05 driver probes that on a free wall before the trimmed
     # third wall, so no geometric claim is made from this field alone.
     end_trim_mm: Annotated[float, Field(gt=0, le=100000)] | None = None
+    reject_adjacent_material_loss: StrictBool = Field(
+        default=False,
+        description=(
+            "MCP-P10-01: the flange receipt always measures the material envelope before/after "
+            "and reports an axis that shrank beyond radius + sheet thickness as "
+            "adjacent_material_loss. Set this true to fail and roll back the flange when that "
+            "happens, instead of only reporting it. The default auto_relief already prevents "
+            "that loss on the verified local-edge case; this flag remains the hard gate for "
+            "shapes where the relief cannot help."
+        ),
+    )
+    auto_relief: StrictBool = Field(
+        default=True,
+        description=(
+            "MCP-P10-01 direct fix: when relief is omitted, build the pre-fix no-relief tree "
+            "first and keep it if the adjacent-material receipt finds no loss. Only a measured "
+            "loss (the P10 notch-bottom flange) makes the executor delete that feature and "
+            "rebuild once with the native bend-end rip relief {type:'rip', ends:'both'}; live "
+            "2026-12-05 that kept the adjacent same-side strip (envelope 44.65 x 41 x 30). "
+            "The lazy order matters: always-on rip changed P08 lip volume/surface by ~0.02 %, "
+            "so the verified free shapes keep their byte-identical tree. Set false to disable "
+            "the rebuild, or pass an explicit relief to override it."
+        ),
+    )
 
     @field_validator("end_trim_mm", mode="before")
     @classmethod
@@ -2682,6 +3118,7 @@ class SheetmetalFlangeProfileOp(StrictModel):
     relief: FlangeRelief | None = None
     miter_cuts: FlangeMiterCuts | None = None
     end_trim_mm: Annotated[float, Field(gt=0, le=100000)] | None = None
+    auto_relief: StrictBool = True
 
     @field_validator("edge", mode="before")
     @classmethod
@@ -2714,12 +3151,259 @@ class SheetmetalFlangeProfileOp(StrictModel):
                     )
         return value
 
+    @model_validator(mode="after")
+    def line_profile_is_the_verified_subset(self):
+        # 2026-12-04 live: a two-line L section (10 mm leg + 10 mm lip) created,
+        # saved/reloaded and flattened on Creo 10. A tangent line+arc section was
+        # probed on the same day: it created and flattened, but its envelope
+        # (x=205, z=11 for a nominal 10 x 5 quarter arc) did not match the
+        # requested section, so arc/hem/joggle geometry stays unverified and is
+        # refused here instead of being exposed by an ungated operation.
+        arcs = [entity.name for entity in self.profile.entities if entity.type == "arc"]
+        if arcs:
+            raise ValueError(
+                "sheetmetal_flange_profile live verification covers line-only sections; "
+                f"arc entities are not verified ({', '.join(arcs)}). Use lines"
+            )
+        return self
+
 
 class SheetmetalUnbendOp(StrictModel):
     op: Literal["sheetmetal_unbend", "sheetmetal_flat_pattern", "sheetmetal_bend_back"]
     label: Label
     fixed_surface: dict[str, Any]
     references: list[dict[str, Any]] = []
+
+
+class SheetmetalBendOp(StrictModel):
+    """FEAT-119: the sketched bend (Creo "Bend", PRO_FEAT_BEND).
+
+    The 2026-12-04 TXT feedback (5.1) named this as the core blocker: the arm is
+    drawn flat and then bent along a line, which ``sheetmetal_flange`` cannot
+    express because it needs a free edge.
+
+    The bend line has two documented native forms (ProSmtBend.h):
+
+    * ``sketch`` (+ optional ``surface``) - a sketch feature on the wall face
+      that contains the bend line. The sketch's straight curve is handed to the
+      native curve form; the sketch must come from an earlier, already saved job
+      because Creo 10 regenerates a bend over a same-job sketch as unregenerated;
+    * ``curves`` - one straight model curve chain used as the bend line
+      (``PRO_SMT_BEND_LINE_CURVE``).
+
+    The SDK's ``PRO_SMT_BEND_LINE_SKETCH`` form (``PRO_E_SEC_USE_SKETCH``) was
+    refused by Creo 10 with ``ProFeatureWithoptionsCreate=-1`` and an empty
+    element error list on every live variant, so the sketch route is delivered
+    through the curve form instead.
+
+    ``fixed_side`` / ``bend_location`` / ``direction`` are the native
+    ``ProBendSide`` enum (``one``/``two``). The SDK does not name the physical
+    side - it depends on the bend line's direction on the reference surface - so
+    the receipt echoes the requested values and publishes the measured pre/post
+    material envelope plus its per-axis ``growth_mm``. A caller asserts the fold
+    side from that growth instead of running a second inspection.
+    """
+
+    op: Literal["sheetmetal_bend"]
+    label: Label
+    sketch: SketchRef | None = None
+    surface: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Optional wall face the bend line was drawn on, e.g. {kind:'surface', id:N}. "
+            "The native curve form validates it when given but does not require it; a "
+            "non-surface selection is refused before any feature exists."
+        ),
+    )
+    curves: list[dict[str, Any]] | None = Field(
+        default=None,
+        description=(
+            "Bend line as one straight model curve chain, e.g. "
+            "[{kind:'curve', id:N}] from the sketch's entity curve ids. Mutually "
+            "exclusive with sketch/surface. Creo 10 accepted one straight line; two "
+            "disjoint lines in one sketch failed with ProFeatureWithoptionsCreate=-1 "
+            "(2026-12-04 probe), so split multiple bend lines into separate bend features."
+        ),
+    )
+    angle_deg: Annotated[float, Field(gt=0, lt=180)]
+    radius: Positive
+    angle_type: Literal["internal", "external"] = "external"
+    radius_side: Literal["inside", "outside"] = "inside"
+    fixed_side: Literal["one", "two"] = "one"
+    bend_location: Literal["one", "two", "both"] = "one"
+    direction: Literal["one", "two"] = "one"
+    y_factor: Annotated[float, Field(gt=0, le=1)] = 0.5
+    #: FEAT-119 / 5.1 "让空": bend-end relief, reusing the flange relief contract.
+    #: Only the rectangular notch with an explicit blind width and depth is
+    #: admitted; rip/stretch/obround/param, corner relief and edge rips stay
+    #: refused instead of being silently replaced by "none".
+    relief: FlangeRelief | None = None
+    #: MCP-P10-02 direct fix. Creo's Bend cannot fold a local line whose sheet is
+    #: still connected around both ends (it regenerates unregenerated, and no
+    #: relief/save variant changes that on Creo 10). When the line actually lies
+    #: on a free model edge, the correct geometry is a flange on that edge.
+    #: Setting ``height`` asks the executor to use that route in one call: it
+    #: reads the single straight bend-line curve, matches its two endpoints to
+    #: exactly one current model edge, and creates the flange instead of a Bend.
+    #: Omitting ``height`` keeps the previous Bend behaviour.
+    height: Positive | None = Field(
+        default=None,
+        description=(
+            "MCP-P10-02: flange height in mm for the local-edge route. When set, the bend "
+            "line must be exactly one straight curve whose endpoints match exactly one "
+            "current model edge; the executor creates a flange on that edge with this height "
+            "and the same angle/radius instead of a Bend. This is the verified route for the "
+            "P10 ear; leave it unset for an internal bend line."
+        ),
+    )
+    fallback_flip: StrictBool = Field(
+        default=False,
+        description=(
+            "MCP-P10-02: flange flip for the height route (section extension relative to "
+            "the attachment face), used only when height is set. The P10 ear uses false."
+        ),
+    )
+    fallback_tolerance_mm: Annotated[float, Field(ge=1e-9, le=1)] = 1e-3
+
+    @field_validator("fallback_tolerance_mm", mode="before")
+    @classmethod
+    def fallback_tolerance_is_a_number(cls, value: Any) -> Any:
+        if isinstance(value, bool) or type(value) not in (int, float):
+            raise ValueError("fallback_tolerance_mm is a length in millimetres, not a boolean")
+        return value
+
+    @field_validator("angle_deg", mode="before")
+    @classmethod
+    def angle_is_a_number(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("angle_deg is an angle in degrees, not a boolean")
+        return value
+
+    @field_validator("curves", mode="before")
+    @classmethod
+    def curves_is_a_list(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        if not isinstance(value, list) or not value:
+            raise ValueError("curves must be a non-empty array of curve references")
+        for item in value:
+            if not isinstance(item, dict) or not isinstance(item.get("kind"), str):
+                raise ValueError("curves entries require {kind:...} references")
+        return value
+
+    @model_validator(mode="after")
+    def one_bend_line_route(self):
+        if self.curves is not None:
+            if self.sketch is not None or self.surface is not None:
+                raise ValueError("sheetmetal_bend takes either curves or sketch, not both")
+            return self
+        if self.sketch is None:
+            raise ValueError(
+                "sheetmetal_bend requires curves (a curve chain bend line) or sketch (a "
+                "sketch feature on the wall face containing the bend line)"
+            )
+        return self
+
+
+class SheetmetalRipOp(StrictModel):
+    """FEAT-119: the regular rip (Creo "Regular Rip", PRO_FEAT_RIP).
+
+    Gap 5.1 relief: Creo's Bend rotates every connected side of the bend line
+    instead of only the drawn span. A regular rip tears the sheet metal along a
+    sketch section. Live 2026-12-04 (Creo 10): the section must reach a sheet
+    edge at both ends, and a bend on the torn line regenerates unregenerated,
+    so a rip is relief rather than a local-bend precursor (see
+    ``sheetmetal_split_area`` for the area-split route).
+
+    The documented element tree (ProSmtRegularRip.h) takes a sketch section
+    (``PRO_E_STD_SECTION`` + ``PRO_E_SEC_USE_SKETCH``), the projection normal
+    (green/driven surface or white/offset surface), the projection side
+    (``ProSmtProjDir`` one/two; ``both`` regenerated unregenerated on Creo 10)
+    and the material side (``ProSketchRipMatSide`` one/two), plus one selected
+    body. The sketch must already be saved: like the bend, Creo 10 regenerates a
+    same-job section as unregenerated, so the executor refuses it by name.
+    """
+
+    op: Literal["sheetmetal_rip"]
+    label: Label
+    sketch: SketchRef = Field(
+        description=(
+            "Existing saved sketch feature whose section is the rip line, e.g. 'rip_line'. "
+            "Submit the sketch in its own job (Creo 10 regenerates a same-job section as "
+            "unregenerated) and name it here in the following rip job."
+        )
+    )
+    normal_dir: Literal["green", "white"] = Field(
+        default="green",
+        description=(
+            "Projection normal (ProSmtCutNormDir): green = normal to the driven surface "
+            "(PRO_SMT_CUT_DRVSIDE_GREEN), white = normal to the offset surface "
+            "(PRO_SMT_CUT_DRVSIDE_WHITE)."
+        ),
+    )
+    projection: Literal["one", "two"] = Field(
+        default="one",
+        description=(
+            "Projection side (ProSmtProjDir): one or two. 'both' is refused: the Creo 10 "
+            "2026-12-04 probe created the rip with projection='both' but regenerated it "
+            "unregenerated (status 6), while 'one' regenerated on the same section."
+        ),
+    )
+    material_side: Literal["one", "two"] = Field(
+        default="one",
+        description="Rip material direction (ProSketchRipMatSide): one or the opposite two.",
+    )
+    body: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Optional single sheetmetal body reference, e.g. {kind:'body', id:N}. Omit to "
+            "select the current default body; the element tree requires exactly one selected body."
+        ),
+    )
+
+
+class SheetmetalSplitAreaOp(StrictModel):
+    """FEAT-119: sheet metal split area (Creo "Split Area", PRO_FEAT_DEFORM_AREA).
+
+    The documented tree (ProSmtSplitArea.h) is a closed/sketch section, the
+    projection normal (``ProSmtCutNormDir``), the projection side
+    (``ProSmtProjDir`` one/two/both), the area direction
+    (``ProSplitAreaMatSide`` one/two) and exactly one selected body. Unlike the
+    regular rip, the split area is Creo's route for dividing one wall into
+    separate areas, which is the remaining candidate for a local bend on the
+    2026-12-04 P08 central strip. The sketch must already be saved (Creo 10
+    regenerates a same-job section as unregenerated).
+    """
+
+    op: Literal["sheetmetal_split_area"]
+    label: Label
+    sketch: SketchRef = Field(
+        description=(
+            "Existing saved sketch feature whose section splits the wall area. Submit the "
+            "sketch in its own job and name it here in the following split-area job."
+        )
+    )
+    normal_dir: Literal["green", "white"] = Field(
+        default="green",
+        description=(
+            "Projection normal (ProSmtCutNormDir): green = driven surface, white = offset surface."
+        ),
+    )
+    projection: Literal["one", "two", "both"] = Field(
+        default="both",
+        description="Projection side (ProSmtProjDir): one, two or both.",
+    )
+    material_side: Literal["one", "two"] = Field(
+        default="one",
+        description="Area direction (ProSplitAreaMatSide): one or the opposite two.",
+    )
+    body: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Optional single body reference, e.g. {kind:'body', id:N}. Omit to select the "
+            "current default body; the element tree requires exactly one selected body."
+        ),
+    )
 
 
 class AssemblyConstraint(StrictModel):
@@ -3414,11 +4098,26 @@ def _validate_view_matrix(value: Any) -> list[list[float]] | None:
     return rows
 
 
+#: BUG-240: natural-language shorthands accepted for ``JpegOptions.view``.
+#: ``iso`` is the common shorthand for the isometric view and used to be refused
+#: by the enum even though the native executor only ever receives the canonical
+#: name, so the alias is normalized here instead of at the tool boundary.
+JPEG_VIEW_ALIASES = {"iso": "isometric"}
+
+
 class JpegOptions(StrictModel):
     view: Literal["isometric", "front", "back", "top", "bottom", "left", "right"] = "isometric"
     view_matrix: Annotated[list[list[float]] | None, BeforeValidator(_validate_view_matrix)] = None
     width_px: Annotated[int, Field(strict=True, ge=200, le=2400)] = 800
     height_px: Annotated[int, Field(strict=True, ge=200, le=2400)] = 600
+
+    @field_validator("view", mode="before")
+    @classmethod
+    def _normalize_view(cls, value: Any) -> Any:
+        """Accept a documented alias and pass everything else to the enum."""
+        if isinstance(value, str):
+            return JPEG_VIEW_ALIASES.get(value.strip().lower(), value)
+        return value
 
     def model_dump(self, **kwargs: Any) -> dict[str, Any]:
         data = super().model_dump(**kwargs)
@@ -3862,6 +4561,7 @@ Operation = Annotated[
         DraftOp,
         SheetmetalWallOp,
         SheetmetalPlanarWallOp,
+        SheetmetalAttachedWallOp,
         SheetmetalBaseFlangeOp,
         SheetmetalPlanarWallResizeOp,
         SheetmetalFlangeOp,
@@ -3869,6 +4569,9 @@ Operation = Annotated[
         SheetmetalCornerReliefOp,
         SheetmetalQuiltFormOp,
         SheetmetalUnbendOp,
+        SheetmetalBendOp,
+        SheetmetalRipOp,
+        SheetmetalSplitAreaOp,
         AssembleOp,
         ComponentPlacementOp,
         ComponentConstraintsOp,
@@ -3979,6 +4682,16 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     dumped = expand_plan_sketch_primitives(dumped)
     for index, missing in defaulted_extrude_fields.items():
         dumped[index]["defaulted_fields"] = missing
+    # BUG-241: the arc normaliser can move a requested endpoint onto the
+    # declared circle. Publish that move on the operation instead of leaving it
+    # silent, so the endpoint policy can follow the point that is really built.
+    for index, operation in enumerate(dumped):
+        entities = getattr(result[index], "entities", None)
+        if not isinstance(entities, list):
+            continue
+        record = arc_endpoint_normalization(entities)
+        if record is not None and record["max_move_mm"] > 0.0:
+            operation["arc_endpoint_normalization"] = record
     # B4/F08 / FEAT-075: the contract owns the scope rules (single body, cut only,
     # blind or through_all, no new_body), so the plan path and creo_extrude share
     # one authority instead of two schema-level approximations.

@@ -684,7 +684,10 @@ class OriginTest(unittest.TestCase):
         source = NATIVE_WALL.read_text(encoding="utf-8")
         self.assertIn('op.value("origin", J::array({0.0, 0.0}))', source)
         self.assertIn('{"origin", J::array({u0, v0})}', source)
-        self.assertIn('negative, "created", u0, v0)', source)
+        # MCP-P10-04: a polygon profile checks its own u/v bounds, so the
+        # created-envelope check passes the profile origin when profiled.
+        self.assertIn('negative, "created",', source)
+        self.assertIn("profiled ? profile_umin : u0", source)
         self.assertIn('negative, "resized", u0, v0)', source)
 
     def test_native_resize_maps_the_recorded_frame(self):

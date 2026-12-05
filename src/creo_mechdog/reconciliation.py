@@ -294,6 +294,28 @@ def validate_baseline(model: dict) -> None:
         )
 
 
+#: BUG-240: native failures whose next action cannot be derived from the message
+#: itself. The native wording stays untouched and the action is appended once.
+ACTIONABLE_NATIVE_FAILURES = (
+    (
+        "needs a sheetmetal part",
+        " Action: this model was created from the default conversion template, which cannot host "
+        "the native unattached planar wall. Recreate it with "
+        'creo_new_sheetmetal(template="native_planar") before sheetmetal_planar_wall, or build the '
+        "first wall with sheetmetal_wall. A failed attempt can leave an empty model with the same "
+        "name open in the Creo session; creo_erase_session_models only erases saved, unmodified, "
+        "non-managed models, so use a new model name when the leftover cannot be erased.",
+    ),
+    (
+        "New model name already exists in the Creo session",
+        " Action: a model with this name is still open in the Creo session, usually an empty model "
+        "left behind by a failed job. Use a new model name, or erase the leftover in Creo; "
+        "creo_erase_session_models only erases saved, unmodified, non-managed models, and "
+        "creo_reconcile_model is the route for an MCP-managed model.",
+    ),
+)
+
+
 def admission_failure_message(message: str) -> str:
     """BUG-121: name the action a writable plan needs after a baseline compare.
 
@@ -302,18 +324,27 @@ def admission_failure_message(message: str) -> str:
     and which reconciliation action unblocks an edit. The native text is kept and
     the actionable part is appended once; a message that already names the tool is
     returned unchanged.
+
+    BUG-240 extends the same rule to two native failures whose remedy is not in
+    the message: a planar wall attempted on a conversion-template model and a
+    model name still occupied by a leftover session model.
     """
-    if not isinstance(message, str) or not message.startswith("model_reconciliation_required:"):
+    if not isinstance(message, str) or not message:
         return message
-    if "creo_reconcile_model" in message:
-        return message
-    return (
-        message + " Action: read-only reads (creo_export_model, creo_dump_feature_tree, "
-        "creo_measure_*) are not gated by this compare; to keep editing, run "
-        "creo_reconcile_model to see the available actions and apply one (restore_baseline keeps "
-        "the saved file, accept_saved adopts the file the GUI saved), then retry with the "
-        "revision it returns."
-    )
+    if message.startswith("model_reconciliation_required:"):
+        if "creo_reconcile_model" in message:
+            return message
+        return (
+            message + " Action: read-only reads (creo_export_model, creo_dump_feature_tree, "
+            "creo_measure_*) are not gated by this compare; to keep editing, run "
+            "creo_reconcile_model to see the available actions and apply one (restore_baseline keeps "
+            "the saved file, accept_saved adopts the file the GUI saved), then retry with the "
+            "revision it returns."
+        )
+    for needle, action in ACTIONABLE_NATIVE_FAILURES:
+        if needle in message and action not in message:
+            return message + action
+    return message
 
 
 def _stopped(recorded: dict | None) -> dict:

@@ -4,8 +4,11 @@
 token; ``apply(evidence_token, idempotency_key)`` executes exactly that token's
 manifest under one Toolkit channel lock and returns a job_id to poll. Nothing
 is saved and no disk file is deleted; only saved, unmodified, unmanaged
-session objects qualify, assemblies erase before their components, and every
-item is re-verified and confirmed absent before success is reported.
+session objects qualify, plus - with ``allow_empty_managed`` - an unmodified
+model under this service's managed output that contains no geometry features
+(the leftover of a failed first wall). Assemblies erase before their
+components, and every item is re-verified and confirmed absent before success
+is reported.
 """
 
 from __future__ import annotations
@@ -116,19 +119,27 @@ def erase_session_models(
     targets: list[dict] | None = None,
     evidence_token: str | None = None,
     idempotency_key: str | None = None,
+    allow_empty_managed: bool = False,
 ) -> dict:
+    if not isinstance(allow_empty_managed, bool):
+        raise ValueError("allow_empty_managed must be a boolean")
     if mode == "inspect":
         if evidence_token is not None or idempotency_key is not None:
             raise ValueError("Inspect takes targets only; apply takes token and key")
-        return _inspect(_validate_targets(targets))
+        return _inspect(_validate_targets(targets), allow_empty_managed)
     if mode != "apply":
         raise ValueError("mode must be inspect or apply")
     if targets is not None or not evidence_token or not idempotency_key:
         raise ValueError("apply requires evidence_token and idempotency_key, not targets")
+    if allow_empty_managed:
+        raise ValueError(
+            "apply replays exactly the token's manifest; pass allow_empty_managed to inspect, "
+            "which freezes it into the evidence token"
+        )
     return _apply(evidence_token, idempotency_key)
 
 
-def _inspect(targets: list[dict]) -> dict:
+def _inspect(targets: list[dict], allow_empty_managed: bool = False) -> dict:
     registry = _registry()
     registry.mkdir(exist_ok=True)
     with bridge.toolkit_lock(operation="session_erase_inspect"):
@@ -150,6 +161,7 @@ def _inspect(targets: list[dict]) -> dict:
                     "job_id": job_id,
                     "action": "inspect",
                     "targets": targets,
+                    "allow_empty_managed": allow_empty_managed,
                     "managed_roots": [str(general.MODELS.resolve())],
                 }
             ),
@@ -176,6 +188,7 @@ def _inspect(targets: list[dict]) -> dict:
                 "created": time.time(),
                 "token": token,
                 "targets": targets,
+                "allow_empty_managed": allow_empty_managed,
                 "erase_order": summary["erase_order"],
                 "result_digest": digest(summary),
                 "job_id": job_id,
@@ -186,6 +199,7 @@ def _inspect(targets: list[dict]) -> dict:
         return {
             "session_erase": summary,
             "job_id": job_id,
+            "allow_empty_managed": allow_empty_managed,
             "evidence_token": token,
             "expires_in_seconds": expires,
             "apply": (
@@ -246,6 +260,7 @@ def _apply(evidence_token: str, idempotency_key: str) -> dict:
                         "job_id": job_id,
                         "action": "apply",
                         "targets": record["targets"],
+                        "allow_empty_managed": record.get("allow_empty_managed", False),
                         "erase_order": record["erase_order"],
                         "managed_roots": [str(general.MODELS.resolve())],
                     }
