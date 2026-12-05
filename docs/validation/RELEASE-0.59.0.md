@@ -32,7 +32,7 @@ Creo 10 实机摘要：P10-01 折边在缺口底边自动以 `rip`/`both` 重建
 - `MCP_CREO_MechDog-0.59.0-seed-library.zip`
 - `MCP_CREO_MechDog-0.59.0-seed-library.zip.sha256`
 
-种子包 SHA256 为 `a7161c7a5a258e9dcc284da541e7b2a19e23fd3ac7e6783e33beddd23435c6e6`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。以上为冻结附件的打包记录。发布后执行，当前未验证。[发布后核对](../development/RELEASE-POSTCHECK-2026-11-07.md#v0590发布后核对) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.59.0)
+种子包 SHA256 为 `a7161c7a5a258e9dcc284da541e7b2a19e23fd3ac7e6783e33beddd23435c6e6`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。以上为冻结附件的打包记录。2026-12-05 已完成远端核对，四件附件的大小与 SHA256 逐件相符，两个 sidecar 及公开正文验证通过；用实际发布源码包在独立 Python 3.12.10 环境解压运行的 5093 项中 17 项跳过，失败与错误均为 0。[发布后核对](../development/RELEASE-POSTCHECK-2026-11-07.md#v0590发布后核对) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.59.0)
 
 ## 相对上一正式包核对（上一版本：0.58.0）
 

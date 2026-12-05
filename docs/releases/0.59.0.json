@@ -4,7 +4,7 @@
   "previous_version": "0.58.0",
   "previous_release_tag": "v0.58.0",
   "previous_release_commit": "9d13d6a70ea714b0454f3be840c52d5f2c571494",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-240",
     "BUG-241",

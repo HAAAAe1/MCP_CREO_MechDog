@@ -13,6 +13,23 @@
 
 种子包 SHA256 为 `a7161c7a5a258e9dcc284da541e7b2a19e23fd3ac7e6783e33beddd23435c6e6`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.59.0)
 
+### v0.59.0 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-05T12:31:58Z`（北京时间 `2026-12-05T20:31:58+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.59.0) 为 Release `470298349`，发布于 `2026-12-05T12:20:36Z`（北京时间 `2026-12-05T20:20:36+08:00`）。API 确认为公开正式版，Latest 指向 `v0.59.0`。远端附注标签 `8e2ccf5ef9090f4b2e71166134fb1d7fc5cfb63b` 解引用为发布时远端 `main` 的提交 `393f8de74c33038921d463efc499267f8458a33a`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.59.0`，退出码 0，输出 `four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 `gh release download v0.59.0` 下载四个附件，逐件重算 SHA256 并比对 API 的大小、digest 与本地发布物。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.59.0-source.zip` | 12,627,485 | `16079ad05800bac9ccc170739e586278658e5858fa37be8dc06fb23be5e7dd2e` |
+| `MCP_CREO_MechDog-0.59.0-source.zip.sha256` | 101 | `223df633914d29c33006aa415345855fac76a7ace3ea5a0dd75b4f5ed734d8e9` |
+| `MCP_CREO_MechDog-0.59.0-seed-library.zip` | 672,494 | `a7161c7a5a258e9dcc284da541e7b2a19e23fd3ac7e6783e33beddd23435c6e6` |
+| `MCP_CREO_MechDog-0.59.0-seed-library.zip.sha256` | 107 | `3bb5a7554a60dde5cfc480a14e8b331e27d0c2801f1595715804b009919ad5fe` |
+
+使用实际发布源码包在仓库外新建独立 Python 3.12.10 环境，安装 `requirements-dev.txt` 并核实导入来自解压目录。运行 `tools/test_unit.py` 共登记 5093 项，其中 17 项跳过，失败与错误均为 0；分发源码指纹 `75cff30ed4b7e9b28f77525bb8486a0e5aec8d12a73729a2ef862b1dc3db17ea`（无 Git 元数据，795 个文件）。工作树的 5101 项回归含 6 项跳过。与上一版正式源码包比对，第三方头与许可未修改，81 份原生源文件存在本版变更。
+
+已复核 [BUG-240](../work-items/BUG-240.md)、[BUG-241](../work-items/BUG-241.md)、[FEAT-119](../work-items/FEAT-119.md)、[FEAT-120](../work-items/FEAT-120.md)、[FEAT-121](../work-items/FEAT-121.md) 与 [DEV-078](../work-items/DEV-078.md) 的交付内容与本版实际能力相符。Creo 9、Creo 12.4 实机与 WorkBuddy 黑盒仍按工作卡跟踪。
+
 ## v0.58.0（2026-12-04，打包时点）
 
 交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[版本说明](../release-notes/RELEASE_NOTES_0.58.0.md) · [发布记录](../validation/RELEASE-0.58.0.md)
