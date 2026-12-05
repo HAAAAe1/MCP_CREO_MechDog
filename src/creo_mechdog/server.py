@@ -1228,6 +1228,13 @@ async def creo_execute_plan(
     relative to that normal, so on XZ "positive" moves toward smaller Y. The plane
     offset is a global model coordinate on the plane's own axis, not a distance
     along the normal.
+    Sketch dimensioning: an interpolating entity type "spline" cannot use
+    dimensioning="coordinates" (Creo's standard point references expose no internal
+    interpolation-point index). Use dimensioning="autodim" with an explicit
+    geometry_tolerance_mm, for example 0.001; the solved curve is still measured against
+    every input point and an over-tolerance solve is refused. The exact "b_spline"
+    control-point form does accept coordinates; reusing the same points as b_spline
+    control_points changes the curve.
     Extrude depth_type="through_all" is cut-only; an add/surface extrusion with it is
     refused before any job exists (use blind with the known total length, or
     direction="symmetric" with depth = total length for a both-sides boss). With
@@ -1428,7 +1435,7 @@ async def creo_update_sketch_geometry(
     arc_reseat: Literal["off", "fit_endpoints"] = "off",
     max_arc_reseat_mm: float | None = None,
 ) -> dict[str, Any]:
-    """Replace native sketch geometry in place, preserving the sketch feature ID. Expanded entity names/types must match. The replacement clears old named dimensions/constraints. Arc and ellipse editing need local validation.
+    """Replace native sketch geometry in place, preserving the sketch feature ID. Expanded entity names/types must match. The replacement clears old named dimensions/constraints. Arc and ellipse editing need local validation. Changing an interpolating spline's points in place is not supported: Creo cannot coordinate-dimension spline interpolation points, and the rebuilt autodim section stays unregenerated. Submit identical geometry (verified, no re-solve) or create a new sketch feature with dimensioning="autodim" and an explicit geometry_tolerance_mm such as 0.001.
     On any valid sketch plane, auto selects coordinates for supported line, centerline, rectangle, polyline, circle and arc profiles. The default absolute deviation limit is 1e-5 mm, including rigid translation. A positive geometry_tolerance_mm sets that limit. Spline and ellipse use autodim. An explicit autodim edit may use the existing coordinate upgrade on compatible sections; the solver reports requested and used modes.
     Set snap_endpoints=true (optionally with max_endpoint_move_mm and closure_tolerance_mm) to snap near-coincident line/arc endpoints (including different-center arc-arc seams) into shared coordinates before submission; the receipt reports every shift and radius delta.
     arc_reseat="fit_endpoints" (with max_arc_reseat_mm) keeps arcs' requested endpoints fixed and moves each centre onto its chord's perpendicular bisector when the declared circle misses them; the receipt reports every centre shift, its direction and the radius change.
@@ -1734,7 +1741,12 @@ async def creo_create_sketch(
     Rectangle/polyline expand to named lines e.g. box_0, box_1. spline fits an
     interpolating curve through points; b_spline writes an exact NURBS with degree,
     clamped knots, control_points and optional weights (creation-only, no in-place
-    editing). Explicit dimensions have names and entity references; automatic
+    editing). An interpolating spline is not coordinate-dimensionable: Creo's standard
+    point references expose no internal interpolation-point index. Submit it with
+    dimensioning='autodim' and an explicit geometry_tolerance_mm such as 0.001 (the
+    solved curve is still measured against every input point); exact b_spline does accept
+    coordinates. Reusing the same points as b_spline control_points changes the curve.
+    Explicit dimensions have names and entity references; automatic
     dimensioning fills remaining freedoms.
     For a dictionary plane, a filter such as {"reference":{"kind":"plane","normal":[0,0,1],
     "offset":10}} matches an existing planar face of the current model with that normal
@@ -1745,7 +1757,10 @@ async def creo_create_sketch(
     dimensions or constraints, including single circles and native B-splines; if autodim fails
     to solve an unconstrained coordinate-supported profile, the worker falls back to coordinates
     and reports fallback_from='autodim'. Spline in auto uses autodim. Explicit coordinates
-    forces coordinate dimensioning (including ellipse via x_radius/y_radius/center).
+    forces coordinate dimensioning (including ellipse via x_radius/y_radius/center) but
+    cannot drive an interpolating spline; use dimensioning='autodim' plus an explicit
+    geometry_tolerance_mm such as 0.001 instead, and do not reuse those points as
+    b_spline control_points (a different curve). Exact b_spline accepts coordinates.
     Centerlines are verified as infinite lines (direction and offset); skewed centerlines
     carry no endpoint dimensions.
     Multiple disjoint or nested closed loops are supported in one sketch. The result

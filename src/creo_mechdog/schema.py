@@ -909,6 +909,21 @@ MAX_ARC_RESEAT_DESCRIPTION = (
     "mm for text exports whose shared endpoints differ from each arc's own circle by a few "
     "micrometres; a larger bound admits a larger shape change."
 )
+#: BUG-242/#3: coordinate dimensioning needs a drivable reference for every
+#: defining point. Creo's standard point references expose no internal
+#: interpolation-point index, so an interpolating spline cannot be held point
+#: by point; autodim can, with the explicit fidelity bound doing the checking.
+SKETCH_DIMENSIONING_DESCRIPTION = (
+    "'auto' picks coordinate dimensions for the supported profiles and autodim otherwise. "
+    "'coordinates' drives line/centerline/rectangle/rounded_rectangle/slot/polyline/circle/"
+    "arc/ellipse and exact b_spline (control points, degree, optional clamped knots). "
+    "Interpolating 'spline' is not coordinate-dimensionable: Creo's standard point "
+    "references have no internal interpolation-point index, so the input points cannot all "
+    "be held. Submit an interpolating spline with dimensioning='autodim' (or 'auto') and an "
+    "explicit geometry_tolerance_mm such as 0.001; the solved curve is still measured against "
+    "the input points at every verify stage and an over-tolerance solve is refused. Do not "
+    "re-submit the same points as b_spline: those become control points and the curve changes."
+)
 
 
 #: BUG-241: receipts the service itself attaches to a sketch operation. An
@@ -1016,7 +1031,9 @@ class SketchOp(_SketchWeldInput):
 
     dimensions: list[SketchDimension] = []
     constraints: list[SketchConstraint] = []
-    dimensioning: Literal["auto", "autodim", "coordinates"] = "auto"
+    dimensioning: Literal["auto", "autodim", "coordinates"] = Field(
+        default="auto", description=SKETCH_DIMENSIONING_DESCRIPTION
+    )
     # DEV-077/R01: the analytic contour preflight scale. Omitted keeps the
     # published 1e-4 mm diagnostic; an explicit value is the only one used for
     # closure, near-tolerance and open-end reporting. It never changes the
@@ -1046,25 +1063,41 @@ class SketchOp(_SketchWeldInput):
                 raise ValueError(
                     "Coordinate dimensioning cannot be combined with supplied dimensions/constraints"
                 )
-            if any(
-                e.type
-                not in {
-                    "line",
-                    "centerline",
-                    "rectangle",
-                    "rounded_rectangle",
-                    "slot",
-                    "polyline",
-                    "circle",
-                    "arc",
-                    "ellipse",
-                }
-                and not isinstance(e, BSpline)
-                for e in self.entities
-            ):
+            supported = {
+                "line",
+                "centerline",
+                "rectangle",
+                "rounded_rectangle",
+                "slot",
+                "polyline",
+                "circle",
+                "arc",
+                "ellipse",
+            }
+            unsupported = [
+                entity
+                for entity in self.entities
+                if entity.type not in supported and not isinstance(entity, BSpline)
+            ]
+            if unsupported:
+                named = ", ".join(f"{entity.name} ({entity.type})" for entity in unsupported)
+                spline = next(
+                    (entity.name for entity in unsupported if entity.type == "spline"), None
+                )
+                hint = ""
+                if spline is not None:
+                    hint = (
+                        f" It cannot hold interpolating spline {spline}: Creo's standard point "
+                        "references expose no internal interpolation-point index. Use "
+                        "dimensioning='autodim' with an explicit geometry_tolerance_mm such as "
+                        "0.001 instead; every input point is still measured and an over-tolerance "
+                        "solve is refused. Do not reuse those points as b_spline control points "
+                        "(that changes the curve)."
+                    )
                 raise ValueError(
-                    "Coordinate dimensioning supports "
-                    "line/centerline/rectangle/rounded_rectangle/slot/polyline/circle/arc/ellipse/b_spline entities"
+                    "Coordinate dimensioning supports line/centerline/rectangle/"
+                    "rounded_rectangle/slot/polyline/circle/arc/ellipse and exact b_spline; it "
+                    f"does not support: {named}." + hint
                 )
         names = [e.name for e in self.entities]
         if len(names) != len(set(names)):
@@ -1179,7 +1212,9 @@ class SketchGeometryOp(_SketchWeldInput):
     # Same rewrite contract as SketchOp; both entries share one definition.
     snap_endpoints: bool = False
 
-    dimensioning: Literal["auto", "autodim", "coordinates"] = "auto"
+    dimensioning: Literal["auto", "autodim", "coordinates"] = Field(
+        default="auto", description=SKETCH_DIMENSIONING_DESCRIPTION
+    )
     # Same analytic contour scale as SketchOp; both entries share one meaning.
     closure_tolerance_mm: Annotated[float, Field(gt=0)] | None = None
 
