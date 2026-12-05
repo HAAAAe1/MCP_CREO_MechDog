@@ -84,6 +84,9 @@ static int wall_contour_checked = 0;
 static bool wall_contour_bounded = false;
 static J wall_contour_edges = J::array();
 static std::wstring generic_job;
+// BUG-242: coordinates mode solved the authored geometry rigidly and dimensioned
+// it with AutodimensionSketch, so solve_profile must not re-solve the section.
+bool pre_solved_with_autodim = false;
 static int temporarily_suppressed_loft = -1;
 static J operation_results = J::array();
 // T02: every requested operation publishes exactly one terminal result. The
@@ -4026,10 +4029,42 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                                                                         : std::array<int, 2>{1, 0};
             log("COORDINATE_AXES u_to_section_x=%.9f axes=%d,%d\n", u_to_section_x, axes[0],
                 axes[1]);
-            coordinate_plan =
-                coordinate_dimensions(section, csid, entities, axes, coordinate_anchors);
-            dims = coordinate_plan["dimension_ids"];
-            deviation_targets = coordinate_plan["targets"];
+            // BUG-242: a closed multi-arc profile makes ProSectionSolve infer
+            // coincidence/tangency constraints that fight the coordinate
+            // dimensions, moving arc centres by up to 0.126 mm. Solve the authored
+            // coordinates rigidly first and let AutodimensionSketch constrain that
+            // solution, so the supplied geometry is kept verbatim. Line-only
+            // profiles keep the named coordinate dimensions and the existing path.
+            pre_solved_with_autodim = false;
+            bool has_arc = false;
+            for (const auto &entity : op.at("entities"))
+                if (entity.at("type").get_ref<const std::string &>() == "arc")
+                    has_arc = true;
+            bool rigid_autodim = false;
+            if (has_arc) {
+                ProWSecerror rigid_error = nullptr;
+                if (ProSecerrorAlloc(&rigid_error) == PRO_TK_NO_ERROR) {
+                    ProError rigid_code = ProSectionSolveRigid(section, &rigid_error);
+                    log("SKETCH_RIGID_SOLVE=%d\n", (int)rigid_code);
+                    if (rigid_code == PRO_TK_NO_ERROR) {
+                        ProError autodim_code = ProSectionAutodim(section, &rigid_error);
+                        log("SKETCH_RIGID_AUTODIM=%d\n", (int)autodim_code);
+                        rigid_autodim = autodim_code == PRO_TK_NO_ERROR;
+                    }
+                    ProSecerrorFree(&rigid_error);
+                }
+            }
+            if (rigid_autodim) {
+                pre_solved_with_autodim = true;
+                deviation_targets = section_target_snapshot(section, entities);
+                coordinate_plan = {
+                    {"dimension_ids", dims}, {"targets", deviation_targets}, {"origin_id", csid}};
+            } else {
+                coordinate_plan =
+                    coordinate_dimensions(section, csid, entities, axes, coordinate_anchors);
+                dims = coordinate_plan["dimension_ids"];
+                deviation_targets = coordinate_plan["targets"];
+            }
         }
         for (auto d : op.value("dimensions", J::array())) {
             std::vector<int> ids;

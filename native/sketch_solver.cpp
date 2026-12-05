@@ -71,7 +71,15 @@ static J solve_profile(ProSection section, const J &op) {
     info["recovered"] = false;
     last_sketch_solver_info = info;
     try {
-        ProError initial_solve = ProSectionSolve(section, &error);
+        const bool pre_solved = pre_solved_with_autodim;
+        pre_solved_with_autodim = false;
+        ProError initial_solve = PRO_TK_NO_ERROR;
+        if (pre_solved) {
+            info["stages"]["autodimension"] = 0;
+            last_sketch_solver_info = info;
+            log("SKETCH_SOLVE=REUSED_RIGID_AUTODIM\n");
+        } else
+            initial_solve = ProSectionSolve(section, &error);
         ProError solved = initial_solve;
         ProError retry_solve = PRO_TK_NO_ERROR;
         bool retried_without_inference = false;
@@ -80,7 +88,7 @@ static J solve_profile(ProSection section, const J &op) {
         log("SKETCH_SOLVE=%d mode=%s\n", solved, mode.c_str());
         if (solved)
             section_errors(error, "solve");
-        if (mode == "coordinates" && solved) {
+        if (!pre_solved && mode == "coordinates" && solved) {
             ProIntlist ids = nullptr;
             int count = 0;
             CK(ProSectionConstraintsIdsGet(section, &ids, &count));
@@ -115,7 +123,9 @@ static J solve_profile(ProSection section, const J &op) {
             if (solved)
                 section_errors(error, "coordinate_without_inference");
         }
-        if (mode != "coordinates" || solved) {
+        if (pre_solved)
+            log("AutodimensionSketch=ALREADY_APPLIED_BEFORE_SOLVE\n");
+        else if (mode != "coordinates" || solved) {
             ProError autodim_code = ProSectionAutodim(section, &error);
             info["stages"]["autodimension"] = autodim_code;
             last_sketch_solver_info = info;
