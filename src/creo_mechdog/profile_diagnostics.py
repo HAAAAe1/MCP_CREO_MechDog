@@ -531,6 +531,201 @@ def _arc_echo(curve: Curve) -> dict:
     }
 
 
+def _entity_value(entity, key: str, default=None):
+    # Requested entities reach this module either as raw dicts or as validated
+    # models; both expose the same field names.
+    if isinstance(entity, dict):
+        return entity.get(key, default)
+    return getattr(entity, key, default)
+
+
+def arc_input_audit(entities, tolerance: float = CLOSURE_TOLERANCE_MM) -> dict | None:
+    """BUG-242/#4: requested arc endpoints versus the declared circle.
+
+    A closed profile can share every vertex exactly while each arc's centre is
+    a fraction of a micrometre off the circle through its own endpoints. The
+    declared radius then cannot pass through both points, and the build
+    projects each endpoint onto its own circle, opening a seam nobody drew.
+    This audit names that condition before the solver runs:
+
+    * per arc, the distances from the centre to the requested start and end
+      (``start_radius_mm`` / ``end_radius_mm``) and their difference;
+    * per requested join between two arcs, the gap the caller wrote and the gap
+      the projected endpoints actually leave;
+    * the direction of every arc, so a re-seat can be verified to keep it.
+
+    Returns ``None`` unless at least one requested arc misses its declared
+    circle by more than the kernel coincidence tolerance, so ordinary rounded
+    endpoints do not grow the report.
+    """
+    arcs: list[dict] = []
+    for entity in entities:
+        if _entity_value(entity, "type") != "arc":
+            continue
+        if _entity_value(entity, "construction"):
+            continue
+        name = _entity_value(entity, "name")
+        center = _entity_value(entity, "center")
+        start = _entity_value(entity, "start")
+        end = _entity_value(entity, "end")
+        direction = _entity_value(entity, "dir", 1)
+        if name is None or center is None or start is None or end is None:
+            continue
+        if type(direction) is not int or direction not in (-1, 1):
+            continue
+        center = (float(center[0]), float(center[1]))
+        start = (float(start[0]), float(start[1]))
+        end = (float(end[0]), float(end[1]))
+        radius = _entity_value(entity, "radius")
+        radius = float(radius) if radius is not None else _distance(center, start)
+        start_radius = _distance(center, start)
+        end_radius = _distance(center, end)
+        start_angle = _entity_value(entity, "start_angle")
+        end_angle = _entity_value(entity, "end_angle")
+        if start_angle is None:
+            start_angle = math.degrees(math.atan2(start[1] - center[1], start[0] - center[0]))
+        if end_angle is None:
+            end_angle = math.degrees(math.atan2(end[1] - center[1], end[0] - center[0]))
+        projected_start = _on_circle(center, radius, math.radians(float(start_angle)))
+        projected_end = _on_circle(center, radius, math.radians(float(end_angle)))
+        arcs.append(
+            {
+                "entity": str(name),
+                "center_uv": [center[0], center[1]],
+                "declared_radius_mm": radius,
+                "start_radius_mm": start_radius,
+                "end_radius_mm": end_radius,
+                "radius_mismatch_mm": abs(start_radius - end_radius),
+                "requested_start_uv": [start[0], start[1]],
+                "requested_end_uv": [end[0], end[1]],
+                "projected_start_uv": [projected_start[0], projected_start[1]],
+                "projected_end_uv": [projected_end[0], projected_end[1]],
+                "start_projected_mm": _distance(start, projected_start),
+                "end_projected_mm": _distance(end, projected_end),
+                "dir": direction,
+            }
+        )
+    mismatched = [arc for arc in arcs if arc["radius_mismatch_mm"] > KERNEL_COINCIDENT_TOLERANCE_MM]
+    if not mismatched:
+        return None
+    joins: list[dict] = []
+    for first in range(len(arcs)):
+        for second in range(first + 1, len(arcs)):
+            best: tuple[float, str, str] | None = None
+            for end_a in ("start", "end"):
+                for end_b in ("start", "end"):
+                    gap = _distance(
+                        arcs[first][f"requested_{end_a}_uv"],
+                        arcs[second][f"requested_{end_b}_uv"],
+                    )
+                    if best is None or gap < best[0]:
+                        best = (gap, end_a, end_b)
+            if best is None or best[0] > tolerance:
+                continue
+            gap, end_a, end_b = best
+            projected_a = arcs[first][f"projected_{end_a}_uv"]
+            projected_b = arcs[second][f"projected_{end_b}_uv"]
+            joins.append(
+                {
+                    "entities": [arcs[first]["entity"], arcs[second]["entity"]],
+                    "ends": [end_a, end_b],
+                    "requested_gap_mm": gap,
+                    "projected_gap_mm": _distance(projected_a, projected_b),
+                    "projected_points": [projected_a, projected_b],
+                }
+            )
+    return {
+        "method": "analytic-input",
+        "closure_tolerance_mm": tolerance,
+        "arc_count": len(arcs),
+        "max_radius_mismatch_mm": max(arc["radius_mismatch_mm"] for arc in mismatched),
+        "arcs": mismatched[:_MAX_ITEMS],
+        "joins": joins[:_MAX_ITEMS],
+        "truncated": len(mismatched) > _MAX_ITEMS or len(joins) > _MAX_ITEMS,
+    }
+
+
+def _arc_seat_advice(audit: dict) -> str:
+    """BUG-242/#4: executable advice for a per-arc radius mismatch.
+
+    Only the arcs whose requested endpoints do not lie on one declared circle
+    are named. The advice prefers the exact three-point form when an on-arc
+    point is available and otherwise offers the explicit endpoint-fixed
+    re-seat with the measured change and a concrete bound. Welding is stated
+    as inapplicable because the two arcs of such a seam are not on one circle.
+    """
+    from creo_mechdog import arc_reseat
+
+    arcs = [arc for arc in audit.get("arcs") or [] if isinstance(arc, dict)]
+    joins = [join for join in audit.get("joins") or [] if isinstance(join, dict)]
+    if not arcs:
+        return ""
+    records = [
+        {
+            "type": "arc",
+            "name": arc["entity"],
+            "center": arc["center_uv"],
+            "radius": arc["declared_radius_mm"],
+            "start": arc["requested_start_uv"],
+            "end": arc["requested_end_uv"],
+            "start_angle": None,
+            "end_angle": None,
+            "dir": arc["dir"],
+        }
+        for arc in arcs
+    ]
+    reseat = arc_reseat.plan(records)
+    lines = []
+    for arc in arcs[:3]:
+        lines.append(
+            f"[arc_reseat] {arc['entity']}: requested endpoints "
+            f"({arc['requested_start_uv'][0]:.6f}, {arc['requested_start_uv'][1]:.6f}) and "
+            f"({arc['requested_end_uv'][0]:.6f}, {arc['requested_end_uv'][1]:.6f}) lie at "
+            f"{arc['start_radius_mm']:.6f} and {arc['end_radius_mm']:.6f} mm from centre "
+            f"({arc['center_uv'][0]:.6f}, {arc['center_uv'][1]:.6f}), a radius difference of "
+            f"{arc['radius_mismatch_mm']:.6f} mm; the declared radius "
+            f"{arc['declared_radius_mm']:.6f} mm cannot pass through both, so projection moves "
+            f"the endpoints by {arc['start_projected_mm']:.6f} and "
+            f"{arc['end_projected_mm']:.6f} mm"
+        )
+    for join in joins[:3]:
+        lines.append(
+            f"[arc_reseat] seam {join['entities'][0]}.{join['ends'][0]} -> "
+            f"{join['entities'][1]}.{join['ends'][1]}: requested "
+            f"{join['requested_gap_mm']:.6f} mm, built {join['projected_gap_mm']:.6f} mm after "
+            "each arc was projected onto its declared circle"
+        )
+    if reseat["applicable_count"]:
+        bound = reseat["max_change_mm"]
+        lines.append(
+            "Weld/snap cannot close these joins: the arcs of the seam are not on one circle, so "
+            "the pair is refused (arc_inconsistent) instead of moved. Fix the input instead: "
+            "submit three_points=[start, on_arc, end] when a reliable on-arc point is known (it "
+            "also decides minor/major), or pass arc_reseat='fit_endpoints' with "
+            f"max_arc_reseat_mm >= {bound:.6g} to keep both endpoints and move the centres onto "
+            f"their chord bisectors (largest centre shift {reseat['max_center_shift_mm']:.6f} mm, "
+            f"largest radius change {reseat['max_radius_change_mm']:.6f} mm)"
+        )
+        for entry in reseat["arcs"][:3]:
+            lines.append(
+                f"[arc_reseat] {entry['entity']}: centre "
+                f"({entry['center_before_uv'][0]:.6f}, {entry['center_before_uv'][1]:.6f}) -> "
+                f"({entry['center_after_uv'][0]:.6f}, {entry['center_after_uv'][1]:.6f}) "
+                f"({entry['center_shift_mm']:.6f} mm towards "
+                f"{entry['center_shift_direction_deg']:.1f} deg), radius "
+                f"{entry['radius_before_mm']:.6f} -> {entry['radius_after_mm']:.6f} mm "
+                f"(change {entry['radius_change_mm']:.6f} mm), dir {entry['dir']}"
+            )
+    else:
+        reasons = sorted({entry["reason"] for entry in reseat["refused"]})
+        lines.append(
+            "Weld/snap cannot close these joins: the arcs are not on one circle. The "
+            f"endpoint-fixed re-seat is not applicable either ({', '.join(reasons)}); correct "
+            "the source coordinates or supply three_points=[start, on_arc, end]"
+        )
+    return " " + ". ".join(lines) + "."
+
+
 def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_MM) -> dict:
     """Return the analytic contour report for one sketch entity list."""
     curves, unsupported = _expand(entities)
@@ -777,13 +972,16 @@ def validate_solid_profile(
     dimensioning: str = "auto",
     operation: str = "extrude",
     tolerance: float = CLOSURE_TOLERANCE_MM,
+    arc_audit: dict | None = None,
 ) -> dict:
     """Reject a solid profile only when the supplied geometry proves it invalid.
 
     Unsupported entities (ellipse/spline) skip the verdict: their topology is
     checked by the native solver, not guessed here. ``tolerance`` is the
     caller's analytic closure scale; the native epsilon and solve precision are
-    never changed by it.
+    never changed by it. ``arc_audit`` is the requested-endpoint audit of a
+    profile that the schema has already normalized; without it the audit is
+    derived from ``entities`` themselves when they still carry start/end.
     """
     if (
         isinstance(tolerance, bool)
@@ -796,6 +994,7 @@ def validate_solid_profile(
     report = analyze_profile(entities, tolerance)
     if report["analysis"] != "complete":
         return report
+    audit = arc_audit if isinstance(arc_audit, dict) else arc_input_audit(entities, tolerance)
     fatal = ["open", "branched", "self_intersecting", "intersecting", "tangent", "zero_area"]
     near = report["categories"]["near_tolerance"]
     residual_only = bool(near["count"]) and (
@@ -827,10 +1026,15 @@ def validate_solid_profile(
     if not problems:
         return report
     details = []
+    problem_names: set[str] = set()
     for name in problems:
         entry = report["categories"].get(name, {"items": []})
         first = entry["items"][0] if entry["items"] else {}
         names = "/".join(first.get("entities", []))
+        # Every reported contour counts for deciding whether the arc audit
+        # explains the whole rejection; only the first item is quoted.
+        for item in entry["items"]:
+            problem_names.update(item.get("entities") or [])
         point = first.get("point")
         if point is None and first.get("points"):
             point = first["points"][0]
@@ -841,9 +1045,17 @@ def validate_solid_profile(
                 f" (gap {first['gap_mm']:.3g} mm, exact join scale {EXACT_TOLERANCE_MM:.0e} mm)"
             )
         details.append(f"[{name}] {detail} ({names}){where}" if names else f"[{name}] {detail}")
+    seat_advice = ""
+    seat_covers_problem = False
+    if audit is not None and {"open", "near_tolerance", "no_closed_contour"}.intersection(problems):
+        seat_advice = _arc_seat_advice(audit)
+        audit_names = {
+            str(name) for join in audit.get("joins") or [] for name in join.get("entities") or []
+        }
+        seat_covers_problem = bool(problem_names) and problem_names <= audit_names
     weld_advice = (
         " " + _weld_verdict(entities, tolerance=tolerance, report=report)
-        if {"open", "near_tolerance"}.intersection(problems)
+        if {"open", "near_tolerance"}.intersection(problems) and not seat_covers_problem
         else ""
     )
     if {"intersecting", "tangent"}.intersection(problems) and not {
@@ -868,6 +1080,14 @@ def validate_solid_profile(
             "when the joins named below are actually weldable, and welding is applied at "
             "submission time, not during plan validation."
         )
+    if seat_covers_problem:
+        # The measured joins are explained by the per-arc radius mismatch; a
+        # wider geometry_tolerance_mm would only admit the wrong shape, so the
+        # closure-tolerance advice must not be offered here.
+        remediation = (
+            " The rejected joins are input seat errors, not a closure-tolerance setting: apply "
+            "the arc fix above before resubmitting."
+        )
     raise ValueError(
         f"Solid {operation} profile rejected: detected "
         f"{report['closed_contour_count']} closed contour(s), "
@@ -875,6 +1095,7 @@ def validate_solid_profile(
         f"{report['entity_count']} curve entities; "
         + "; ".join(details)
         + "."
+        + seat_advice
         + remediation
         + weld_advice
     )

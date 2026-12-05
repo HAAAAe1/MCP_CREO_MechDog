@@ -663,6 +663,56 @@ def parse_stage(normalization: Any) -> dict[str, Any]:
     )
 
 
+def arc_reseat_stage(receipt: Any) -> dict[str, Any]:
+    """BUG-242/#4: stage evidence of the explicit endpoint-fixed arc re-seat.
+
+    The receipt is ``schema``/``arc_reseat.plan``'s record of the centre and
+    radius correction applied to the submitted geometry. It is a separate
+    stage from ``parse`` (endpoint projection) and from the native
+    ``section_regenerate``/``complete_feature`` stages, so an input correction
+    can never be read as solver drift.
+    """
+    if not isinstance(receipt, dict) or not receipt.get("applied"):
+        return _python_stage(
+            available=False,
+            max_deviation_mm=None,
+            total=None,
+            sample=[],
+            unavailable_reason="no arc was re-seated onto its requested endpoints",
+        )
+    sample: list[dict[str, Any]] = []
+    for entry in receipt.get("arcs") or []:
+        if not isinstance(entry, dict):
+            continue
+        for measurement, key, reason in (
+            (
+                "center_shift",
+                "center_shift_mm",
+                "endpoint-fixed centre moved onto the chord perpendicular bisector",
+            ),
+            ("radius_change", "radius_change_mm", "radius follows the re-seated centre"),
+        ):
+            value = _finite_non_negative(entry.get(key))
+            if value is None:
+                continue
+            sample.append(
+                {
+                    "entity": entry.get("entity") if isinstance(entry.get("entity"), str) else None,
+                    "kind": "arc",
+                    "measurement": measurement,
+                    "deviation_mm": value,
+                    "reason": reason,
+                }
+            )
+    return _python_stage(
+        available=True,
+        max_deviation_mm=max((item["deviation_mm"] for item in sample), default=None),
+        total=len(sample),
+        sample=sample,
+        unavailable_reason=None,
+    )
+
+
 def python_profile_check_stage(
     entities: Any, closure_tolerance_mm: float | None = None
 ) -> dict[str, Any]:
@@ -766,6 +816,11 @@ def attach_python_stage_evidence(
         normalization = operation.get("arc_endpoint_normalization")
         if isinstance(normalization, dict):
             stages["parse"] = parse_stage(normalization)
+        # BUG-242/#4: an explicit arc re-seat is its own input stage; the
+        # native stages below stay the only record of solver drift.
+        reseat = operation.get("arc_reseat_receipt")
+        if isinstance(reseat, dict) and reseat.get("applied"):
+            stages["arc_reseat"] = arc_reseat_stage(reseat)
         if isinstance(operation.get("entities"), list) and operation["entities"]:
             stages["python_profile_check"] = python_profile_check_stage(
                 operation["entities"], operation.get("closure_tolerance_mm")

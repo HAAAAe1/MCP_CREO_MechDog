@@ -781,6 +781,8 @@ def prepare_endpoint_weld(
     overrides: dict[str, dict[str, tuple[float, float]]] | None = None,
     normalization: dict[str, Any] | None = None,
     cocircular: dict[str, Any] | None = None,
+    arc_reseat: dict[str, Any] | None = None,
+    arc_input_audit: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Describe which endpoint pairs may be welded.
 
@@ -848,9 +850,13 @@ def prepare_endpoint_weld(
         "requested_geometry": {"entity_count": len(entities), "curve_count": len(curves)},
         "actual_geometry": None,
         # BUG-241: the two moves that happen outside the endpoint pairing, plus
-        # the largest move any of the three sources applied.
+        # the largest move any of the sources applied.
         "arc_endpoint_normalization": normalization,
         "cocircular": cocircular,
+        # BUG-242/#4: the explicit endpoint-fixed arc re-seat and the requested
+        # arc audit that motivated it, so input corrections stay traceable.
+        "arc_reseat": arc_reseat,
+        "arc_input_audit": arc_input_audit,
         "max_geometry_move_mm": 0.0,
         "note": (
             "Python reports the pairing evidence only; the native solver owns the "
@@ -975,6 +981,7 @@ def prepare_endpoint_weld(
         for value in (
             (normalization or {}).get("max_move_mm"),
             (cocircular or {}).get("max_move_mm") if (cocircular or {}).get("applied") else None,
+            (arc_reseat or {}).get("max_change_mm") if (arc_reseat or {}).get("applied") else None,
             receipt["snap"].get("max_shift_mm"),
         )
         if isinstance(value, (int, float))
@@ -1086,6 +1093,8 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                 overrides=overrides,
                 normalization=normalization,
                 cocircular=cocircular,
+                arc_reseat=operation.get("arc_reseat_receipt"),
+                arc_input_audit=operation.get("arc_input_audit"),
             )
             micro_snapped = micro.pop("_snapped_entities", None)
             micro_failure = (micro.get("snap") or {}).get("failure_reason")
@@ -1115,6 +1124,8 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
             overrides=overrides,
             normalization=normalization,
             cocircular=cocircular,
+            arc_reseat=operation.get("arc_reseat_receipt"),
+            arc_input_audit=operation.get("arc_input_audit"),
         )
         snapped = receipt.pop("_snapped_entities", None)
         # FEAT-039: the same qualification the admission message quotes decides
@@ -1208,6 +1219,8 @@ def annotate_result(result: dict[str, Any], operations: list[dict[str, Any]]) ->
         stored = operation.get("snap_endpoint_receipt")
         normalization = operation.get("arc_endpoint_normalization")
         cocircular = operation.get("cocircular_receipt")
+        arc_reseat = operation.get("arc_reseat_receipt")
+        arc_input_audit = operation.get("arc_input_audit")
         if isinstance(stored, dict):
             receipt = dict(stored)
         else:
@@ -1219,6 +1232,8 @@ def annotate_result(result: dict[str, Any], operations: list[dict[str, Any]]) ->
                 overrides=_endpoint_overrides(operation),
                 normalization=normalization if isinstance(normalization, dict) else None,
                 cocircular=cocircular if isinstance(cocircular, dict) else None,
+                arc_reseat=arc_reseat if isinstance(arc_reseat, dict) else None,
+                arc_input_audit=arc_input_audit if isinstance(arc_input_audit, dict) else None,
             )
         # BUG-241: the arc normalization and co-circular moves are published on
         # their own keys as well, so a caller reading only the operation record
@@ -1227,6 +1242,12 @@ def annotate_result(result: dict[str, Any], operations: list[dict[str, Any]]) ->
             entry["arc_endpoint_normalization"] = normalization
         if isinstance(cocircular, dict):
             entry["arc_cocircular"] = cocircular
+        # BUG-242/#4: the requested arc audit and the applied re-seat are the
+        # input-correction evidence; solver drift stays in geometry_deviation.
+        if isinstance(arc_input_audit, dict):
+            entry["arc_input_audit"] = arc_input_audit
+        if isinstance(arc_reseat, dict):
+            entry["arc_reseat_receipt"] = arc_reseat
         if (
             policy == "report"
             and receipt.get("accepted_pairs", 0) == 0

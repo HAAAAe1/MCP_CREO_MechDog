@@ -18,14 +18,18 @@ from pydantic import (
     model_validator,
 )
 
-from creo_mechdog import assembly_constraints, f08_contract, geometry_selectors
+from creo_mechdog import arc_reseat, assembly_constraints, f08_contract, geometry_selectors
 from creo_mechdog import region_selection as _region_selection
 from creo_mechdog import schema_base as _schema_base
 from creo_mechdog import sheetmetal as _sheetmetal
 from creo_mechdog.flange_profile import FlangeProfile
 from creo_mechdog.geometry_deviation import validate_tolerance_mm
 from creo_mechdog.hole_standards import resolve_standard_hole, tip_cone_height_mm
-from creo_mechdog.profile_diagnostics import CLOSURE_TOLERANCE_MM, validate_solid_profile
+from creo_mechdog.profile_diagnostics import (
+    CLOSURE_TOLERANCE_MM,
+    arc_input_audit,
+    validate_solid_profile,
+)
 from creo_mechdog.references import (
     PatternAxis,
     RevolveAxis,
@@ -540,7 +544,9 @@ class Arc(Circle):
         return self
 
 
-def arc_endpoint_normalization(entities: list[Any]) -> dict[str, Any] | None:
+def arc_endpoint_normalization(
+    entities: list[Any], skip_names: set[str] | None = None
+) -> dict[str, Any] | None:
     """BUG-241: how far arc normalization moved a requested endpoint.
 
     An arc submitted with ``center``/``radius`` plus ``start``/``end`` keeps the
@@ -550,10 +556,16 @@ def arc_endpoint_normalization(entities: list[Any]) -> dict[str, Any] | None:
     the requested point, the point that will be built and the distance between
     them for every such endpoint, so the caller (and the endpoint policy) can
     see the real maximum move instead of inferring it.
+
+    ``skip_names`` excludes arcs the caller re-seated with
+    ``arc_reseat='fit_endpoints'``: their endpoints are fixed by construction,
+    so only the centre/radius correction (published as ``arc_reseat``) moved.
     """
     entries: list[dict[str, Any]] = []
     for entity in entities:
         if getattr(entity, "type", None) != "arc":
+            continue
+        if skip_names and getattr(entity, "name", None) in skip_names:
             continue
         requested_start = getattr(entity, "start", None)
         requested_end = getattr(entity, "end", None)
@@ -879,12 +891,34 @@ MAX_ENDPOINT_MOVE_DESCRIPTION = (
 )
 
 
+#: BUG-242/#4: an explicit, bounded correction for arcs whose shared endpoints
+#: do not lie on their declared circle.
+ARC_RESEAT_DESCRIPTION = (
+    "Optional endpoint-fixed re-seat of arcs supplied as center + start + end. "
+    "'off' (default) never moves geometry. 'fit_endpoints' keeps the requested endpoints "
+    "fixed and moves each centre onto its chord's perpendicular bisector (the solution "
+    "nearest the requested centre, same side on a tie), then derives the radius from that "
+    "centre; the operation record publishes every centre shift and radius change with its "
+    "direction. Requires max_arc_reseat_mm and refuses the plan before a job exists when "
+    "any arc needs a larger centre shift or radius change. Use three_points instead when a "
+    "reliable on-arc point is known."
+)
+MAX_ARC_RESEAT_DESCRIPTION = (
+    "Upper bound in mm for one arc's re-seat: both the centre shift and the radius change "
+    "must stay at or below it. Required with arc_reseat='fit_endpoints'. Typical 0.001-0.01 "
+    "mm for text exports whose shared endpoints differ from each arc's own circle by a few "
+    "micrometres; a larger bound admits a larger shape change."
+)
+
+
 #: BUG-241: receipts the service itself attaches to a sketch operation. An
 #: echoed plan (or a re-submitted normalized operation) carries them back, and
 #: re-validation must drop them instead of refusing an unknown field: the raw
 #: requested endpoints they describe are already gone from the dumped payload.
 INTERNAL_SKETCH_RECEIPT_KEYS = (
     "arc_endpoint_normalization",
+    "arc_input_audit",
+    "arc_reseat_receipt",
     "cocircular_receipt",
     "snap_endpoint_receipt",
     "endpoint_weld_eligibility",
@@ -892,6 +926,29 @@ INTERNAL_SKETCH_RECEIPT_KEYS = (
 
 
 class _SketchWeldInput(StrictModel):
+    # BUG-242/#4: endpoint-fixed arc re-seating, shared by the create and the
+    # in-place update entry so a request means the same thing on both paths.
+    arc_reseat: Literal["off", "fit_endpoints"] = Field(
+        default="off", description=ARC_RESEAT_DESCRIPTION
+    )
+    max_arc_reseat_mm: Annotated[float, Field(gt=0)] | None = Field(
+        default=None, description=MAX_ARC_RESEAT_DESCRIPTION
+    )
+
+    @field_validator("max_arc_reseat_mm", mode="before")
+    @classmethod
+    def _arc_reseat_bound_is_finite_positive(cls, value):
+        return validate_tolerance_mm(value)
+
+    @model_validator(mode="after")
+    def _arc_reseat_needs_bound(self):
+        if self.arc_reseat == "fit_endpoints" and self.max_arc_reseat_mm is None:
+            raise ValueError(
+                "arc_reseat='fit_endpoints' requires max_arc_reseat_mm: the bound is checked "
+                "before construction and a re-seat never moves beyond it"
+            )
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def reject_internal_weld_pairs(cls, value):
@@ -4676,7 +4733,59 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     labels = [x.label for x in result if hasattr(x, "label")]
     if len(labels) != len(set(labels)):
         raise ValueError("Feature labels must be unique within a plan")
+    # BUG-242/#4: an explicit endpoint-fixed arc re-seat is applied to the
+    # validated entities before serialization. The requested endpoints stay,
+    # so the audit below still describes what the caller wrote; the receipt
+    # records the centre/radius correction itself. A change above the caller's
+    # bound refuses the plan before a job exists.
+    arc_audits: dict[int, dict[str, Any]] = {}
+    arc_reseat_receipts: dict[int, dict[str, Any]] = {}
+    reseated_names: dict[int, set[str]] = {}
+    for index, operation_model in enumerate(result):
+        entities = getattr(operation_model, "entities", None)
+        if not isinstance(entities, list):
+            continue
+        audit = arc_input_audit(
+            entities,
+            getattr(operation_model, "closure_tolerance_mm", None) or CLOSURE_TOLERANCE_MM,
+        )
+        if audit is not None:
+            arc_audits[index] = audit
+        if getattr(operation_model, "arc_reseat", "off") != "fit_endpoints":
+            continue
+        bound = getattr(operation_model, "max_arc_reseat_mm", None)
+        receipt = arc_reseat.plan(entities, bound)
+        if receipt["refused_count"]:
+            first = receipt["refused"][0]
+            shift = first.get("center_shift_mm")
+            radius_change = first.get("radius_change_mm")
+            direction = first.get("center_shift_direction_deg")
+            measured = []
+            if shift is not None:
+                measured.append(f"centre shift {shift:.6f} mm")
+            if direction is not None:
+                measured.append(f"towards {direction:.1f} deg")
+            if radius_change is not None:
+                measured.append(f"radius change {radius_change:.6f} mm")
+            detail = ", ".join(measured) if measured else "no measurable correction"
+            raise ValueError(
+                f"operations[{index}].arc_reseat: {first['entity']} cannot be re-seated within "
+                f"the request ({first['reason']}: {detail}); max_arc_reseat_mm="
+                f"{float(bound):g} refuses the plan before submission. Raise the bound "
+                "explicitly to accept that movement, or correct the arc coordinates / supply "
+                "three_points=[start, on_arc, end]."
+            )
+        arc_reseat_receipts[index] = receipt
+        if receipt["applied"]:
+            arc_reseat.write(entities, receipt)
+            reseated_names[index] = {
+                entry["entity"] for entry in receipt.get("arcs") or [] if entry.get("applicable")
+            }
     dumped = [x.model_dump(exclude_none=True) for x in result]
+    for index, receipt in arc_reseat_receipts.items():
+        dumped[index]["arc_reseat_receipt"] = receipt
+    for index, audit in arc_audits.items():
+        dumped[index]["arc_input_audit"] = audit
     from creo_mechdog.sketch_primitives import expand_plan_sketch_primitives
 
     dumped = expand_plan_sketch_primitives(dumped)
@@ -4685,11 +4794,13 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     # BUG-241: the arc normaliser can move a requested endpoint onto the
     # declared circle. Publish that move on the operation instead of leaving it
     # silent, so the endpoint policy can follow the point that is really built.
+    # BUG-242/#4: an arc already re-seated onto both requested endpoints is
+    # skipped; its correction is the arc_reseat receipt, not an endpoint move.
     for index, operation in enumerate(dumped):
         entities = getattr(result[index], "entities", None)
         if not isinstance(entities, list):
             continue
-        record = arc_endpoint_normalization(entities)
+        record = arc_endpoint_normalization(entities, skip_names=reseated_names.get(index))
         if record is not None and record["max_move_mm"] > 0.0:
             operation["arc_endpoint_normalization"] = record
     # B4/F08 / FEAT-075: the contract owns the scope rules (single body, cut only,
@@ -4977,6 +5088,7 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         source.get("dimensioning", "auto"),
                         operation["op"],
                         source.get("closure_tolerance_mm") or CLOSURE_TOLERANCE_MM,
+                        arc_audit=source.get("arc_input_audit"),
                     )
                 except ValueError as error:
                     raise ValueError(f"operations[{index}]: {error}") from error

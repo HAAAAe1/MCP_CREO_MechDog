@@ -420,6 +420,10 @@ OUTCOME_OPERATION_KEYS = (
     # how far the submitted profile is from the requested one.
     "arc_endpoint_normalization",
     "arc_cocircular",
+    # BUG-242/#4: the requested-arc audit and the explicit re-seat receipt are
+    # the input-correction evidence; they stay separate from solver drift.
+    "arc_input_audit",
+    "arc_reseat_receipt",
 )
 
 #: Failure diagnostics kept in full on the failed record itself. A per-record
