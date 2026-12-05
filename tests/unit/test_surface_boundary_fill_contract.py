@@ -178,7 +178,8 @@ class BoundaryFillCapabilityTests(unittest.TestCase):
         # creo_get_mass_properties_batch (FEAT-073/T10) is published too.
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
-        self.assertEqual(len(tools), 119)
+        # 120 adds creo_set_model_archived (FEAT-122).
+        self.assertEqual(len(tools), 120)
 
     def test_require_available_refuses_the_gated_operation(self):
         from creo_mechdog.capabilities import require_available

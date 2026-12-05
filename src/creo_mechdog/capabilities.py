@@ -1106,6 +1106,29 @@ def families() -> dict:
             "original_plan_replay": False,
             "inspect_requires_creo": False,
         },
+        "model_archive": {
+            "enabled": True,
+            "tool": "creo_set_model_archived",
+            "list_filter": "creo_list_models hides archived models by default; status='archived' lists only them; include_archived=true mixes them into any status query",
+            "scope": (
+                "Owned part/sheetmetal/assembly models. The archived flag is separate from the "
+                "runtime status and geometry revision: a saved healthy model keeps status, "
+                "revision, part_file and part_sha256. Archive/restore are idempotent, serialized "
+                "by the Toolkit lock, and refuse an active job, a pending recovery or an unknown "
+                "runtime state. A stale expected_revision is refused. The stable model_id stays "
+                "readable through inspect_model; existing assembly occurrences keep resolving."
+            ),
+            "new_reference": (
+                "Adding an archived model as a new assembly component is refused with the "
+                "restore entry point; a component already bound to the same source keeps "
+                "reloading."
+            ),
+            "limits": (
+                "Only a saved, ready model whose recorded part_file exists and part_sha256 "
+                "matches the 64-hex digest may be archived; restore is always metadata-only. "
+                "Physical deletion and disk renaming are not part of this feature."
+            ),
+        },
         "model_adoption": {
             "enabled": True,
             "tool": "creo_adopt_current_model",

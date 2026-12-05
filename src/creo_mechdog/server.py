@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from creo_mechdog import bridge, creo_startup, plan_files, seeds, update_check
+from creo_mechdog import bridge, creo_startup, model_archive, plan_files, seeds, update_check
 from creo_mechdog import generic_bridge as general
 from creo_mechdog.adoption import adopt
 from creo_mechdog.appearance import preview_recolor, submit_recolor
@@ -521,11 +521,15 @@ async def creo_create_plate(
 async def creo_get_job(
     job_id: str,
     detail: Annotated[
-        Literal["compact", "full"],
+        Literal["compact", "poll", "full"],
         Field(
             description=(
                 'Response detail level: "full" (default) supports section/limit/cursor pagination; '
-                '"compact" stays within 32 KiB and supports sections block filtering.'
+                '"compact" stays within 32 KiB and supports sections block filtering; "poll" is '
+                "the explicit lightweight polling view: compact without runner_identity, "
+                "budgets.watch_files, full_detail_hint and omitted_sections (revision, failure, "
+                "recovery, rollback and saved-reload evidence stay; the timeout and stall "
+                "budgets stay without watch_files)."
             )
         ),
     ] = "full",
@@ -534,7 +538,7 @@ async def creo_get_job(
         Field(
             description=(
                 'Full-detail pagination section ("operations_input", "operations_result", or '
-                '"result_entries"). Requires detail="full" (rejected when detail="compact").'
+                '"result_entries"). Requires detail="full" (rejected for compact/poll).'
             )
         ),
     ] = None,
@@ -544,7 +548,7 @@ async def creo_get_job(
         Field(
             description=(
                 "Opaque pagination cursor from a previous full-detail page. "
-                'Requires detail="full" (rejected when detail="compact").'
+                'Requires detail="full" (rejected for compact/poll).'
             )
         ),
     ] = None,
@@ -552,14 +556,14 @@ async def creo_get_job(
         list[str] | None,
         Field(
             description=(
-                "Compact-only list of result block names to retain (e.g. "
+                "Compact/poll-only list of result block names to retain (e.g. "
                 '["operations", "inspection_summary", "preview"]). Recommended for concise '
-                'polling: detail="compact", sections=["inspection_summary"] (keeps status, '
+                'polling: detail="poll", sections=["inspection_summary"] (keeps status, '
                 "revision, volume, area, CG, bounding_box and saved_file_reloaded_and_verified "
                 "without large operation dumps). An empty array [] omits "
                 'inspection_summary as well; include "inspection_summary" explicitly when you '
                 "need volume/bounding_box. "
-                'Requires detail="compact" (rejected when detail="full").'
+                'Requires detail="compact" or detail="poll" (rejected when detail="full").'
             )
         ),
     ] = None,
@@ -579,7 +583,7 @@ async def creo_get_job(
         ),
     ] = 0,
 ) -> dict[str, Any]:
-    """Read modeling progress/result. Use detail=compact for polling: status/revision/files/hash/volume/counts/operation outcomes held to a 32 KiB response budget (bounded samples keep total/truncated markers; failure reasons, revision, rollback and save/reload evidence are never cut); full includes complete geometry, aliases and validation. For status polling, creo_session_status, creo_callback_status and creo_startup_status also accept detail='compact'. For multi-view renders pass format='jpeg' and jpeg_options={'view': 'top'|'right'|'back'|'iso'|...} to creo_export_model. Each operation result carries a zero-based index plus execution_status and effect_status, which separate whether the operation ran from whether the plan committed. Compact keeps the measured surface-chain criteria (surface_trim area_before/area_after with their status and kept_side_basis, surface_offset source_area/measured_offset_distance/direction/offset_method, project_curve length/endpoints/curve/helper/route and the solidify closure) but omits raw log text; full_detail_hint names the paginated full read (detail="full", section="operations_result", limit, cursor). Full remains the compatibility default: small jobs return the whole view inline, large jobs return one page of section records (operations_input/operations_result/result_entries) with complete and next_cursor - repeat with the same section, limit and cursor to fetch remaining pages; a terminal job's pages stay retrievable. section/cursor require detail=full. Recovery failures may include reason, failure_phase and recovery_pending_released; success normally omits failure_phase, so use status and the public server version to interpret absent fields. detail=compact accepts an optional sections array naming result blocks (operations, preview, inspection, recolor, geometry_deviation, feature_errors and per-operation blocks such as extrude_depth, profile, parameters); only named blocks remain, outcome/revision/rollback/save-reload evidence and operation identity always stay, and the response reports sections_applied plus omitted_sections. An empty array keeps only that evidence. sections require detail=compact; an unknown block name is rejected with isError listing every known name, without reading or changing the job. wait_seconds (0-300, default 0) long-polls the persisted job record only: terminal statuses return immediately, expiry returns the current status with wait_seconds/waited_seconds/wait_expired, and the wait never creates a job, holds the Toolkit channel lock, changes a timeout, resubmits or cancels the job when interrupted."""
+    """Read modeling progress/result. Use detail=compact for polling: status/revision/files/hash/volume/counts/operation outcomes held to a 32 KiB response budget (bounded samples keep total/truncated markers; failure reasons, revision, rollback and save/reload evidence are never cut); full includes complete geometry, aliases and validation. detail=poll is the explicit lightweight polling view: the same compact projection without runner_identity, budgets.watch_files, full_detail_hint and omitted_sections, while revision, failure coordinates, recovery, rollback and saved-reload evidence stay and budgets keep the timeout/stall values. For status polling, creo_session_status, creo_callback_status and creo_startup_status also accept detail='compact'. For multi-view renders pass format='jpeg' and jpeg_options={'view': 'top'|'right'|'back'|'iso'|...} to creo_export_model. Each operation result carries a zero-based index plus execution_status and effect_status, which separate whether the operation ran from whether the plan committed. Compact keeps the measured surface-chain criteria (surface_trim area_before/area_after with their status and kept_side_basis, surface_offset source_area/measured_offset_distance/direction/offset_method, project_curve length/endpoints/curve/helper/route and the solidify closure) but omits raw log text; full_detail_hint names the paginated full read (detail="full", section="operations_result", limit, cursor). Full remains the compatibility default: small jobs return the whole view inline, large jobs return one page of section records (operations_input/operations_result/result_entries) with complete and next_cursor - repeat with the same section, limit and cursor to fetch remaining pages; a terminal job's pages stay retrievable. section/cursor require detail=full. Recovery failures may include reason, failure_phase and recovery_pending_released; success normally omits failure_phase, so use status and the public server version to interpret absent fields. detail=compact accepts an optional sections array naming result blocks (operations, preview, inspection, recolor, geometry_deviation, feature_errors and per-operation blocks such as extrude_depth, profile, parameters); only named blocks remain, outcome/revision/rollback/save-reload evidence and operation identity always stay, and the response reports sections_applied plus omitted_sections. detail=poll accepts the same sections but omits omitted_sections. An empty array keeps only that evidence. sections require detail=compact or detail=poll; an unknown block name is rejected with isError listing every known name, without reading or changing the job. wait_seconds (0-300, default 0) long-polls the persisted job record only: terminal statuses return immediately, expiry returns the current status with wait_seconds/waited_seconds/wait_expired, and the wait never creates a job, holds the Toolkit channel lock, changes a timeout, resubmits or cancels the job when interrupted."""
     return await invoke(
         bridge.get_job, job_id, detail, section, limit, cursor, sections, wait_seconds
     )
@@ -3727,6 +3731,10 @@ async def creo_inspect_model(
     complete=false and next_cursor. Repeat with the same detail/section and cursor.
     Sections: features, dimensions, surfaces, edges, quilts, bodies, datum_planes, datum_axes,
     parameters, aliases, components, feature_geometry, sketch_dimensions.
+    For assembly component poses, use the dedicated paging entry
+    creo_list_components(model_id, fields=['label','source_model_id','feature_id','transform'],
+    limit=40) and follow next_cursor; it returns only the requested record keys, while this
+    components section carries the full records and pages at the same 32 KiB budget.
     When section is 'edges' or 'surfaces', pass near=[x,y,z] (and optional max_distance_mm)
     to retrieve the nearest items sorted by distance_mm in one call. For curved solid edges,
     distance_source='curve_polyline' denotes an approximation from saved edge samples.
@@ -3819,18 +3827,50 @@ async def creo_list_models(
     detail: Literal["compact", "full", "status"] = "compact",
     cursor: str | None = None,
     status: str | None = None,
+    include_archived: bool = False,
 ) -> dict[str, Any]:
     """List owned models, compact by default. Pass detail='status' for a lightweight scalar-only
-    view (<300 bytes/model: id, name, type, status, revision, volume, area, bbox, counts).
-    Optional status matches exactly (e.g. 'failed' or 'ready'). Repeat next_cursor with the same
-    detail and status.
+    view (<300 bytes/model: id, name, type, status, revision, volume, area, bbox, counts, archived).
+    Optional status matches exactly (e.g. 'failed' or 'ready'). Archived (superseded) models are
+    hidden by default: pass include_archived=true to mix them in, or status='archived' to list
+    only archived models. Each item reports archived/archived_at/archive_reason; a model_id stays
+    readable through inspect_model, and its revision and saved file do not change on archiving.
+    Repeat next_cursor with the same detail, status and include_archived.
 
     limit remains 1–50; 32 KiB budget can return fewer models. complete describes
     the list page, while each full model may have its own inspection next_cursor.
     Use inspect_model(detail=full, section=...) for model detail. Model changes
-    invalidate the list cursor; snapshots are saved states, not live queries.
+    (including archive or restore) invalidate the list cursor; snapshots are saved
+    states, not live queries.
     """
-    return await invoke(general.list_models, limit, detail, cursor, status)
+    return await invoke(general.list_models, limit, detail, cursor, status, include_archived)
+
+
+@mcp.tool(annotations=CREATE)
+async def creo_set_model_archived(
+    model_id: str,
+    archived: bool = True,
+    expected_revision: int | None = None,
+    reason: str | None = None,
+) -> dict[str, Any]:
+    """Archive (default) or restore one managed model by its stable model_id.
+
+    Archiving is a visibility change only: status, revision, native file and SHA256 stay
+    unchanged, the default list hides the model, and existing assemblies that reference it
+    keep resolving. Restore with archived=false; both directions are idempotent and return
+    changed=false when the model already has the requested state. A real change checks
+    expected_revision first and refuses atomically on mismatch. Models with a pending job,
+    a pending recovery or an unknown runtime state are refused and keep their record intact.
+    New assembly selection of an archived model is refused with a restore hint; already
+    bound assembly references remain valid.
+    """
+    return await invoke(
+        model_archive.set_archived,
+        model_id,
+        archived,
+        expected_revision=expected_revision,
+        reason=reason,
+    )
 
 
 @mcp.tool(annotations=CREATE)

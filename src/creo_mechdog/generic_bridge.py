@@ -20,6 +20,7 @@ from creo_mechdog import (
     bridge,
     component_changes,
     feature_state,
+    model_archive,
     model_registry,
     operation_results,
     panel_session_guard,
@@ -91,11 +92,19 @@ def list_models(
     detail: str = "compact",
     cursor: str | None = None,
     status: str | None = None,
+    include_archived: bool = False,
 ) -> dict:
     if not 1 <= limit <= 50:
         raise ValueError("limit must be 1–50")
     if status is not None and (not isinstance(status, str) or not status.strip()):
         raise ValueError("status must be a non-empty model status")
+    if type(include_archived) is not bool:
+        raise ValueError("include_archived must be true or false")
+    # FEAT-122: "archived" is a visibility filter, not a runtime status. The
+    # default list keeps the existing status behaviour but hides archived
+    # entries; status="archived" lists only them, and include_archived mixes
+    # both into any status query.
+    archived_only = status == "archived"
     paths = sorted(MODELS.glob("*/model.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     models = []
     for path in paths:
@@ -113,9 +122,24 @@ def list_models(
                 "status": "registry_entry_unreadable",
                 "registry_error": str(error),
             }
-        if status is None or model.get("status") == status:
+        archived = model.get("archived") is True
+        if archived_only:
+            keep = archived
+        else:
+            keep = (status is None or model.get("status") == status) and (
+                include_archived or not archived
+            )
+        if keep:
             models.append(model_summary(model))
-    return list_page(models, model_info, detail, limit, cursor, status=status)
+    return list_page(
+        models,
+        model_info,
+        detail,
+        limit,
+        cursor,
+        status=status,
+        include_archived=include_archived,
+    )
 
 
 MASS_PROPERTIES_TIMEOUT_SECONDS = 120.0
@@ -2251,6 +2275,16 @@ def submit(
 
         validate_source_bindings(operations, models_root=MODELS)
         aliases = model_registry.aliases_of(model) if not new else {}
+        # FEAT-122: an archived model is retired from new selection but keeps
+        # resolving for the occurrences already bound in this assembly. A label
+        # that already names the same source is a reload, not a new choice.
+        for op in operations:
+            if op["op"] != "assemble_component":
+                continue
+            source = model_info(op["source_model_id"])
+            problem = model_archive.archived_component_problem(op, source, aliases)
+            if problem:
+                raise ValueError(problem)
         # Deleted labels are tombstones: they can never name a new feature
         # (FEAT-027), so they are reserved exactly like existing aliases.
         feature_state.reject_tombstoned_labels(model if not new else None, operations)

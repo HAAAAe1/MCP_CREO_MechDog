@@ -500,6 +500,12 @@ def model_summary(model: dict[str, Any]) -> dict[str, Any]:
             "last_job",
             "last_query_at",
             "part_file",
+            # FEAT-122: archive visibility is metadata, separate from status and
+            # revision; old records without the flag stay visible as unarchived.
+            "archived",
+            "archived_at",
+            "archive_reason",
+            "restored_at",
         )
         if key in model
     }
@@ -908,6 +914,11 @@ def _status_view(model: dict[str, Any]) -> dict[str, Any]:
         "bounding_box_mm": summary.get("bounding_box_mm"),
         "counts": summary.get("counts"),
         "body_counts": summary.get("body_counts"),
+        # FEAT-122: archived models stay listed here only when the caller asks
+        # for them; the scalar view names the state and restore time.
+        "archived": model.get("archived") is True,
+        "archived_at": model.get("archived_at"),
+        "restored_at": model.get("restored_at"),
     }
 
 
@@ -1217,15 +1228,24 @@ def list_page(
     cursor: str | None = None,
     *,
     status: str | None = None,
+    include_archived: bool = False,
 ) -> dict[str, Any]:
     if detail not in ("compact", "full", "status") or not 1 <= limit <= 50:
         raise ValueError("detail must be compact/full/status and limit must be 1–50")
-    identity = {"detail": detail, "snapshot_hash": fingerprint(models)}
+    if type(include_archived) is not bool:
+        raise ValueError("include_archived must be true or false")
+    identity = {
+        "detail": detail,
+        "snapshot_hash": fingerprint(models),
+        "include_archived": include_archived,
+    }
     if status is not None:
         identity["status"] = status
     token = decode_cursor(cursor)
     if token and token.get("status") != status:
         raise ValueError("Model list status filter changed; restart listing without cursor")
+    if token and token.get("include_archived", False) != include_archived:
+        raise ValueError("Model list archive filter changed; restart listing without cursor")
     if token and any(token.get(key) != value for key, value in identity.items()):
         raise ValueError("Model list changed; restart listing without cursor")
     start = token["offset"] if token else 0
@@ -1234,6 +1254,8 @@ def list_page(
     response = {"models": [], "detail": detail, "complete": False, "next_cursor": None}
     if status is not None:
         response["status_filter"] = status
+    if include_archived:
+        response["include_archived"] = True
     end = start
     while end < len(models) and end - start < limit:
         model = models[end]

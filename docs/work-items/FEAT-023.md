@@ -117,3 +117,22 @@ Spider Bot 的后续验收包括 38 个实例按字段读取全部位姿，以�
 - 新测试 `test_submission_distinguishes_omitted_and_explicit_depth`：省略 depth、显式 depth=1、through_all 省略 depth、through_all 显式 depth=10 四例 × `creo_extrude`/`creo_execute_plan` 两入口；入口层省略字段保持缺失，提交回执、提交后 full 与 full 分页读到同一 normalized 视图。35 op 提交回执序列化仍 < 32 KiB，故未改提交投影。
 - 验证：两模块定向 23 项 OK；全量 `tools/test_unit.py` 2672 项 OK；`dev_check.py --skip-unit --work-item FEAT-023` `success=true`。
 - 未验证：实机 Creo、WorkBuddy 黑盒、真实客户端取消/断流；本卡其余体积议题仍开放。
+
+## 2026-12-05 BUG-242/#6：组件位姿分页与显式轻量轮询
+
+**组件位姿入口。** `creo_inspect_model` 的 `components` 说明现在指向 `creo_list_components(model_id, fields=["label","source_model_id","feature_id","transform"], limit=40)`，并提示沿 `next_cursor` 读全。该入口只返回点名的记录键；`transform` 是 4×4 行向量矩阵（平移 = `transform[3][0:3]`，旋转 = `transform[0:3][0:3]`）。字段投影本身按页返回，`total`/`returned_count`/`complete` 与分页游标同时给出。
+
+**显式轻量轮询。** `creo_get_job` 新增 `detail="poll"`：在 compact 投影上只去掉 `runner_identity`、`budgets.watch_files`、`full_detail_hint`，以及显式给出 `sections` 时的 `omitted_sections`。`revision`、`failed_stage`/`failed_operation_index`/`failed_operation`、`recovery`、`rollback_status`、`saved_file_reloaded_and_verified` 与 `sections_applied` 均保留；`budgets` 继续给出 job timeout、stall watchdog 及其来源，只省去 watch 文件列表。默认 `detail="compact"` 与 `detail="full"` 的形状不变。`section`/`cursor` 仍只接受 `detail="full"`。
+
+**实机验收（Creo 10.0.0.0，0.59.0 源码加本分支）。** 驱动 [test_bug242_pose_poll.py](../../tools/test_bug242_pose_poll.py)，报告 `build/bug242_pose_poll/20261206T005709_c2950c5d/report.json`，实测 `dirty=true`，源码提交 `7781e04d`，worker SHA256 `b0f689f566a2645717320965ce6d102cdb4affd28179e454cf2be08b75ff0806`，Windows AMD64 + Python 3.12.10。
+
+- 一个装配提交 38 个 `assemble_component`（`placement="fixed"` + 显式旋转矩阵），作业 `a0d00925…` 成功，`component_changes.status=committed`、38 条 added。
+- 用四字段投影 + `limit=40` 读回：一页 38/38、10,625 字节、`complete=true`、无下一游标；唯一 `feature_id` 38、唯一 label 38。逐实例对输入矩阵：旋转元素最大差 `2.8e-16`，平移最大差 `0.0 mm`，`source_model_id` 全部一致。
+- 同一装配作业的运行中记录：compact 1,331 B → poll 903 B；compact+sections 1,399 B → poll+sections 947 B。运行中各视图 status 一致。
+- 同一成功记录：compact 21,046 B → poll 20,618 B；sections 7,937 B → 7,360 B，`revision=1`、`saved_file_reloaded_and_verified=true` 保留。
+- 同一失败记录（`4e5c74ee…`）：compact 14,137 B → poll 13,708 B；sections 7,636 B → 7,045 B，`failed_stage=execute_update_sketch_geometry`、`failed_operation_index=0`、`rollback_status=succeeded` 保留。
+- 同一 `unknown_outcome` 记录（`dcd41f27…`）：compact 4,309 B → poll 3,879 B；sections 4,260 B → 3,771 B，`recovery`/`recovery_required` 保留且与 compact 相同。
+- 公开工具路径复核：`creo_get_job(job_id='cfb92a98…', detail="poll", sections=["inspection_summary"])` 返回 4,221 B，`detail="poll"`，不含 `runner_identity` 与 `budgets.watch_files`；`creo_list_components` 也由实机驱动的公开工具调用完成。
+- 观察：投影视图在成功/失败记录上通常比 compact 少约 0.4–0.6 KB；`sections=["inspection_summary"]` 仍是主要缩减手段。反馈中“这些字段占比过半”的原因未在当前 0.59 记录复现，但“显式轮询应更小”已按同一记录实测成立。
+
+**未覆盖。** 未改变组件 inspection 的完整记录形状，也未删除 `initial_transform`；本次只证明四字段投影可在预算内一页读全。`tools/dev_check.py` 通过（`success=true`，`unit_tests=passed`，lint 0 / unformatted 0，726 Python / 79 C++），含 [test_bug242_poll_view.py](../../tests/unit/test_bug242_poll_view.py) 四种状态同记录比较。WorkBuddy 黑盒复测待补。

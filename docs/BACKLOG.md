@@ -14,13 +14,13 @@
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 150 |
+| 已有修复但待验收 | 152 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
 | 部分交付，剩余待验收 | 64 |
-| 部分交付，剩余待规划 | 22 |
-| 待规划 | 57 |
+| 部分交付，剩余待规划 | 21 |
+| 待规划 | 56 |
 
 BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与真实缺口，勿重复派工。
 
@@ -85,7 +85,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-120](work-items/FEAT-120.md) | P2 | 已有修复但待验收 | 0.59.0 | 装配级几何审计（缺口文档 5.5）四项范围已交付：逐实例世界包围盒 `component_bounds`、极值反查 `bounding_box_extremes`（数值/网格点/实例/`surface_id`）、包络自洽 `envelope_consistency`、世界坐标圆柱面轴 `component_cylindrical_axes`（半径/单位轴/原点/面跨距，逐实例变换，上限 512）与 `native_outline_mm`/`outline_vs_tessellation` 三口径对照；摘要只带计数与极值。Creo 10 实机三实例装配与 46 实例只读反查通过（46 实例发布 205 条轴、未截断，极值仍反查到 76/127/172/175，原生轮廓与 tessellation `consistent`、delta 0.042894 mm）；带孔装配 4 条轴（R5、跨距 6、两个实例原点各自变换正确）、原生轮廓 delta 0；待 WorkBuddy 黑盒与 Creo 9/12.4 复测。 |
 | [FEAT-118](work-items/FEAT-118.md) | P2 | 已有修复但待验收 | 0.57.0 | 对称带拔模自动拆两段拉伸与圆角自交预检（`DRAFT_FILLET_SELF_INTERSECTION`）、同草图相接闭合多边形自动 2D 并集（`contour_union.py`）、轻量 `status` 视图（<1 KB）、`round` 集合链标记 `solving_mode` 及装配副本磁盘口径；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-235](work-items/BUG-235.md) | P2 | 已有修复但待验收 | 0.56.0 | `Arc` 校验对 `start_deg`/`end_deg`/`direction`/`clockwise`/`ccw` 直接建议 `start_angle`/`end_angle`/`dir`，字典 `plane.reference` 报错补充 `"XY"|"XZ"|"YZ" + offset` 快捷写法提示；单测通过，待 WorkBuddy 黑盒验收。 |
-| [BUG-236](work-items/BUG-236.md) | P3 | 已有修复但待验收 | 0.56.0 | `creo_get_job.sections` 描述明确推荐 `detail="compact", sections=["inspection_summary"]` 精简轮询组合；单测通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-236](work-items/BUG-236.md) | P3 | 已有修复但待验收 | 0.56.0 | `creo_get_job` 新增显式轻量轮询 `detail="poll"`：compact 去掉 `runner_identity`、`budgets.watch_files`、`full_detail_hint` 与显式 sections 时的 `omitted_sections`，保留 revision、失败坐标、recovery、rollback、saved-reload 证据及 timeout/stall 预算。同一运行中/成功/失败/unknown 记录实测 1,331→903、21,046→20,618、14,137→13,708、4,309→3,879 B；单测与 Creo 10 实机通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-242](work-items/BUG-242.md) | P1 | 已有修复但待验收 | 未排期 | 六项已全部交付：P10/P11 刚体求解、#4 共点弧诊断与显式重定圆心、#3 插值样条标注提示/有界自动标注、#5 可恢复归档、#6 位姿分页与 `detail="poll"`。Creo 10 实机 P10/P11、#4、#3、#5 装配归档保存重载与 #6 38 实例/轮询字节均通过；待 WorkBuddy 复测。 |
+| [FEAT-122](work-items/FEAT-122.md) | P2 | 已有修复但待验收 | 未排期 | 首期归档/恢复已交付（`creo_set_model_archived`：默认隐藏、显式列出、按 ID 可读、旧游标失效、新引用拒绝）；9 项单测与 Creo 10 实机装配保存重载、文件 SHA256/revision 不变、恢复后再引用通过；并发压力与物理删除不在本期；待 WorkBuddy 复测。 |
 | [BUG-230](work-items/BUG-230.md) | P1 | 已有修复但待验收 | 0.56.0 | `axis_pattern`/`linear_pattern` 纳入 `material_op` 回传 `volume_before_mm3`/`volume_after_mm3`/`volume_delta_mm3`/`regen_method`，`identical` 产生 `~count*V` 时输出 `non_merged_overlap_warning`，schema 与工具说明明确 `general` 合并语义；Creo 10 实机（`f508a13c`/`f314f3bd`/`f767c182`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-231](work-items/BUG-231.md) | P1 | 已有修复但待验收 | 0.56.0 | `generic_round` 新增 `ScopedSelectorInspectionCache` 一次性预解析全部 `geometry_selector`（消除多组 48× 重复全量巡检）、`probe_round_references` 补阶段心跳、`RoundOp`/`creo_round` 新增 `reference_mode="sequential"`；Creo 10 实机 4 边串行圆角（`82320a96`，9.63 s，`-231.770 mm³`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-232](work-items/BUG-232.md) | P1 | 已有修复但待验收 | 0.56.0 | `full_circle: true` 严格校验命中同圆弧总包角 ≥359°，截断弧直接拒收并列实测包角/弧长与周长对比，命中时回显 `length_mm`/`sweep_deg`/`is_closed`/`is_full_circle`；Creo 10 实机（`5d80d0b0` 整圆通过、`f389ba78` 321.06° 截断弧拒绝）通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
@@ -317,7 +319,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-018](work-items/FEAT-018.md) | P1 | 部分交付，剩余待验收 | 未排期 | 补四动作的 revision、凭证/过期、幂等、owner、再次中断与后续编辑矩阵。0.19.3 B 批新增只读 `completion_review`（五档 verdict + signals，明确不授权重放/改 revision）；恢复状态机与令牌未改。 |
 | [FEAT-020](work-items/FEAT-020.md) | P2 | 部分交付，剩余待验收 | 未排期 | 更新预算/force 已实现；真实断网/限流及失败期间继续建模待验。 |
 | [FEAT-022](work-items/FEAT-022.md) | P2 | 部分交付，剩余待验收 | 未排期 | 真实连接器升级前后核对路径、启动身份和工具版本；本地部署指纹已实现。 |
-| [FEAT-023](work-items/FEAT-023.md) | P2 | 部分交付 0.32.0（精简回执与组件列表分页已实施；实机与真实 stdio 字节未验） | 0.32.0（子项已交付） | 剩余 jobs 日志、复杂请求/union 错误体量及规范化回执实机；capabilities 分页已闭环。 |
+| [FEAT-023](work-items/FEAT-023.md) | P2 | 部分交付 0.32.0（精简回执与组件列表分页已实施；实机与真实 stdio 字节未验） | 0.32.0（子项已交付） | BUG-242/#6 已补组件位姿四字段投影实机 38/38 一页 10,625 B 与 `creo_get_job(detail="poll")` 同记录缩小实测；剩余 jobs 日志、复杂请求/union 错误体量及规范化回执实机；capabilities 分页已闭环。 |
 | [FEAT-029](work-items/FEAT-029.md) | P1 | 部分交付，剩余待验收 | 0.55.0（放样前会话就绪诊断子项）；跨代升级/多目录未排期 | 0.55.0 补充放样前会话就绪诊断与断连失效撤销；剩余跨代兼容升级/回退、多目录与公开验收，自动注册/签名另评估。 |
 | [FEAT-030](work-items/FEAT-030.md) | P2 | 部分交付，剩余待验收 | 0.54.0（预检部分已交付）；Creo 9 加载未排期 | 15+2 种子本机矩阵已验；预检新增文件头版本和同哈希历史，选种至作业快照须哈希一致。剩 Creo 9 原生加载/重生。 |
 | [FEAT-031](work-items/FEAT-031.md) | P2 | 部分交付，剩余待验收 | 未排期 | 两件装配导出/隔离回导已验；嵌套、外部引用与跨机重建边界仍开放。 |
@@ -339,7 +341,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [BUG-242](work-items/BUG-242.md) | P1 | 部分交付，剩余待规划 | 未排期 | 第一批已修：弧坐标轮廓改用刚体求解加自动标注，Creo 10 实机 P10/P11 零偏差，待 WorkBuddy 复测。剩 #3 插值样条、#4 共点弧诊断、#5 弃用件归档、#6 位姿与轮询。 |
 | [FEAT-101](work-items/FEAT-101.md) | P1 | 部分交付，剩余待规划 | 0.53.0（3A/3B）；0.58.0（离线网格、G2 与接缝配对）；其余未排期 | 已交付导线与截面采样折线的交点及顺序检查、双边接缝采样 G2 和自动配对。3C 面板相切原型未通过，3D 原生树与宿主验收、WorkBuddy 黑盒仍开放。 |
 | [FEAT-102](work-items/FEAT-102.md) | P1 | 部分交付，剩余待规划（步骤 1、2、3a 已交付并实机验收；步骤 3b API 已交付、交切结果被内核阻断） | 0.53.0（步骤 1、2、3a 与 3b API 已交付）；交切结果实机未排期 | 修剪/合并按点保留区域：`creo_surface_trim` 的 `keep_near_point=[x,y,z]`（与 `keep_side` 二选一）已交付——按参考点投影相对刀具法向的带符号距离定侧，切线 ±0.001 mm 内拒绝“无法判断保留侧”且模型不变，修剪后校验投影仍属结果面并返回保留面积；曲面刀具按刀具 quilt 最近面定侧（360° 旋转面 seam 拆成多张 face 时可回执 `tool_face_count/tool_face_id`）。`creo_quilt_merge` 的 `mode="intersect"` 与两侧保留点已进入 schema/服务端，但 Creo 10 实测交切特征只含 4 张无归属面组且面积/三角化均失败、顺序两刀第二刀被内核 -1 拒绝，故原生按实测原因拒绝并回填两片面积与投影；剩：内核升级后复测交切树，或引入面-面交线曲线刀具并锚定方向→side。 |
 | [FEAT-094](work-items/FEAT-094.md) | P2 | 部分交付，剩余待规划 | 0.50.0（范围边界与前置拦截）；剩余未排期 | 已界定 `creo_new_loft_part`（`new_part_only`）与已有零件 `creo_loft`（需已加载常驻回调）的契约边界；2026-11-28 已完成同 `model_id` 追加 loft 实机（revision 3→4、双特征保留、saved/reload）；剩：免回调追加与 7 截面/导线能力后续规划。 |
@@ -369,7 +370,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [FEAT-122](work-items/FEAT-122.md) | P2 | 待规划 | 未排期 | 为已被取代的托管模型设计可恢复归档，验收默认列表、稳定 ID、已有装配引用与磁盘文件完整性。 |
 | [FEAT-114](work-items/FEAT-114.md) | P2 | 待规划 | 未排期 | 同草图相切/相交轮廓 2D 布尔外环合并（`contours="union"`）、`feature_state delete` 伴随系统基准面自动策略与独立 `creo_linear_pattern` 工具（2026-12-02 护卫舰 9 项反馈问题 6/7/8a；换版组件已见 `BUG-167`，免回调追加放样已见 `FEAT-094`）。 |
 | [FEAT-113](work-items/FEAT-113.md) | P3 | 待规划 | 未排期 | `creo_list_jobs` 17.1 s / `creo_list_models` 7.4 s / `creo_get_mass_properties` 8.2–9.1 s 偏慢（2026-12-02 娃娃机反馈问题 5）；先计时分解（文件扫描/JSON 解析/Toolkit 往返）再定缓存或索引策略，本轮不实施。 |
 | [BUG-162](work-items/BUG-162.md) | P1 | 待规划 | 未排期 | 显式 `orthonormalize` 修正六位小数旋转矩阵，默认仍严格 1e-7。 |

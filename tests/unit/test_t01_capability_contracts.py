@@ -35,7 +35,8 @@ class CapabilitySummaryTests(unittest.IsolatedAsyncioTestCase):
         # job and one receipt per model.
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099),
         # creo_curve_from_points and creo_curve_two_projections (FEAT-100).
-        self.assertEqual(len(tools), 119)
+        # 120 adds creo_set_model_archived (FEAT-122).
+        self.assertEqual(len(tools), 120)
         status = server._support_status()
         families = capabilities.families()
         for summary, family in (

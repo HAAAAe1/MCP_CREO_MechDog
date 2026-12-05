@@ -2666,18 +2666,18 @@ def _read_job(
     cursor: str | None = None,
     sections: list[str] | None = None,
 ) -> dict:
-    if detail not in ("compact", "full"):
-        raise ValueError("detail must be compact or full")
+    if detail not in ("compact", "poll", "full"):
+        raise ValueError("detail must be compact, poll or full")
     if sections is not None:
-        if detail != "compact":
-            raise ValueError("sections require detail=compact")
+        if detail == "full":
+            raise ValueError("sections require detail=compact or detail=poll")
         # FEAT-023: reject unknown block names before reading the job directory,
         # so a rejected selection never touches the job (read-only query).
         sections = resolve_sections(sections)
-    if detail == "compact" and (section is not None or cursor is not None):
+    if detail in ("compact", "poll") and (section is not None or cursor is not None):
         raise ValueError(
             'section/cursor require detail=full (pass detail="full" alongside section/cursor, '
-            'or use sections=[...] with detail="compact")'
+            'or use sections=[...] with detail="compact" or detail="poll")'
         )
     directory = job_path(job_id)
     if not (directory / "job.json").exists():
@@ -2849,6 +2849,8 @@ def _read_job(
     if detail == "compact":
         manifest = compact_job(manifest, sections)
         return manifest
+    if detail == "poll":
+        return poll_job(manifest, sections)
     # FEAT-008/BUG-088: detail=full keeps the whole manifest view when it fits
     # the response budget and pages the rest through the shared query cursor,
     # so a large plan echo is never returned unbounded.
@@ -3038,6 +3040,38 @@ def compact_job(manifest: dict, sections: list[str] | None = None) -> dict:
             bounded_summary(compact_operation(op)) for op in projected_result["operations"]
         ]
     return enforce_compact_budget(summary)
+
+
+def poll_job(manifest: dict, sections: list[str] | None = None) -> dict:
+    """Explicit lightweight polling view (BUG-242/#6).
+
+    Starts from :func:`compact_job`, so the 32 KiB budget, operation sampling,
+    and the failure/rollback/saved-reload evidence stay exactly the same. It
+    removes only the per-poll overhead a caller did not ask for:
+
+    * ``runner_identity`` (operator process evidence; ``detail=compact`` or
+      ``detail=full`` still returns it),
+    * ``budgets.watch_files`` (the timeout and stall-watchdog values remain),
+    * ``full_detail_hint`` and, when ``sections`` was explicit,
+      ``omitted_sections``.
+
+    ``revision``, ``recovery``, failure coordinates, rollback status, and
+    ``saved_file_reloaded_and_verified`` are never removed.
+    """
+    summary = compact_job(manifest, sections)
+    summary["detail"] = "poll"
+    summary.pop("runner_identity", None)
+    summary.pop("full_detail_hint", None)
+    if sections is not None:
+        summary.pop("omitted_sections", None)
+    budgets = summary.get("budgets")
+    if isinstance(budgets, dict):
+        stripped = {key: value for key, value in budgets.items() if key != "watch_files"}
+        if stripped:
+            summary["budgets"] = stripped
+        else:
+            summary.pop("budgets", None)
+    return summary
 
 
 def list_jobs(
