@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "version": "0.60.0",
+  "previous_version": "0.59.0",
+  "previous_release_tag": "v0.59.0",
+  "previous_release_commit": "393f8de74c33038921d463efc499267f8458a33a",
+  "remote_verification": "pending",
+  "delivery_ids": [
+    "BUG-242",
+    "FEAT-122",
+    "FEAT-023",
+    "BUG-236"
+  ],
+  "frozen_on": "2026-12-06"
+}

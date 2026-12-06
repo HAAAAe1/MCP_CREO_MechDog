@@ -2,6 +2,17 @@
 
 本文件补记 [DEV-075](../work-items/DEV-075.md) 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.60.0（2026-12-06，打包时点）
+
+交付含弧坐标轮廓的刚体求解与显式重定圆心、共点弧输入诊断、插值样条标注提示与有界自动标注、可恢复的托管模型归档，以及位姿分页与 `creo_get_job(detail="poll")` 轻量轮询。[版本说明](../release-notes/RELEASE_NOTES_0.60.0.md) · [发布记录](../validation/RELEASE-0.60.0.md)
+
+- `MCP_CREO_MechDog-0.60.0-source.zip`
+- `MCP_CREO_MechDog-0.60.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.60.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.60.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `43437572cc026b0daac36f8f65c6e0740e3835404d82a8ed86a0590cee8b6eed`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.0)
+
 ## v0.59.0（2026-12-05，打包时点）
 
 交付钣金局部折弯与成形加料直接能力（`sheetmetal_flange.auto_relief`、`sheetmetal_bend.height` 自由边直达折边、`sheetmetal_attached_wall` 既有钣金体加料）、监视器支架 TXT 反馈收口、草图三点圆弧与失败诊断、装配级几何审计、mid-plan `save` 拒绝以及 `sheetmetal_flange_profile` 实机解锁。[版本说明](../release-notes/RELEASE_NOTES_0.59.0.md) · [发布记录](../validation/RELEASE-0.59.0.md)
