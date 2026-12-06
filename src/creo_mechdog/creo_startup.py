@@ -1825,7 +1825,9 @@ class CreoStartup:
                 # before the connect deadline still publishes ready (BUG-139).
                 verified_native = native
                 break
-            if native.get("connection_state") == "probe_timeout":
+            if native.get("connection_state") == "probe_timeout" and not (
+                force_new_session and not launched and not settings.selected
+            ):
                 self._publish(
                     "waiting_for_connection",
                     "Toolkit connection probe timed out; retrying within the connection budget without launching another Creo",
@@ -1917,14 +1919,16 @@ class CreoStartup:
                     "Creo process identity changed during connection detection",
                 )
                 return
-            # BUG-170: allow an explicit force_new_session=true launch even when
-            # an existing Creo process is running but unreachable (-4 / no_session
-            # / not_found_or_unreadable). Existing Creo processes are preserved
+            # BUG-170 / BUG-244: allow an explicit force_new_session=true launch even
+            # when an existing Creo process is running but unreachable (-4 / no_session
+            # / not_found_or_unreadable) or hung (probe_timeout / connection_failed
+            # such as -38 PRO_TK_COMM_ERROR). Existing Creo processes are preserved
             # and never closed automatically.
             allow_forced_launch = (
                 force_new_session
                 and bool(current["processes"])
-                and native.get("connection_state") in ("no_session", "not_found_or_unreadable")
+                and native.get("connection_state")
+                in ("no_session", "not_found_or_unreadable", "probe_timeout", "connection_failed")
             )
             if time.monotonic() >= deadline:
                 break
@@ -1951,7 +1955,10 @@ class CreoStartup:
                         launch_attempt=attempt,
                     )
                     return
-                if native.get("connection_state") not in ("no_session", "not_found_or_unreadable"):
+                if not allow_forced_launch and native.get("connection_state") not in (
+                    "no_session",
+                    "not_found_or_unreadable",
+                ):
                     detail = native.get("toolkit_hint") or "inspect the native code before retrying"
                     self._publish(
                         "launch_failed",

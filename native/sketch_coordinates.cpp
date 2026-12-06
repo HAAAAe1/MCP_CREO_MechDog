@@ -16,14 +16,14 @@ static J profile_dimensioning_choice(const J &op) {
         return choice("autodim", "supplied_dimensions_or_constraints");
     for (const auto &e : op.at("entities")) {
         const auto &type = e.at("type").get_ref<const std::string &>();
-        // BUG-194 / BUG-207: Creo coordinate dimensioning can quantize b_spline
-        // control points or arc angles past 1e-5 mm. Auto mode tries autodim first
-        // for curved entities (falling back to coordinates if autodim fails), while
-        // reporting an accurate selection_reason.
+        // BUG-194 / BUG-207 / BUG-244: b_spline and ellipse still prefer autodim
+        // in auto mode. Arc profiles (including expanded slot / rounded_rectangle)
+        // now solve rigidly via ProSectionSolveRigid in coordinates mode, avoiding
+        // autodim's 2-decimal rounding (e.g. R=5.025 -> 5.030).
         if (type == "spline")
             return choice("autodim", "unsupported_coordinate_entity");
         if (type != "line" && type != "centerline" && type != "rectangle" && type != "polyline" &&
-            type != "circle")
+            type != "circle" && type != "arc")
             return choice("autodim", "autodim_preferred_for_curved_entity");
     }
     return choice("coordinates", "unconstrained_coordinate_profile");

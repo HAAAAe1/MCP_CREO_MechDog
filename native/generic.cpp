@@ -4029,34 +4029,35 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                                                                         : std::array<int, 2>{1, 0};
             log("COORDINATE_AXES u_to_section_x=%.9f axes=%d,%d\n", u_to_section_x, axes[0],
                 axes[1]);
-            // BUG-242: a closed multi-arc profile makes ProSectionSolve infer
-            // coincidence/tangency constraints that fight the coordinate
-            // dimensions, moving arc centres by up to 0.126 mm. Solve the authored
-            // coordinates rigidly first and let AutodimensionSketch constrain that
-            // solution, so the supplied geometry is kept verbatim. Line-only
-            // profiles keep the named coordinate dimensions and the existing path.
+            // BUG-242 / BUG-244: a closed multi-arc profile makes ProSectionSolve
+            // infer coincidence/tangency constraints that fight the coordinate
+            // dimensions, moving arc centres by up to 0.126 mm. Per Creo 10 SDK
+            // ProSection.h and pt_section/TestSect.c, ProSectionSolveRigid fixes all
+            // entity coordinates relative to the first section csys and goes straight
+            // to ProSectionRegenerate without calling ProSectionAutodim (which can
+            // hang or crash Creo 10 with -11 PRO_TK_COMM_ERROR on dense multi-arc
+            // closed loops). Capture the target snapshot BEFORE solving so post-solve
+            // geometry deviation measures against the authored input.
             pre_solved_with_autodim = false;
             bool has_arc = false;
             for (const auto &entity : op.at("entities"))
                 if (entity.at("type").get_ref<const std::string &>() == "arc")
                     has_arc = true;
-            bool rigid_autodim = false;
+            bool rigid_solved = false;
+            J pre_rigid_targets = nullptr;
             if (has_arc) {
+                pre_rigid_targets = section_target_snapshot(section, entities);
                 ProWSecerror rigid_error = nullptr;
                 if (ProSecerrorAlloc(&rigid_error) == PRO_TK_NO_ERROR) {
                     ProError rigid_code = ProSectionSolveRigid(section, &rigid_error);
                     log("SKETCH_RIGID_SOLVE=%d\n", (int)rigid_code);
-                    if (rigid_code == PRO_TK_NO_ERROR) {
-                        ProError autodim_code = ProSectionAutodim(section, &rigid_error);
-                        log("SKETCH_RIGID_AUTODIM=%d\n", (int)autodim_code);
-                        rigid_autodim = autodim_code == PRO_TK_NO_ERROR;
-                    }
+                    rigid_solved = rigid_code == PRO_TK_NO_ERROR;
                     ProSecerrorFree(&rigid_error);
                 }
             }
-            if (rigid_autodim) {
+            if (rigid_solved) {
                 pre_solved_with_autodim = true;
-                deviation_targets = section_target_snapshot(section, entities);
+                deviation_targets = pre_rigid_targets;
                 coordinate_plan = {
                     {"dimension_ids", dims}, {"targets", deviation_targets}, {"origin_id", csid}};
             } else {
