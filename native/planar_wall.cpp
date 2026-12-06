@@ -781,18 +781,85 @@ static void generic_sheetmetal_attached_wall(const J &op) {
         throw std::runtime_error(
             "sheetmetal_attached_wall would create " + label + " and " + sketch_name +
             ", but that name already exists in this model; managed labels are never overwritten");
-    const double length = op["length"].get<double>();
-    const double width = op["width"].get<double>();
+    const bool profiled = op.contains("profile") && !op.at("profile").is_null();
+    double length = 0.0, width = 0.0;
     const double thickness = op["thickness"].get<double>();
-    if (!(std::isfinite(length) && length > 0.0) || !(std::isfinite(width) && width > 0.0) ||
-        !(std::isfinite(thickness) && thickness > 0.0))
-        throw std::runtime_error(
-            "sheetmetal_attached_wall length, width and thickness must be finite positive mm");
+    if (!(std::isfinite(thickness) && thickness > 0.0))
+        throw std::runtime_error("sheetmetal_attached_wall thickness must be finite positive mm");
     const bool negative = op.value("direction", "positive") == "negative";
     double u0 = 0.0, v0 = 0.0;
     if (op.contains("origin") && op["origin"].is_array() && op["origin"].size() == 2) {
         u0 = op["origin"][0].get<double>();
         v0 = op["origin"][1].get<double>();
+    }
+    J profile_points = J::array();
+    double profile_area_mm2 = 0.0;
+    double profile_umin = 0.0, profile_umax = 0.0, profile_vmin = 0.0, profile_vmax = 0.0;
+    if (profiled) {
+        const J &profile = op.at("profile");
+        if (!profile.is_array() || profile.size() < 3)
+            throw std::runtime_error("sheetmetal_attached_wall profile must be an array of at "
+                                     "least three [u, v] points");
+        if ((op.contains("length") && !op.at("length").is_null()) ||
+            (op.contains("width") && !op.at("width").is_null()))
+            throw std::runtime_error(
+                "sheetmetal_attached_wall accepts either profile or length/width, not both");
+        for (size_t index = 0; index < profile.size(); ++index) {
+            const J &point = profile[index];
+            if (!point.is_array() || point.size() != 2 || !point[0].is_number() ||
+                !point[1].is_number())
+                throw std::runtime_error("sheetmetal_attached_wall profile[" +
+                                         std::to_string(index) + "] must be [u, v]");
+            const double u = point[0].get<double>() + u0;
+            const double v = point[1].get<double>() + v0;
+            if (!std::isfinite(u) || !std::isfinite(v))
+                throw std::runtime_error("sheetmetal_attached_wall profile[" +
+                                         std::to_string(index) + "] must be finite");
+            if (index > 0) {
+                const double pu = profile_points[index - 1][0].get<double>();
+                const double pv = profile_points[index - 1][1].get<double>();
+                if (std::hypot(u - pu, v - pv) < 1e-8)
+                    throw std::runtime_error("sheetmetal_attached_wall profile contains two "
+                                             "identical consecutive points");
+            }
+            if (index == 0) {
+                profile_umin = profile_umax = u;
+                profile_vmin = profile_vmax = v;
+            } else {
+                profile_umin = std::min(profile_umin, u);
+                profile_umax = std::max(profile_umax, u);
+                profile_vmin = std::min(profile_vmin, v);
+                profile_vmax = std::max(profile_vmax, v);
+            }
+            profile_points.push_back(J::array({u, v}));
+        }
+        if (std::hypot(profile_points[0][0].get<double>() -
+                           profile_points[profile_points.size() - 1][0].get<double>(),
+                       profile_points[0][1].get<double>() -
+                           profile_points[profile_points.size() - 1][1].get<double>()) < 1e-8)
+            throw std::runtime_error(
+                "sheetmetal_attached_wall profile must omit the duplicated final point; the wall "
+                "closes the polygon");
+        double twice_area = 0.0;
+        for (size_t index = 0; index < profile_points.size(); ++index) {
+            const size_t next = (index + 1) % profile_points.size();
+            twice_area +=
+                profile_points[index][0].get<double>() * profile_points[next][1].get<double>() -
+                profile_points[next][0].get<double>() * profile_points[index][1].get<double>();
+        }
+        profile_area_mm2 = std::fabs(twice_area) / 2.0;
+        if (!(profile_area_mm2 > 1e-9))
+            throw std::runtime_error(
+                "sheetmetal_attached_wall profile encloses no area; supply a non-degenerate "
+                "closed polygon");
+        length = profile_umax - profile_umin;
+        width = profile_vmax - profile_vmin;
+    } else {
+        length = op["length"].get<double>();
+        width = op["width"].get<double>();
+        if (!(std::isfinite(length) && length > 0.0) || !(std::isfinite(width) && width > 0.0))
+            throw std::runtime_error(
+                "sheetmetal_attached_wall length and width must be finite positive mm");
     }
     // Target body: an explicit body_id, otherwise the single sheetmetal body
     // that carries material. Selecting "the largest" or the default body would
@@ -857,12 +924,17 @@ static void generic_sheetmetal_attached_wall(const J &op) {
     J before_state = inspection();
     const double before_volume = planar_wall_measured_volume(before_state);
     const PlanarWallBodies before_bodies = planar_wall_bodies();
-    // Driving sketch: one closed rectangle at the requested sketch-local origin.
+    // Driving sketch: closed polygon profile (FEAT-125 MCP-12) or closed rectangle.
     J entities = J::array();
-    entities.push_back(J{{"type", "rectangle"},
-                         {"name", "wall"},
-                         {"min", J::array({u0, v0})},
-                         {"max", J::array({u0 + length, v0 + width})}});
+    if (profiled) {
+        entities.push_back(J{
+            {"type", "polyline"}, {"name", "wall"}, {"points", profile_points}, {"closed", true}});
+    } else {
+        entities.push_back(J{{"type", "rectangle"},
+                             {"name", "wall"},
+                             {"min", J::array({u0, v0})},
+                             {"max", J::array({u0 + length, v0 + width})}});
+    }
     J sketch_op = {{"op", "sketch"},
                    {"label", sketch_name},
                    {"plane", op["plane"]},
@@ -905,7 +977,7 @@ static void generic_sheetmetal_attached_wall(const J &op) {
     J state = inspection();
     const double after_volume = planar_wall_measured_volume(state);
     const double added = after_volume - before_volume;
-    const double expected = length * width * thickness;
+    const double expected = (profiled ? profile_area_mm2 : (length * width)) * thickness;
     const double tolerance = std::max(0.01, std::fabs(expected) * PLANAR_WALL_VOLUME_TOLERANCE);
     std::string status = "verified";
     if (!(added > 1e-6))
@@ -939,8 +1011,10 @@ static void generic_sheetmetal_attached_wall(const J &op) {
     // from the union envelope.
     if (status == "verified") {
         const double slack = 1e-3;
-        const double want_u_low = u0, want_u_high = u0 + length;
-        const double want_v_low = v0, want_v_high = v0 + width;
+        const double want_u_low = profiled ? profile_umin : u0;
+        const double want_u_high = profiled ? profile_umax : (u0 + length);
+        const double want_v_low = profiled ? profile_vmin : v0;
+        const double want_v_high = profiled ? profile_vmax : (v0 + width);
         const double n_low = negative ? -thickness : 0.0;
         const double n_high = negative ? 0.0 : thickness;
         const auto &eu = envelope["u"];
@@ -967,6 +1041,9 @@ static void generic_sheetmetal_attached_wall(const J &op) {
                {"normal", xyz(n.data())}};
     const std::string direction = negative ? "negative" : "positive";
     J receipt = {{"op", "sheetmetal_attached_wall"},
+                 {"form", profiled ? "polygon" : "rectangle"},
+                 {"profile", profiled},
+                 {"profile_area_mm2", profiled ? J(profile_area_mm2) : J(nullptr)},
                  {"feature", label},
                  {"feature_id", wall.id},
                  {"sketch", sketch_name},

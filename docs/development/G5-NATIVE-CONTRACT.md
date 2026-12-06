@@ -8,7 +8,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 调查对象 | [0.10.0 晚间包 02_G5 曲面能力方案](../validation/feedback-0.10.0-2026-11-01/originals/02_G5曲面能力方案.md)（**仅作来源，逐项核实，未照抄其数值 ID 与树形**） |
+| 调查对象 | 0.10.0 晚间包 02_G5 曲面能力方案（**仅作来源，逐项核实，未照抄其数值 ID 与树形**） |
 | 本机 SDK | `C:\Program Files\PTC\Creo 12.4.0.0\Common Files\protoolkit\includes`（430 个头文件），Creo 12.4.0.0 / Toolkit x86e_win64 |
 | 本机来源 | 主 checkout `E:\Projects\MCP_CREO_MechDog\config.json` 的 `creo_root`（只读）；`native/constants.inc` 为本机生成物，**本任务不复制、不入库、不修改** |
 | 原生实测 | **本任务未执行任何实机探针**（不连 Creo、不编译、不占 Toolkit 通道）。所有"实际原生元素树"均为**待实机验证的候选项**，见 §7 探针清单 |
@@ -18,7 +18,7 @@
 
 ### 0.1 S00 修订记录（2026-11-04）
 
-来源：[0.11.7 反馈归档](../validation/feedback-0.11.7-2026-11-04/MAPPING.md)。旧契约不变的部分继续有效；本节列出被修订的条款及理由，`tools/test_g5_native_probe.py` 与 `tests/unit/test_g5_native_contract.py` 同步锁定。
+来源：0.11.7 反馈归档。旧契约不变的部分继续有效；本节列出被修订的条款及理由，`tools/test_g5_native_probe.py` 与 `tests/unit/test_g5_native_contract.py` 同步锁定。
 
 | 修订 | 旧表述 | 现表述 | 依据 |
 | --- | --- | --- | --- |
@@ -233,7 +233,7 @@ PRO_E_BNBLN_CURVES
 - T2b（需用户当次确认）：用户在 Creo 12.4 界面建参照件（两张相邻曲面，边界混合一侧设「相切」、另一侧设「曲率」，必要时再加一个「法向」），主会话用 `tools/read_reference_tree.py` 读回元素树，按 FEAT-065 工作卡 T2a 一节的清单比对后回填两张表、`SURFACE_LOFT_CONNECT_CHAIN_METHOD` 和本节。
 - 读不回来，或 redefine 不接受读回的值：记录反证，门禁保持，M4 记为「实机反证，不发布」。
 
-**2026-11-11 T2b 实测回填（Creo 12.4.0.0，用户当次授权；改用试值法，未建参照件）**：证据见 [feat065-t2b-tangency-2026-11-11](../validation/feat065-t2b-tangency-2026-11-11/EVIDENCE.md)。用两张竖直曲面带的顶边作截面、不加导线，每组试验后把曲面带与补面 JOIN，再测接缝 G1，共 23 组，全部保存重载 verified。结论：
+**2026-11-11 T2b 实测回填（Creo 12.4.0.0，用户当次授权；改用试值法，未建参照件）**：证据见 feat065-t2b-tangency-2026-11-11。用两张竖直曲面带的顶边作截面、不加导线，每组试验后把曲面带与补面 JOIN，再测接缝 G1，共 23 组，全部保存重载 verified。结论：
 
 - 下标 0 = 首截面，1 = 末截面。内核为边截面默认补出 `TAN_COND_TYPE`=1（自由）、`CONNECT_SURF_CHAIN/SURF_CHAIN_METHOD`=1 并引用边的相邻面、`STRETCH`=0.0。
 - **相切 = `TAN_COND_TYPE` 2，且 `STRETCH` 必须非零**：首截面 -1、末截面 +1，结果为拱形，982.5888 mm²，两条接缝 G1 都是 0.0°。符号取反会折回墙面（180°）；`STRETCH` 为 0 时仍是平面。草图反向画线（边方向和面法向都翻转）结果不变，符号只由首/末边界决定。
@@ -753,7 +753,7 @@ redefine 后 `feature_status=0`（ACTIVE）、quilt 访问 **-4**、0 个 `PRO_Q
 4 个 `PRO_SURFACE`（132/134/136/138），与显式写 SIDE 的 HEAD 实现逐项相同。
 输入面积 800.0 mm² 可测，结果面积/闭合不可测；两次失败作业均清理新建模型
 （`terminal_effect.managed_model=no_effect`）。证据见
-[FEAT-039 H03 反证](../validation/feat039-h03-quilt-merge-incomplete-2026-11-07/EVIDENCE.md)。
+FEAT-039 H03 反证。
 
 **2026-11-08 实测结论（H03，门禁已解除）**：**-4 不代表没有结果 quilt，而是结果不是本特征的
 `PRO_QUILT` 几何项**。本机内核把第二片 join 进**目标 quilt**（原地修改）：目标面积
@@ -773,7 +773,7 @@ redefine 后 `feature_status=0`（ACTIVE）、quilt 访问 **-4**、0 个 `PRO_Q
 body bbox 法向跨距 2.0 mm。不相邻 2 mm 负例在 `ProFeatureWithoptionsCreate` 返回 **-1**
 并回滚（两片仍各 400 mm²，revision 1→1）。面级引用（`PRO_E_SRF_MRG_QUILT_REF` 指向
 `PRO_SURFACE`）不是可用路线：创建阶段直接 **-1**。
-证据：[H03/H07 证据](../validation/dev074-h03h07-2026-11-08/EVIDENCE.md)。
+证据：H03/H07 证据。
 
 ### 2.11 曲面边圆角 surface_round（DEV-074/H08，实机验收完成 2026-11-08）
 
@@ -793,7 +793,7 @@ edges came from.”。`PRO_E_RNDCH_ATTACH_TYPE` 有 `PRO_ROUND_ATTACHED(0)` /
 | C5 | 同一 quilt、非相邻面 (68,64)、R3 | 再生失败（“Regeneration produced a failed, suppressed or incomplete feature”），整体回滚到 4 面 / 1200.0 mm² |
 
 解析 oracle（C1/C2 精确命中）：1200 − 2×3×10 + (π/2×3)×10 = 1187.1238898038469 mm²。
-证据：[EVIDENCE](../validation/dev074-h07-h08-2026-11-08/EVIDENCE.md)、
+证据：EVIDENCE、
 `h08_surface_round_probe.json`（SHA256 `D74FF061…FB6E64D5`）。
 
 **实现与实机验收（2026-11-08）**：`native/surface_round.cpp` 的 `generic_surface_round`
@@ -815,7 +815,7 @@ edges came from.”。`PRO_E_RNDCH_ATTACH_TYPE` 有 `PRO_ROUND_ATTACHED(0)` /
 随后对非相邻面对 (62,66) 提交，作业 `b9016b1c90c24f35bf6dfc207fca3ae1` 失败：
 `feature_status=6`、feature 114、元素错误列表 `total=0`，`effect_status=rolled_back`，
 revision 2→2，quilt 仍为 5 面 / 1187.1238898038469 mm²。证据
-[EVIDENCE](../validation/dev074-h08-h09-live-2026-11-08/EVIDENCE.md)、`A_surface_round.json`。
+EVIDENCE、`A_surface_round.json`。
 
 **最小契约（冻结）**：
 
@@ -907,7 +907,7 @@ revision 2→2，quilt 仍为 5 面 / 1187.1238898038469 mm²。证据
 把 `creo_surface_boundary_fill` 从 MCP 工具面移除（公开工具 107→106），`require_available` 在受理前
 拒绝且不建 job。`native/surface_boundary_fill.cpp` 作为**被否定的候选路线**保留在仓库，文件头
 与契约均标注 GATED；planar `surface_fill` 未改动、不作为回退。证据
-[EVIDENCE](../validation/dev074-h08-h09-live-2026-11-08/EVIDENCE.md)、`B_planar_fill_failure_job1.json`、
+EVIDENCE、`B_planar_fill_failure_job1.json`、
 `B_planar_fill_failure_job2.json`、`gate_probe.json`。
 
 **仍未成立**：任意非平面闭合边界填充需要一条能产出结果 quilt 的新树（例如先用手工
@@ -969,7 +969,7 @@ double* min, ProVector dirs[2])`（给定 UV 点返回最大/最小主曲率与�
 三次作业 `revision` 均为 1，与提交前相同：**只读工具不推进 revision**。注意：把同一
 `surface_curvature` 操作经通用 `creo_execute_plan` 提交会按写作业保存并推进 revision
 （本批验收驱动曾误用该入口得到 1→2）；只读语义由专用工具持有，通用计划入口不改变既有
-事务语义。证据 [EVIDENCE](../validation/dev074-h08-h09-live-2026-11-08/EVIDENCE.md)、
+事务语义。证据 EVIDENCE、
 `C_surface_curvature.json`。
 
 **仍待**：非 mm 单位、裁剪面（`outside_contour_count>0`）与弯曲面混合、反向绕向邻面的 G1
@@ -1647,4 +1647,4 @@ joined 缝 ⇒ `closed`；无任何成员缝 ⇒ `open` + `no_member_seam_candid
 
 **2026-11-11 更正（FEAT-065）：** 上行中的「≥3 截面」「smooth」已在 Creo 12.4.0.0 实机验收（FEAT-065 M1/M2，随 0.21.0 发布；三截面 40/60/40 mm 实测 2101.25 mm²，3 截面 + 2 导线保存重载通过），原文保留不改。闭合、相切/曲率连续性、Creo 9/10 实机仍未验证；连续性的离线候选见 §2.1a。
 
-证据：[FEAT-009-H02-2026-11-07](../validation/FEAT-009-H02-2026-11-07/SUMMARY.md)（含 `live_report.json` 与首跑含抽取树的 `first_run_loft_receipt.json`）。
+证据：FEAT-009-H02-2026-11-07（含 `live_report.json` 与首跑含抽取树的 `first_run_loft_receipt.json`）。

@@ -25,6 +25,14 @@
 - **单元测试**：`tests/unit/test_*.py`，修改校验或保护逻辑时补充回归用例。修改原生代码后需运行对应 `tools/test_*.py`，确认几何断言与 `saved_file_reloaded_and_verified=true`。证据须记录提交号、dirty 状态、源码指纹、命令、环境与未测范围，不得用历史证据替代当前验证。
 - **WorkBuddy 黑盒约定**：用户提到“WorkBuddy 测试”或索要测试提示词时，指通过 WorkBuddy 直接调用已连接 MCP 工具做黑盒验收——不查看/修改源码，不执行本地 `tools/test_*.py`、`dev_check.py`、单测或源码探针，不读本机配置补齐细节；无法由 MCP 观察的内部机制记为“未验证”。开发者测试与 WorkBuddy 验收分别记录，互不替代。
 
+## 沟通与汇报风格（白话总结优先）
+
+每次完成功能开发、缺陷修复、排查或整理后，回复用户必须遵循“先白话、后追溯、明边界”的三段式结构（细则见 [白话改动说明](docs/development/CREO_CHANGE_EXPLANATION.md)）：
+
+1. **一、白话改动摘要**：默认读者熟悉软件工程但不熟悉机械/Creo 术语；按条用「**之前** → **现在** → **实测效果**」讲清改了什么、解决了什么痛点、为什么有效，首次提到必要 Creo/几何术语时顺手解释。
+2. **二、主要改动文件与台账追溯**：列出关键代码/配置/测试文件及对应工作卡 ID（`BUG-xxx` / `FEAT-xxx` / `DEV-xxx`）。
+3. **三、验证证据与未测范围**：明确写出源码基线（commit / dirty / 源码指纹）、实机与离线门禁结果，并诚实单列未测范围与当前是否已提交/发版。
+
 ## 提交、合入 main 与 Release（项目全局）
 
 - 开发使用 `codex/<条目>-<主题>` 短分支，提交标题指明条目 ID 与变更。能力变化同步更新文档。
@@ -33,4 +41,4 @@
 ## 配置、许可与本机实机常设授权
 
 - `config.json`、`client-config.json`、`native/constants.inc`（由 `tools/generate_constants.py` 生成）不得提交或进入发布包；保留第三方许可，不提交 PTC SDK/许可数据（DEV-092 `references/creo13.4.0.0-sdk/` 仅作本地查证例外，见 [GOVERNANCE_HISTORY.md](docs/development/GOVERNANCE_HISTORY.md)）。
-- **本机实机常设授权（2026-11-19）**：无需逐次确认，即可新建 Toolkit 连接、启动/重启 Creo 与 nmsd、结束卡死或异常 Creo/worker 进程（先确认无残留 worker 并记录原因）、清理残留 `toolkit.lock` 与 `unknown` 保护状态、编译执行器、建模、GUI 操作及几何/保存重载验收；不得删除或改写用户模型、历史证据与已发布产物。
+- **本机实机常设授权（2026-11-19）**：无需逐次确认，即可新建 Toolkit 连接、启动/重启 Creo 与 nmsd、结束卡死或异常 Creo/worker 进程（先确认无残留 worker 并记录原因）、清理残留 `toolkit.lock` 与 `unknown` 保护状态、编译执行器、建模、GUI 操作及几何/保存重载验收；不得删除或改写用户模型与已发布远端产物（Git Tag / GitHub Release）。工作区主干仅保留当前次版本线的发布与验证记录，历史版本原件通过 Git 标签 `archive/pre-docs-cleanup-v0.60.1` 与对应 Release 追溯。

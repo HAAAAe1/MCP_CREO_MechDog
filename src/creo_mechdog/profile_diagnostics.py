@@ -1045,6 +1045,64 @@ def validate_solid_profile(
                 f" (gap {first['gap_mm']:.3g} mm, exact join scale {EXACT_TOLERANCE_MM:.0e} mm)"
             )
         details.append(f"[{name}] {detail} ({names}){where}" if names else f"[{name}] {detail}")
+    # BUG-246 (MCP-7 / MCP-8): when an open contour is present, report the actual
+    # unmatched endpoints and check whether an arc omitted dir and swept >180 deg.
+    open_endpoint_advice = ""
+    if "open" in problems:
+        raw_entities = [e for e in entities if isinstance(e, dict) and not e.get("construction")]
+        end_list: list[tuple[str, str, tuple[float, float]]] = []
+        large_default_arcs: list[tuple[str, float]] = []
+        for ent in raw_entities:
+            etype = ent.get("type")
+            ename = str(ent.get("name") or etype or "entity")
+            if etype == "line" and "start" in ent and "end" in ent:
+                s, e = ent["start"], ent["end"]
+                end_list.append((ename, "start", (float(s[0]), float(s[1]))))
+                end_list.append((ename, "end", (float(e[0]), float(e[1]))))
+            elif etype == "arc" and all(
+                k in ent for k in ("center", "radius", "start_angle", "end_angle")
+            ):
+                cx, cy = float(ent["center"][0]), float(ent["center"][1])
+                r = float(ent["radius"])
+                sa = float(ent["start_angle"])
+                ea = float(ent["end_angle"])
+                d = int(ent.get("dir", 1))
+                p_start = (cx + r * math.cos(math.radians(sa)), cy + r * math.sin(math.radians(sa)))
+                p_end = (cx + r * math.cos(math.radians(ea)), cy + r * math.sin(math.radians(ea)))
+                end_list.append((ename, "start", p_start))
+                end_list.append((ename, "end", p_end))
+                sweep = (ea - sa) % 360.0 if d == 1 else (sa - ea) % 360.0
+                if d == 1 and sweep > 180.0 + 1e-6:
+                    large_default_arcs.append((ename, sweep))
+        unmatched_notes: list[str] = []
+        for idx_a, (name_a, end_a, pt_a) in enumerate(end_list):
+            nearest_dist = math.inf
+            nearest_label = ""
+            nearest_pt = None
+            for idx_b, (name_b, end_b, pt_b) in enumerate(end_list):
+                if idx_a == idx_b:
+                    continue
+                dist = math.dist(pt_a, pt_b)
+                if dist < nearest_dist:
+                    nearest_dist = dist
+                    nearest_label = f"{name_b}.{end_b}"
+                    nearest_pt = pt_b
+            if nearest_dist > tolerance and nearest_pt is not None:
+                unmatched_notes.append(
+                    f"{name_a}.{end_a} built=[{pt_a[0]:.6g}, {pt_a[1]:.6g}] vs "
+                    f"{nearest_label}=[{nearest_pt[0]:.6g}, {nearest_pt[1]:.6g}] "
+                    f"(delta_mm={nearest_dist:.6g})"
+                )
+        if unmatched_notes:
+            open_endpoint_advice += " Open endpoints: " + "; ".join(unmatched_notes[:4]) + "."
+        if large_default_arcs:
+            arc_hints = ", ".join(
+                f"{n} (sweep={sw:.1f} deg, dir=+1)" for n, sw in large_default_arcs[:3]
+            )
+            open_endpoint_advice += (
+                f" Arc direction hint: {arc_hints} swept >180 deg with dir=+1 (CCW); "
+                "if a clockwise arc was intended, set dir=-1 explicitly."
+            )
     seat_advice = ""
     seat_covers_problem = False
     if audit is not None and {"open", "near_tolerance", "no_closed_contour"}.intersection(problems):
@@ -1095,6 +1153,7 @@ def validate_solid_profile(
         f"{report['entity_count']} curve entities; "
         + "; ".join(details)
         + "."
+        + open_endpoint_advice
         + seat_advice
         + remediation
         + weld_advice

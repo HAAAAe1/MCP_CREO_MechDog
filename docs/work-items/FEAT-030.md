@@ -10,11 +10,11 @@
 
 2026-10-20 按用户确认的 0.3.7 剩余计划实施：生产版本无来源则 null；普通查询明确只验证文件/哈希，附按种子 SHA256、实际原生 release_numeric 和 session_fingerprint 绑定的历史加载记录。真实创建链路记录加载 API 状态，不新增隐式连接或主动探针。记录保存为本机 build 诊断数据；写诊断失败不得改变已完成建模终态，必须在返回中明示。新增字段、未测环境与实机证据分别核对。
 
-6 项新增隔离单测、全量 455 项单元、增量检查与匹配 SDK 构建通过；实机加载证据因会话就绪失败未取得，Creo 9 加载问题仍开放。详见[本轮验证记录](../validation/FEEDBACK-0.3.7-IMPLEMENTATION-2026-10-20.md)。下文历史日期的未实现描述保留其当时状态。
+6 项新增隔离单测、全量 455 项单元、增量检查与匹配 SDK 构建通过；实机加载证据因会话就绪失败未取得，Creo 9 加载问题仍开放。详见本轮验证记录。下文历史日期的未实现描述保留其当时状态。
 
 同日续做通过实际 MCP_CREO_MechDog_dev 只读核对 list 与全部九个 validate：哈希有效、生产版本null、当前原生兼容未验证、无历史加载记录，公开根路径为E盘。无隐式原生加载，非WorkBuddy或加载验收；最新全量458项通过。原始返回保存在build/feedback037-public-readonly-followup.json，范围见本轮记录。
 
-来源：[Creo 9 / 0.3.0 报告](../validation/feedback-2026-10-16/2026-10-15_CREO_0.3.0_叶片种子加载失败与筋特征失败.md) P0-1 检测盲区；[补录](../validation/FEEDBACK-2026-10-16.md)。关联 BUG-034、FEAT-008、DEV-005/006。
+来源：Creo 9 / 0.3.0 报告 P0-1 检测盲区；补录。关联 BUG-034、FEAT-008、DEV-005/006。
 
 目标：list/validate/install 现有 available/哈希信息不应被理解为当前 Creo 原生可加载。评估独立可选的原生加载探针或清晰的兼容状态、种子生产版本及证据；不能在普通元数据查询中隐式加载全部模型或假定文件头足以判兼容。
 
@@ -26,24 +26,24 @@
 
 ## 2026-10-16：0.3.2 / Creo 9 复现证据
 
-[0.3.2 报告 B](../validation/FEEDBACK-0.3.2.md) P0-1 复现两截面种子 `ProMdlFiletypeLoad=-16`，且 `creo_list_seeds`/`creo_validate_seed` 仍只校验哈希并显示 `available: true`，检测盲区与上一轮一致；报告未提供种子 ID、作业/模型标识与源码身份。该证据不改变本卡"不承诺 Creo 9 运行时支持"的边界，探针与状态字段方案仍待细化。
+0.3.2 报告 B P0-1 复现两截面种子 `ProMdlFiletypeLoad=-16`，且 `creo_list_seeds`/`creo_validate_seed` 仍只校验哈希并显示 `available: true`，检测盲区与上一轮一致；报告未提供种子 ID、作业/模型标识与源码身份。该证据不改变本卡"不承诺 Creo 9 运行时支持"的边界，探针与状态字段方案仍待细化。
 
 ## 2026-10-17：0.3.4 种子生产版本与兼容元数据建议
 
-[Creo 9 / 0.3.4 报告](../validation/FEEDBACK-0.3.4-2026-10-17.md)再报种子原生加载 -16，但 9 个 PRT 哈希有效且 available。生产版本字段（如 seed_build_version）及按种子/环境的已测兼容状态沿用本项，不重复建卡；字段须有可追溯生成或原生证据，无来源时明确未知。
+Creo 9 / 0.3.4 报告再报种子原生加载 -16，但 9 个 PRT 哈希有效且 available。生产版本字段（如 seed_build_version）及按种子/环境的已测兼容状态沿用本项，不重复建卡；字段须有可追溯生成或原生证据，无来源时明确未知。
 
 报告建议直接宣称全部由 Creo 12.4 构建、Creo 9/10 无法加载，本轮不采为已证实支持结论：摘要不变和单一 Creo 9 失败不足以证明生产版本或全部目标环境不可用。BUG-034 继续核实实际失败，本项仍待规划，普通 list/validate 不隐式执行加载探针。
 
 ## 2026-10-17：0.3.4 Creo 10 三截面种子正例
 
-[0.3.4 / Creo 10 报告](../validation/FEEDBACK-0.3.4-CREO10-2026-10-17.md)在 Creo 10.0.0.0 实测三截面自动匹配混合 succeeded（体积 22159.999999999996、`saved_file_reloaded_and_verified=true`），与同日 Creo 9 加载 -16 形成环境对照。该正例支持"不由哈希或单一环境失败推断全部种子不可加载"的既有口径，也为本项未来的按环境兼容状态提供 Creo 10 数据点；无 job/model 标识，不外推为完整 Creo 10 运行时验收或全部九个种子在该环境可加载。
+0.3.4 / Creo 10 报告在 Creo 10.0.0.0 实测三截面自动匹配混合 succeeded（体积 22159.999999999996、`saved_file_reloaded_and_verified=true`），与同日 Creo 9 加载 -16 形成环境对照。该正例支持"不由哈希或单一环境失败推断全部种子不可加载"的既有口径，也为本项未来的按环境兼容状态提供 Creo 10 数据点；无 job/model 标识，不外推为完整 Creo 10 运行时验收或全部九个种子在该环境可加载。
 
 ## 2026-10-23 外部 Creo 9 证据补录（第八/九轮，2026-10-25 归档登记）
 
 - 环境：外部 Windows 10 / Creo 9.0.0.0（release 41）/ 服务 0.5.0、0.5.1。
 - 外部环境观察：Creo 9 会话种子加载 -16 持续复现（叶片与种子放样同病，详见 [BUG-034](BUG-034.md)）；另有 Creo 10 三截面种子放样成功的历史记录——两者分开记录，不写"所有种子在 Creo 10+ 可加载"，也不写未经证实的最低 Creo 要求。
 - UGC 头与生产版本为待核实线索：2128/2023/1934 与产品版本对应未获可追溯证明，不建立 2128=12.4 等映射；来源不足时 `seed_build_version` 继续为 null。
-- 0.5.3 计划范围（未实施）：list/validate 的 available 只表示文件及哈希有效，不代表当前 Creo 可加载；loft/airfoil 加载失败保留原始 API、错误码、实际阶段、种子标识/哈希与可取得的运行版本，不硬写"由 Creo 12.4 构建，当前版本无法加载"；capabilities/种子说明/兼容矩阵写明"外部 Creo 9 已报告受测种子 -16；另有 Creo 10 三截面成功历史；当前会话/其他种子未验证"。归档见 [feedback-0.5.0-0.5.1-2026-10-23](../validation/feedback-0.5.0-0.5.1-2026-10-23/manifest.json)。
+- 0.5.3 计划范围（未实施）：list/validate 的 available 只表示文件及哈希有效，不代表当前 Creo 可加载；loft/airfoil 加载失败保留原始 API、错误码、实际阶段、种子标识/哈希与可取得的运行版本，不硬写"由 Creo 12.4 构建，当前版本无法加载"；capabilities/种子说明/兼容矩阵写明"外部 Creo 9 已报告受测种子 -16；另有 Creo 10 三截面成功历史；当前会话/其他种子未验证"。归档见 feedback-0.5.0-0.5.1-2026-10-23。
 
 ## 2026-10-25：来源与兼容信息透明化实现（开发分支，未做实机连接）
 
@@ -60,11 +60,11 @@
 - `server.py`：`creo_list_seeds`、`creo_validate_seed`、`creo_new_loft_part`、`creo_new_airfoil_blade` 的说明写明 available 只代表文件字节、普通查询不建立 Toolkit 连接也不试载、失败诊断口径，且不承诺最低 Creo 版本。
 - 文档：[兼容矩阵](../COMPATIBILITY.md)、[种子库说明](../SEED_LIBRARY.md)、[放样种子说明](../LOFT_SEED.md) 均写明"外部 Creo 9 已报告受测种子 -16；另有 Creo 10 三截面成功历史；当前会话/其他种子未验证"，不写未经证实的最低 Creo 要求或笼统"Creo 10+ 已验证"。
 
-本轮为开发分支改动，**未连接 Creo 会话、未做实机建模与保存重载**：加载成功与后续建模成功的实机核对留给回归收口任务。种子库重生成是另列的环境受阻子项，本机无匹配旧版生成/验收环境，未承诺完成，也未新增双版本发布门槛。新增 17 项隔离单测、全量 585 项单元与 `tools/dev_check.py` 通过；证据见[本轮验证记录](../validation/FEAT030-BUG034-SEED-TRANSPARENCY-2026-10-25.md)。
+本轮为开发分支改动，**未连接 Creo 会话、未做实机建模与保存重载**：加载成功与后续建模成功的实机核对留给回归收口任务。种子库重生成是另列的环境受阻子项，本机无匹配旧版生成/验收环境，未承诺完成，也未新增双版本发布门槛。新增 17 项隔离单测、全量 585 项单元与 `tools/dev_check.py` 通过；证据见本轮验证记录。
 
 ## 2026-10-25 阶段三验收证据（收口，实机种子加载）
 
-环境：主仓 dev 环境，Windows 11 x64 / Creo 12.4.0.0（`release_numeric=44`）/ 匹配 SDK / Python 3.12.14；集成尖 `e2bba08`，受测指纹 `checked_source_sha256=da558d9e…b28b5f0`。命令与偏差见[阶段三收口](../validation/PHASE3-CLOSEOUT-2026-10-25.md)。
+环境：主仓 dev 环境，Windows 11 x64 / Creo 12.4.0.0（`release_numeric=44`）/ 匹配 SDK / Python 3.12.14；集成尖 `e2bba08`，受测指纹 `checked_source_sha256=da558d9e…b28b5f0`。命令与偏差见阶段三收口。
 
 - 实现摘要：来源与兼容信息透明化已随 `e2bba08` 进入集成尖（`seed_compatibility.py`、`seeds.py` 包装、`generic_bridge.py` 证据写入、`capabilities.py` 与文档），本轮不新增字段，只做**实机取证**。
 - 本次证据（`-m tools.test_feedback037_modeling --cases seeds`）：
@@ -83,16 +83,16 @@
 
 ## 2026-10-28：DEV-049 T06 离线阶段（种子驱动证据边界收紧，实机 15+2 未执行）
 
-- 范围（仅离线，未连接 Toolkit/Creo）：按 [0.6.1 派发表 T06](../archive/development/0.6.1-FEEDBACK-TASKS-2026-10-27.md) 收紧 `tools/test_installation_loft.py` 的执行/证据边界：默认离线、实机双门槛（`--live --confirm-session-usable`）、可重复 `--case` 与 `--output`、默认输出 `build/dev049_t06/<run_id>/report.json` 且拒绝覆盖旧报告、逐次持久化输入/job ID/分阶段终态、无自动重放与 resume、跨源码指纹报告不合并；负例 `invalid_seed_feature_id`、`interpolation_mismatch` 改为显式新建 two_straight 基础输入并仅改一个字段。
+- 范围（仅离线，未连接 Toolkit/Creo）：按 0.6.1 派发表 T06 收紧 `tools/test_installation_loft.py` 的执行/证据边界：默认离线、实机双门槛（`--live --confirm-session-usable`）、可重复 `--case` 与 `--output`、默认输出 `build/dev049_t06/<run_id>/report.json` 且拒绝覆盖旧报告、逐次持久化输入/job ID/分阶段终态、无自动重放与 resume、跨源码指纹报告不合并；负例 `invalid_seed_feature_id`、`interpolation_mismatch` 改为显式新建 two_straight 基础输入并仅改一个字段。
 - 离线核对：manifest 与 9 个种子 SHA256 全部一致（`compatible_server_version=0.7.1`），15 正例按派发表固定顺序与 2 负例输入全部构建并校验；专项回归 `tests.unit.test_seed_regression_contract` + `tests.unit.test_mcp_readiness` 共 31 项通过（新增 24 项），离线驱动默认路径已跑通并生成新 run_id 报告，`tools/dev_check.py --skip-unit --work-item DEV-049` success=true。
-- **本节不改变本卡验收状态**：15 正例创建+真实尺寸编辑闭环与 2 负例的实际拒绝/回滚证据均未取得，历史 0.6.1 的 five_smooth 结果不作为本次通过；实机补跑待用户指派并按 BUG-001 纪律人工确认会话后串行执行。详见 [DEV049-T06-ACCEPTANCE.md](../archive/development/DEV049-T06-ACCEPTANCE.md)。
+- **本节不改变本卡验收状态**：15 正例创建+真实尺寸编辑闭环与 2 负例的实际拒绝/回滚证据均未取得，历史 0.6.1 的 five_smooth 结果不作为本次通过；实机补跑待用户指派并按 BUG-001 纪律人工确认会话后串行执行。详见 DEV049-T06-ACCEPTANCE.md。
 
 ## 2026-10-28：DEV-049 T06 实机补验——15+2 全部通过（验收状态更新）
 
 - 用户人工确认会话可操作后（2026-10-28 上午，2026-10-27 21:21 新会话），`tools/test_installation_loft.py --seed-library .\seed_library --live --confirm-session-usable` 串行完成全部 17 例，exit 0。run_id `20261028T094752_93168e17`，报告 SHA256 `8275d37842fa3c489a51604a5cf02aff9fe63479b12b95245feabc924dcef018`，provenance commit `5c03b10`（集成分支）、source_fingerprint `c2007bb1…`。
 - **15 正例在同一受测源码身份上一次取得**：创建/编辑双作业保存重载、编辑体积变化 >0.01 mm³、源种子 SHA256 不变、revision 递进五项硬校验各 15/15（示例 five_smooth 69220.871→77170.616 mm³，创建 job `df9c1bff…`、编辑 job `cae2d341…`）。**2 负例** `invalid_seed_feature_id`、`interpolation_mismatch` 均在 `native_execution` 阶段按预期拒绝，原始错误保留，未伪称保存成功。
 - 2026-10-26 阻断清单就此收口：four_smooth 编辑闭环及其后 13 正例、2 负例全部补齐；未挪用 0.6.1 历史 five_smooth 证据。派发表 T06 的实机闭环条件（15+2 于同一受测源码）已满足。
-- **状态：本卡矩阵范围转为已验收（未收口）**；未测范围不变（生产版本无生成记录、Creo 9/10 实际加载、种子重生成），`available` 与 `seed_build_version=null` 口径不变。详见 [DEV049-T06-ACCEPTANCE.md 第六节](../archive/development/DEV049-T06-ACCEPTANCE.md)。
+- **状态：本卡矩阵范围转为已验收（未收口）**；未测范围不变（生产版本无生成记录、Creo 9/10 实际加载、种子重生成），`available` 与 `seed_build_version=null` 口径不变。详见 DEV049-T06-ACCEPTANCE.md 第六节。
 
 
 ## 2026-12-01：按实际字节披露文件版本与加载证据

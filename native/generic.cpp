@@ -7479,7 +7479,8 @@ static J generic_round(const J &op, bool chamfer) {
     // run 6*N full-model inspections across duplicate-circle check, tree build,
     // edge diagnostics, and failure probing.
     auto ref_uses_selector = [](const J &r) {
-        return r.is_object() && r.value("kind", "") == "geometry_selector";
+        return r.is_object() &&
+               (r.value("kind", "") == "geometry_selector" || r.value("kind", "") == "edge_filter");
     };
     bool has_selector = false;
     for (const auto &refs : op.at("references")) {
@@ -7492,10 +7493,14 @@ static J generic_round(const J &op, bool chamfer) {
         }
     }
     J resolved_refs = J::array();
+    J edge_filter_receipts = J::array();
     {
         ScopedSelectorInspectionCache sel_cache;
         if (has_selector)
             sel_cache.prime();
+        const MillimeterScale filter_scale =
+            length_scale_to_mm((ProMdl)board, inspect_length_units(board));
+        const double filter_mm_scale = filter_scale.known ? filter_scale.scale : 1.0;
         auto resolve_to_concrete = [](const J &r, const char *fallback_kind) -> J {
             if (!r.is_object() || r.value("kind", "") != "geometry_selector")
                 return r;
@@ -7512,6 +7517,18 @@ static J generic_round(const J &op, bool chamfer) {
             return {{"kind", fallback_kind}, {"id", mi.id}};
         };
         for (const auto &refs : op.at("references")) {
+            if (refs.contains("edge") && refs.at("edge").is_object() &&
+                refs.at("edge").value("kind", "") == "edge_filter") {
+                const J &state = sel_cache.owned;
+                J filter_diag;
+                const std::vector<int> matched_ids =
+                    expand_edge_filter_ids(refs.at("edge"), state, filter_mm_scale, filter_diag);
+                edge_filter_receipts.push_back(filter_diag);
+                for (int eid : matched_ids) {
+                    resolved_refs.push_back(J{{"edge", J{{"kind", "edge"}, {"id", eid}}}});
+                }
+                continue;
+            }
             J item = refs;
             if (item.contains("edge"))
                 item["edge"] = resolve_to_concrete(item.at("edge"), "edge");
@@ -7525,6 +7542,8 @@ static J generic_round(const J &op, bool chamfer) {
         }
         sel_cache.clear();
     }
+    if (!edge_filter_receipts.empty())
+        stage_operation_result({{"edge_filter_matches", edge_filter_receipts}});
     J resolved_op = op;
     resolved_op["references"] = resolved_refs;
     reject_duplicate_round_circles(resolved_op, chamfer);

@@ -89,8 +89,10 @@ def _rotation_matrix(value: Any, tolerance: float = ADMISSION_TOLERANCE) -> Any:
         raise ValueError(
             f"rotation_matrix must be orthogonal within {within} "
             f"(max |R*R^T-I| = {residual:.9g}); the input is echoed and never repaired, "
-            "so supply exact orthonormal values. Creo 10 rejected every measured residual above "
-            "1e-7, so a larger rotation_tolerance cannot admit this pose"
+            "so supply exact orthonormal values, or pass rotation_input='orthonormalize' "
+            "to Gram-Schmidt orthonormalize a rounded right-handed matrix (residual <= 1e-3). "
+            "Creo 10 rejected every measured residual above 1e-7, so a larger "
+            "rotation_tolerance cannot admit this pose"
         )
     determinant = status["determinant"]
     if abs(determinant - 1) > tolerance:
@@ -361,6 +363,10 @@ class Arc(Circle):
     # the sketch-local frame (the legacy start/end meaning); -1 sweeps
     # clockwise. The default keeps every legacy request's geometry unchanged.
     dir: Annotated[int, BeforeValidator(_strict_arc_dir)] = 1
+    # BUG-246 (MCP-3): when three_points is nearly collinear (R > 1e4 * chord or
+    # sagitta < 1e-3 mm), fallback_to_line=True converts the arc into a line
+    # between start and end instead of emitting a near-degenerate giant circle.
+    fallback_to_line: Annotated[StrictBool, Field(default=False, exclude=True)] = False
 
     @model_validator(mode="before")
     @classmethod
@@ -569,6 +575,12 @@ def arc_endpoint_normalization(
             continue
         requested_start = getattr(entity, "start", None)
         requested_end = getattr(entity, "end", None)
+        three_pts = getattr(entity, "three_points", None)
+        from_three_points = False
+        if requested_start is None and requested_end is None and three_pts is not None:
+            requested_start = three_pts[0]
+            requested_end = three_pts[2]
+            from_three_points = True
         if requested_start is None and requested_end is None:
             continue
         center = getattr(entity, "center", None)
@@ -591,6 +603,11 @@ def arc_endpoint_normalization(
             entry[f"requested_{key}"] = [float(requested[0]), float(requested[1])]
             entry[f"actual_{key}"] = [actual[0], actual[1]]
             entry[f"{key}_move_mm"] = math.dist((float(requested[0]), float(requested[1])), actual)
+        if (
+            from_three_points
+            and max(entry.get("start_move_mm", 0.0), entry.get("end_move_mm", 0.0)) <= 1e-12
+        ):
+            continue
         entries.append(entry)
     if not entries:
         return None
@@ -598,6 +615,91 @@ def arc_endpoint_normalization(
         entry[key] for entry in entries for key in ("start_move_mm", "end_move_mm") if key in entry
     ]
     return {"entities": entries, "max_move_mm": max(moves), "endpoint_count": len(moves)}
+
+
+#: BUG-246 (MCP-3): near-collinear three_points arc thresholds.
+ARC_DEGENERATE_RADIUS_CHORD_RATIO = 1e4
+ARC_DEGENERATE_SAGITTA_MM = 1e-3
+
+
+def arc_degenerate_audit(entities: list[Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """BUG-246 (MCP-3): detect near-collinear three_points arcs and optional line fallbacks."""
+    warnings: list[dict[str, Any]] = []
+    fallbacks: list[dict[str, Any]] = []
+    for entity in entities:
+        if getattr(entity, "type", None) != "arc":
+            continue
+        three_pts = getattr(entity, "three_points", None)
+        radius = getattr(entity, "radius", None)
+        if three_pts is None or radius is None:
+            continue
+        start_pt, on_arc_pt, end_pt = three_pts[0], three_pts[1], three_pts[2]
+        chord = math.dist(start_pt, end_pt)
+        if chord <= 1e-12:
+            continue
+        # Perpendicular distance from on_arc_pt to the line through start_pt..end_pt
+        dx = float(end_pt[0]) - float(start_pt[0])
+        dy = float(end_pt[1]) - float(start_pt[1])
+        sagitta = (
+            abs(
+                dy * (float(on_arc_pt[0]) - float(start_pt[0]))
+                - dx * (float(on_arc_pt[1]) - float(start_pt[1]))
+            )
+            / chord
+        )
+        ratio = float(radius) / chord
+        if ratio > ARC_DEGENERATE_RADIUS_CHORD_RATIO or sagitta < ARC_DEGENERATE_SAGITTA_MM:
+            entry = {
+                "entity": entity.name,
+                "radius_mm": float(radius),
+                "chord_mm": chord,
+                "sagitta_mm": sagitta,
+                "radius_over_chord": ratio,
+                "suggested": "line",
+                "start": [float(start_pt[0]), float(start_pt[1])],
+                "end": [float(end_pt[0]), float(end_pt[1])],
+            }
+            if getattr(entity, "fallback_to_line", False):
+                entry["action"] = "converted_to_line"
+                fallbacks.append(entry)
+            else:
+                entry["hint"] = (
+                    "Near-collinear three_points arc is sensitive to 1e-3 mm rounding and may "
+                    "shift solved endpoints; set fallback_to_line=true or use type='line'."
+                )
+                warnings.append(entry)
+    return warnings, fallbacks
+
+
+def arc_direction_receipt(entities: list[Any]) -> list[dict[str, Any]]:
+    """BUG-246 (MCP-8): report how each arc's sweep direction was decided."""
+    records: list[dict[str, Any]] = []
+    for entity in entities:
+        if getattr(entity, "type", None) != "arc":
+            continue
+        sa = getattr(entity, "start_angle", None)
+        ea = getattr(entity, "end_angle", None)
+        d = getattr(entity, "dir", 1)
+        if sa is None or ea is None:
+            continue
+        raw = (ea - sa) % 360.0 if d == 1 else (sa - ea) % 360.0
+        sweep_deg = raw if raw > 0.0 else 360.0
+        fields_set = getattr(entity, "model_fields_set", set())
+        if getattr(entity, "three_points", None) is not None:
+            source = "auto"
+        elif "dir" in fields_set or getattr(entity, "sweep_deg", None) is not None:
+            source = "explicit"
+        else:
+            source = "default"
+        records.append(
+            {
+                "entity": entity.name,
+                "dir": int(d),
+                "sweep_deg": round(float(sweep_deg), 6),
+                "source": source,
+            }
+        )
+    return records
 
 
 class Polyline(StrictModel):
@@ -934,6 +1036,9 @@ INTERNAL_SKETCH_RECEIPT_KEYS = (
     "arc_endpoint_normalization",
     "arc_input_audit",
     "arc_reseat_receipt",
+    "arc_degenerate",
+    "arc_degenerate_fallback",
+    "arc_direction_resolved",
     "cocircular_receipt",
     "snap_endpoint_receipt",
     "endpoint_weld_eligibility",
@@ -2827,8 +2932,16 @@ class SheetmetalAttachedWallOp(StrictModel):
 
     op: Literal["sheetmetal_attached_wall"]
     label: Label
-    length: Positive
-    width: Positive
+    length: Positive | None = None
+    width: Positive | None = None
+    profile: list[list[float]] | None = Field(
+        default=None,
+        description=(
+            "FEAT-125 (MCP-12): optional closed polygon [[u, v], ...] in sketch coordinates "
+            "(3..200 vertices, without repeating the first vertex) for non-rectangular formed-state "
+            "pads. Mutually exclusive with length/width."
+        ),
+    )
     thickness: Positive
     plane: Literal["XY", "XZ", "YZ"] | dict[str, Any] = "XY"
     direction: Literal["positive", "negative"] = "positive"
@@ -2843,6 +2956,11 @@ class SheetmetalAttachedWallOp(StrictModel):
             ),
         ),
     ]
+
+    @field_validator("profile", mode="before")
+    @classmethod
+    def profile_is_closed_polygon(cls, value: Any) -> Any:
+        return SheetmetalPlanarWallOp.profile_is_a_finite_closed_polygon(value)
 
     @field_validator("origin", mode="before")
     @classmethod
@@ -2867,6 +2985,16 @@ class SheetmetalAttachedWallOp(StrictModel):
     def label_leaves_room_for_sketch(self):
         if len(self.label) > 25:
             raise ValueError("sheetmetal_attached_wall label must be at most 25 characters")
+        if self.profile is None:
+            if self.length is None or self.width is None:
+                raise ValueError(
+                    "sheetmetal_attached_wall needs either length and width for a rectangle or "
+                    "profile for a closed polygon"
+                )
+        elif self.length is not None or self.width is not None:
+            raise ValueError(
+                "sheetmetal_attached_wall accepts either profile or length/width, not both"
+            )
         if not isinstance(self.plane, str) and any(abs(value) > 0 for value in self.origin):
             raise ValueError(
                 "sheetmetal_attached_wall origin is a sketch-local offset on XY/XZ/YZ; "
@@ -3078,11 +3206,45 @@ class SheetmetalFlangeOp(StrictModel):
             "tolerance_mm:1e-6} matching exactly one straight model edge"
         )
     )
-    height: Positive
+    height: Positive = Field(
+        description=(
+            "Total flange depth in mm measured from the parent wall's outer reference face to "
+            "the flange free edge (including the bend zone; e.g., Z=0 plate face to Z=-6.35 "
+            "free edge uses height=6.35)."
+        )
+    )
     angle: Annotated[float, Field(ge=0, lt=180)] = 90
     radius: Positive = 1
-    flip: bool = False
-    flip_thickness: StrictBool = False
+    flip: bool = Field(
+        default=False,
+        description="Flip the flange fold direction (up vs down relative to the attachment face).",
+    )
+    flip_thickness: StrictBool = Field(
+        default=False,
+        description=(
+            "Flip PRO_E_SMT_WALL_THICKNESS_FLIP (which side of the flange profile receives the "
+            "sheet thickness)."
+        ),
+    )
+    bend_position: Literal[
+        "profile_on_edge", "bend_outside", "offset_bend_apex", "offset_bend_start"
+    ] = Field(
+        default="profile_on_edge",
+        description=(
+            "FEAT-125 (MCP-1): native ProBendPosition (PRO_E_SMT_WALL_HEIGHT_TYPE). "
+            "'profile_on_edge' (default, PRO_BEND_POSITION_PROF_ON_EDGE) places the flange "
+            "profile on the attachment edge; 'bend_outside' (PRO_BEND_POSITION_BEND_OUTSIDE) "
+            "appends the bend outside the attachment edge without widening the blank; "
+            "'offset_bend_apex' / 'offset_bend_start' offset the bend by bend_position_offset_mm."
+        ),
+    )
+    bend_position_offset_mm: Annotated[float, Field(ge=-100000, le=100000)] | None = Field(
+        default=None,
+        description=(
+            "Signed offset in mm required when bend_position is 'offset_bend_apex' or "
+            "'offset_bend_start'; forbidden otherwise."
+        ),
+    )
     y_factor: Annotated[float, Field(gt=0, le=1)] = 0.5
     relief: FlangeRelief | None = None
     # FEAT-014: optional native miter cuts on the same flange feature. An explicit
@@ -3128,6 +3290,28 @@ class SheetmetalFlangeOp(StrictModel):
         if isinstance(value, bool):
             raise ValueError("end_trim_mm is a length in model units, not a boolean")
         return value
+
+    @field_validator("bend_position_offset_mm", mode="before")
+    @classmethod
+    def bend_position_offset_is_a_number(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("bend_position_offset_mm is a length in model units, not a boolean")
+        return value
+
+    @model_validator(mode="after")
+    def bend_position_offset_matches_mode(self):
+        needs_offset = self.bend_position in ("offset_bend_apex", "offset_bend_start")
+        if needs_offset and self.bend_position_offset_mm is None:
+            raise ValueError(
+                f"sheetmetal_flange bend_position={self.bend_position!r} requires "
+                "bend_position_offset_mm"
+            )
+        if not needs_offset and self.bend_position_offset_mm is not None:
+            raise ValueError(
+                "sheetmetal_flange bend_position_offset_mm is only valid with "
+                "bend_position='offset_bend_apex' or 'offset_bend_start'"
+            )
+        return self
 
     @field_validator("edge", mode="before")
     @classmethod
@@ -3356,6 +3540,15 @@ class SheetmetalBendOp(StrictModel):
         ),
     )
     fallback_tolerance_mm: Annotated[float, Field(ge=1e-9, le=1)] = 1e-3
+    dry_run: StrictBool = Field(
+        default=False,
+        description=(
+            "FEAT-125 (MCP-10): when true, creates the bend in session, measures bend_effect "
+            "(before/after bbox, fold_direction_world, bend_allowance_mm), and immediately "
+            "deletes the temporary feature so the caller can confirm fixed_side/direction "
+            "without polluting the model."
+        ),
+    )
 
     @field_validator("fallback_tolerance_mm", mode="before")
     @classmethod
@@ -4835,7 +5028,35 @@ def validate_operations(operations: list[dict]) -> list[dict]:
         entities = getattr(result[index], "entities", None)
         if not isinstance(entities, list):
             continue
-        record = arc_endpoint_normalization(entities, skip_names=reseated_names.get(index))
+        degenerate_warnings, degenerate_fallbacks = arc_degenerate_audit(entities)
+        if degenerate_fallbacks:
+            fallback_by_name = {item["entity"]: item for item in degenerate_fallbacks}
+            new_entities = []
+            for raw_ent in operation.get("entities") or []:
+                fb = fallback_by_name.get(raw_ent.get("name"))
+                if fb is not None and raw_ent.get("type") == "arc":
+                    line_ent: dict[str, Any] = {
+                        "type": "line",
+                        "name": raw_ent["name"],
+                        "start": fb["start"],
+                        "end": fb["end"],
+                    }
+                    if raw_ent.get("construction"):
+                        line_ent["construction"] = True
+                    new_entities.append(line_ent)
+                else:
+                    new_entities.append(raw_ent)
+            operation["entities"] = new_entities
+            operation["arc_degenerate_fallback"] = degenerate_fallbacks
+        if degenerate_warnings:
+            operation["arc_degenerate"] = degenerate_warnings
+        dir_receipt = arc_direction_receipt(entities)
+        if dir_receipt:
+            operation["arc_direction_resolved"] = dir_receipt
+        skip = set(reseated_names.get(index) or ()) | {
+            item["entity"] for item in degenerate_fallbacks
+        }
+        record = arc_endpoint_normalization(entities, skip_names=skip or None)
         if record is not None and record["max_move_mm"] > 0.0:
             operation["arc_endpoint_normalization"] = record
     # B4/F08 / FEAT-075: the contract owns the scope rules (single body, cut only,
@@ -5046,12 +5267,9 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     # operation rejects the kind in its own field validator.
                     pass
                 elif k == geometry_selectors.GEOMETRY_SELECTOR_KIND:
-                    # DEV-089 T1: a rebuild-stable geometric anchor. RoundOp and
-                    # SheetmetalFlangeOp validate it in their own field
-                    # validators; the plan walk accepts the kind and re-checks
-                    # the shared shape so an unvalidated operation cannot slip it
-                    # through.
                     geometry_selectors.validate_geometry_selector(x, path)
+                elif k == geometry_selectors.EDGE_FILTER_KIND:
+                    geometry_selectors.validate_edge_filter(x, path)
                 elif k == "bodies":
                     # B4/F08: scope.kind names a body set, not a model reference.
                     # f08_contract owns its shape (kind + body_ids) and the

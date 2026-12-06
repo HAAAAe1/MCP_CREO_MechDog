@@ -1,12 +1,12 @@
 # FEAT-039：纯曲面链路算子（trim / merge / boundary_blend / offset 与检测查询）
 
-分类：**部分交付，剩余待规划**。焊接资格判据已由准入与提交共用。多截面放样的已交付范围见 [FEAT-065](FEAT-065.md)。其余边界混合、独立 quilt 偏置、任意非平面 fill、trim 偏置语义及真实交线诊断仍开放，原输入补验沿 [DEV-076](DEV-076.md) 跟踪。[0.32.0 发布记录](../validation/RELEASE-0.32.0.md)
+分类：**部分交付，剩余待规划**。焊接资格判据已由准入与提交共用。多截面放样的已交付范围见 [FEAT-065](FEAT-065.md)。其余边界混合、独立 quilt 偏置、任意非平面 fill、trim 偏置语义及真实交线诊断仍开放，原输入补验沿 [DEV-076](DEV-076.md) 跟踪。0.32.0 发布记录
 
-> **当前状态（2026-11-08，DEV-074 0.19.0 发布对账）：** H03 `creo_quilt_merge` 已解除门禁并公开（两片 400→800 mm²，可继续加厚）、H10 五爪整瓶整链 46 作业/63 项检查通过；H07 独立 quilt 偏置与任意非平面 fill 仍不可用，门禁保持。以下为 0.18.4 对账原文： 0.13.0 / 0.14.0 / 0.15.0 所列子项已交付，R01 计量保护随 0.16.1 取得实机证据；**H04 曲面组级测量（open_edges/gap/overlap 四态）已于 2026-11-07 实机交付**（见文末 H04 段）；**H09 的替代路线「旋转球面」已实机交付**（见文末 H09 段，任意非平面 fill 仍不可用）；**H10 多 quilt 组整链已实机交付，46/46**（见文末 H10 段，整组实体化仍需 merge）；**2026-11-08 五爪整瓶整链实机交付**：链式 merge 7 次 → 闭合壳 **7858.298125 mm²** → 0.3/2 mm 加厚 → 实体圆角 → `solidify` **56799.995177 mm³**，63 项检查 0 失败（见文末 2026-11-08 H10 段）。**H07 独立 quilt 偏置已实机反证不可用，门禁保持**（见文末 H07 段）。余项未排期，整卡不关闭。下方0.15.0段中“四壁仍gated”为该版本时点；钣金四壁BLIND miter基础现已由[FEAT-014](FEAT-014.md)随0.16.0交付。曲面 merge 已于 2026-11-08 实机交付（`quilt_merge` / `creo_quilt_merge`，见文末 H03 交付段），多截面放样及 trim 偏置门禁仍保持（H07 独立偏置已于 2026-11-07/08 两轮实机反证，见文末 H07 段）；四壁成功不改变这些曲面边界。DEV-069剩余范围见[当前对账](../archive/development/DEV069-MAIN-RECONCILIATION-2026-11-06.md)。
+> **当前状态（2026-11-08，DEV-074 0.19.0 发布对账）：** H03 `creo_quilt_merge` 已解除门禁并公开（两片 400→800 mm²，可继续加厚）、H10 五爪整瓶整链 46 作业/63 项检查通过；H07 独立 quilt 偏置与任意非平面 fill 仍不可用，门禁保持。以下为 0.18.4 对账原文： 0.13.0 / 0.14.0 / 0.15.0 所列子项已交付，R01 计量保护随 0.16.1 取得实机证据；**H04 曲面组级测量（open_edges/gap/overlap 四态）已于 2026-11-07 实机交付**（见文末 H04 段）；**H09 的替代路线「旋转球面」已实机交付**（见文末 H09 段，任意非平面 fill 仍不可用）；**H10 多 quilt 组整链已实机交付，46/46**（见文末 H10 段，整组实体化仍需 merge）；**2026-11-08 五爪整瓶整链实机交付**：链式 merge 7 次 → 闭合壳 **7858.298125 mm²** → 0.3/2 mm 加厚 → 实体圆角 → `solidify` **56799.995177 mm³**，63 项检查 0 失败（见文末 2026-11-08 H10 段）。**H07 独立 quilt 偏置已实机反证不可用，门禁保持**（见文末 H07 段）。余项未排期，整卡不关闭。下方0.15.0段中“四壁仍gated”为该版本时点；钣金四壁BLIND miter基础现已由[FEAT-014](FEAT-014.md)随0.16.0交付。曲面 merge 已于 2026-11-08 实机交付（`quilt_merge` / `creo_quilt_merge`，见文末 H03 交付段），多截面放样及 trim 偏置门禁仍保持（H07 独立偏置已于 2026-11-07/08 两轮实机反证，见文末 H07 段）；四壁成功不改变这些曲面边界。DEV-069剩余范围见当前对账。
 
-日期：2026-10-18。类型：功能。优先级：P1。状态：所列子项已交付，余项开放。**0.13.0 已交付**：S02 曲面修剪、S04 投影曲线、S05 曲面扫掠（开放/加盖/实体化）、S06 实体化判据、S07 法向偏置（`creo_surface_offset`）、S08 完整链路、S09 模块化、W01 端点焊接本体；**0.14.0 已交付**（2026-11-06 发布）：W05 `extrude_depth` 回执与 W06 只读预览/失败回滚。**0.15.0 已交付**（2026-11-06）：R05 矩阵/失败上下文、R07 曲面引用契约与 R09 折边文案。**0.18.3 已交付**（2026-11-07）：H04 曲面组级 `open_edges`/`gap_max_mm`/`overlap` 四态测量（新增只读公开工具 `creo_measure_surface_group`）与 H06 `surface_trim` 保留侧真实形心/bbox/世界方向，见 [H04 证据](../validation/feat039-h04-surface-group-2026-11-07/EVIDENCE.md)与 [H06 证据](../validation/feat039-h06-kept-side-2026-11-07/EVIDENCE.md)。**0.18.4 已交付**（2026-11-07）：H09 旋转球面替代（R8 球面 804.247719319002 mm²、闭合、可修剪/加厚/实体化，不新增工具）、H10 多 quilt 组整链（46/46，逐片加厚，整组实体化仍等 merge）、H07 独立 quilt 偏置反证（不可用，门禁保持）。**仍 gated / 未排期**：独立 quilt offset（H07 两轮实机反证，见文末 H07 段）、任意非平面填充（H09 独立算子 `surface_boundary_fill` 已实机反证：平面闭合环 create/extract 成功但再生 `feature_status=6`、0 quilt，已恢复门禁并移出 MCP 面，见文末 H09 实机反证段；planar fill 未改）、多截面/边界混合及 `surface_trim` 的 `offset_mm`/`offset_side` 新语义未排期。**S03 缝合已实机交付（2026-11-08）**：`quilt_merge` / `creo_quilt_merge` 通过「目标 quilt 原地增长」判据产出可测量结果（400→800 mm²、2 mm 加厚成功），见文末 H03 交付段。S10 的发布交付见 0.13.0 发布记录。公开工具 102→104（含本卡 `creo_measure_surface_group` 与 FEAT-009 `creo_surface_loft`）；DEV-074/H08/H09 后为 106（含 `creo_surface_round` 与 `creo_measure_surface_curvature`，`creo_surface_boundary_fill` 门禁）；H03 交付后为 **107**。目标版本：0.13.0 / 0.14.0 / 0.15.0 / 0.18.3 / 0.18.4 / 0.19.0（均已交付子项）；余下曲面项未排期/0.31.0。
+日期：2026-10-18。类型：功能。优先级：P1。状态：所列子项已交付，余项开放。**0.13.0 已交付**：S02 曲面修剪、S04 投影曲线、S05 曲面扫掠（开放/加盖/实体化）、S06 实体化判据、S07 法向偏置（`creo_surface_offset`）、S08 完整链路、S09 模块化、W01 端点焊接本体；**0.14.0 已交付**（2026-11-06 发布）：W05 `extrude_depth` 回执与 W06 只读预览/失败回滚。**0.15.0 已交付**（2026-11-06）：R05 矩阵/失败上下文、R07 曲面引用契约与 R09 折边文案。**0.18.3 已交付**（2026-11-07）：H04 曲面组级 `open_edges`/`gap_max_mm`/`overlap` 四态测量（新增只读公开工具 `creo_measure_surface_group`）与 H06 `surface_trim` 保留侧真实形心/bbox/世界方向，见 H04 证据与 H06 证据。**0.18.4 已交付**（2026-11-07）：H09 旋转球面替代（R8 球面 804.247719319002 mm²、闭合、可修剪/加厚/实体化，不新增工具）、H10 多 quilt 组整链（46/46，逐片加厚，整组实体化仍等 merge）、H07 独立 quilt 偏置反证（不可用，门禁保持）。**仍 gated / 未排期**：独立 quilt offset（H07 两轮实机反证，见文末 H07 段）、任意非平面填充（H09 独立算子 `surface_boundary_fill` 已实机反证：平面闭合环 create/extract 成功但再生 `feature_status=6`、0 quilt，已恢复门禁并移出 MCP 面，见文末 H09 实机反证段；planar fill 未改）、多截面/边界混合及 `surface_trim` 的 `offset_mm`/`offset_side` 新语义未排期。**S03 缝合已实机交付（2026-11-08）**：`quilt_merge` / `creo_quilt_merge` 通过「目标 quilt 原地增长」判据产出可测量结果（400→800 mm²、2 mm 加厚成功），见文末 H03 交付段。S10 的发布交付见 0.13.0 发布记录。公开工具 102→104（含本卡 `creo_measure_surface_group` 与 FEAT-009 `creo_surface_loft`）；DEV-074/H08/H09 后为 106（含 `creo_surface_round` 与 `creo_measure_surface_curvature`，`creo_surface_boundary_fill` 门禁）；H03 交付后为 **107**。目标版本：0.13.0 / 0.14.0 / 0.15.0 / 0.18.3 / 0.18.4 / 0.19.0（均已交付子项）；余下曲面项未排期/0.31.0。
 
-来源：外部 0.3.5 曲面链路反馈 §1/§4（Creo 10.0.0.0 / release 42），触发场景为[可乐瓶五爪花瓣瓶底任务书](../validation/feedback-0.3.5-surface-2026-10-18/可乐瓶五爪花瓣瓶底建模任务书.docx)纯曲面法——8 步中 5 步无对应工具，链路几何上不可执行。见[反馈原件](../validation/feedback-0.3.5-surface-2026-10-18/report.md)。关联 [FEAT-009](FEAT-009.md)（loft 曲面模式）、[FEAT-017](../BACKLOG_COMPLETED.md#legacy-feat-017)（曲面用法扩展）、[BUG-052](BUG-052.md)（曲面类型查询）。
+来源：外部 0.3.5 曲面链路反馈 §1/§4（Creo 10.0.0.0 / release 42），触发场景为可乐瓶五爪花瓣瓶底任务书纯曲面法——8 步中 5 步无对应工具，链路几何上不可执行。见反馈原件。关联 [FEAT-009](FEAT-009.md)（loft 曲面模式）、[FEAT-017](../BACKLOG_COMPLETED.md#legacy-feat-017)（曲面用法扩展）、[BUG-052](BUG-052.md)（曲面类型查询）。
 
 ## 缺口清单（反馈定 P0，供排期参考）
 
@@ -79,7 +79,7 @@
 ## 2026-11-04 S00 增量：派工登记与契约修订
 
 - 0.11.7 反馈（F03，Creo 10）证实：低层 10 元素树 trim 成功并保存重载，merge 引用 trim 结果 `ProFeatureGeomitemVisit -4` 两版同码；`-4` 的单一含义未证实，不写死翻译。
-- [0.11.7 计划](../archive/superpowers/plans/2026-11-04-0.11.7-surface-chain-improvement-plan.md) 的 S02（surface_trim）/ S03（quilt_merge）/ S04（project_curve，含 use-curve 消费）派工归本卡；原生入口统一 `static void generic_<op>(const J &op)`。
+- 0.11.7 计划 的 S02（surface_trim）/ S03（quilt_merge）/ S04（project_curve，含 use-curve 消费）派工归本卡；原生入口统一 `static void generic_<op>(const J &op)`。
 - G5 契约按 S00 修订（[§0.1](../development/G5-NATIVE-CONTRACT.md)）：显式 `{"kind":"quilt","id"}` 引用（与 `quilt_feature` 并存）、quilt/surface ID 不可互换、schema 不建 job 与运行时引用失效分层（已受理 job 可失败并回滚）、O2 投影 oracle 纠偏、O3 两侧判据改实测位置与 `signed_offset_mm`（不跨模型比 ID）。
 - P1/P2/P3 旧探针失败历史保留为 `route_not_established`/`unverified`（`tools/test_g5_native_probe.py` `ROUTE_HISTORY`），任何路线升级为 feasible 必须有新的实机证据。本轮离线，实机项未验证。
 
@@ -522,7 +522,7 @@ run `20261106T004748_84fc913a`，报告
 
 ## 2026-11-07 DEV-074 反馈对照（离线）
 
-0.17.4 四份外部 Creo 10 报告与当前代码已逐项对照。已有正证据、此次离线增量和未完成边界见 [MAPPING](../validation/feedback-0.17.4-2026-11-07/MAPPING.md) 与 [接手清单](../development/DEV-074-HANDOFF.md)。本轮未连接 Creo；不以离线编译/单元测试关闭原生几何或保存重载验收，不改变历史证据结论。
+0.17.4 四份外部 Creo 10 报告与当前代码已逐项对照。已有正证据、此次离线增量和未完成边界见 MAPPING 与 [接手清单](../development/DEV-074-HANDOFF.md)。本轮未连接 Creo；不以离线编译/单元测试关闭原生几何或保存重载验收，不改变历史证据结论。
 
 ## 2026-11-07 H06 交付：保留侧真实几何测量（实机）
 
@@ -553,8 +553,8 @@ quilt 工具实测面法向为 `(−1,0,0)`（与草图支撑面相反），因�
 `tool_normal_unavailable`，侧别由形心坐标证明。失败用例（x=100 的工具不相交）：job
 `1fde1a0c…` 失败、`rollback_succeeded=true`、模型仍为 800.0 mm² 未修剪填充、revision 1→1。
 
-证据：[EVIDENCE](../validation/feat039-h06-kept-side-2026-11-07/EVIDENCE.md)、
-[live_trim_report.json](../validation/feat039-h06-kept-side-2026-11-07/live_trim_report.json)
+证据：EVIDENCE、
+live_trim_report.json
 （SHA256 `4911D20D…0936C6A`）。**未覆盖**：非平面区域、非 mm 单位、多面 quilt、quilt 工具法向跨重建稳定性、
 Creo 9/10；`rollback_kept_the_revision` 不含 unknown_outcome。
 
@@ -583,7 +583,7 @@ H04 的缺口是"组级闭合、公差 0.01、缝隙/重叠"，此前只有逐 q
 - **构造限制（实测）**：autodim 会把草图轮廓量化到 0.01 mm（请求 40.005 实测 40.01），
   0.005 mm 用例必须用 `dimensioning="coordinates"`；共面两片仍无法 `quilt_merge`（H03 gated），
   因此组级测量只对独立 quilt 集合取证。
-- 证据：[EVIDENCE](../validation/feat039-h04-surface-group-2026-11-07/EVIDENCE.md)（报告 SHA256
+- 证据：EVIDENCE（报告 SHA256
   `D530B999…2D5C9970`）。**未覆盖**：Creo 9/10、非 mm 单位、多面/曲面成员、`open_edges=0` 的
   闭合壳体组、重叠面积精度与 `gap_search_mm` 之外的间距量化。
 
@@ -614,8 +614,8 @@ unknown 保护、未改模型，诊断代码已删除。
 在 Creo 界面手工建一个 Merge 特征并用 `tools/read_reference_tree.py` 读回真实树
 （种子库没有 Merge 参照件），而不是再猜 `ProMerge.h` 数组树。
 
-证据：[EVIDENCE](../validation/feat039-h03-quilt-merge-incomplete-2026-11-07/EVIDENCE.md)、
-[merge_probe_report.json](../validation/feat039-h03-quilt-merge-incomplete-2026-11-07/merge_probe_report.json)
+证据：EVIDENCE、
+merge_probe_report.json
 （SHA256 `BCE2E488…7071FF16`）。**未覆盖**：结果 quilt 的链式/重载/回滚验收、Creo 9/10、
 非 mm 单位、非平面成员。
 
@@ -651,8 +651,8 @@ H09 的缺口是“任意非平面闭合边界填充”。勘察结论：`FillOp
 原生 surface 分支与 fill 的 `PRO_FLAT` 源码锁。`bridge.py build` 退出 0（本轮无原生改动）、
 ruff check/format 干净。
 
-证据：[EVIDENCE](../validation/feat039-h09-surface-revolve-2026-11-07/EVIDENCE.md)、
-[live_surface_revolve_report.json](../validation/feat039-h09-surface-revolve-2026-11-07/live_surface_revolve_report.json)
+证据：EVIDENCE、
+live_surface_revolve_report.json
 （SHA256 `1AA72913…40BDCBD7`）。**未覆盖/仍不可用**：任意非平面闭合边界 fill（无原生路线，
 未排期）；Creo 9/10、非 mm 单位、部分角度球带、显式外部基准轴、倾斜轴；0.3 mm 壁厚整链归 H10。
 
@@ -682,8 +682,8 @@ thicken 与 thin trim 树里作子元素成立。按“连续 3 次失败即停�
 
 **结论**：独立 quilt 偏置不可用、门禁保持（不新增 `quilt_offset` 工具）；公开
 `creo_surface_offset` 的能力边界继续表述为“returns the offset wall, not a standalone offset
-quilt”。证据：[EVIDENCE](../validation/dev074-h07-h08-2026-11-08/EVIDENCE.md)、
-[h07_quilt_offset_probe.json](../validation/dev074-h07-h08-2026-11-08/h07_quilt_offset_probe.json)
+quilt”。证据：EVIDENCE、
+h07_quilt_offset_probe.json
 （SHA256 `D3FD6F57…3F2EF1E5`）。**未覆盖**：非 mm 单位、弯曲源 quilt 的带厚读数、
 `surface_trim` 的 `offset_mm` 实机重放、Creo 9/10。
 
@@ -716,8 +716,8 @@ H10 的缺口是“多 quilt 实体化/加厚、开口面与 0.3 壁厚整链”
 **可行边界**：merge 关闭时可做到“多片独立构建 + 组级缝隙检查 + 逐片加厚成闭合薄板 + 多板并入同一
 body”；**不能**做到“整组一次实体化/得到一张闭合 quilt”，因为多片引用被入口拒绝、`quilt_merge` 仍
 gated、开放成员无法 `solidify`，且已加厚成员不能回到组级测量。因此五爪瓶底不能声称本轮已可整体实体化。
-证据：[EVIDENCE](../validation/feat039-h10-multi-quilt-2026-11-07/EVIDENCE.md)、
-[live_multi_quilt_report.json](../validation/feat039-h10-multi-quilt-2026-11-07/live_multi_quilt_report.json)
+证据：EVIDENCE、
+live_multi_quilt_report.json
 （SHA256 `115D5828…56AD085E`，46/46）。**未覆盖**：Creo 9/10、非 mm、非平面/弯曲成员组、
 0.3 mm 整瓶全链、五爪阵列与瓶底收口（仍依赖 merge）、WorkBuddy。
 
@@ -740,7 +740,7 @@ H09 早前结论是“任意非平面闭合边界填充没有输入通道”。�
 - **验证（离线）**：`bridge.py build` exit 0；新增 `tests/unit/test_surface_boundary_fill_contract.py`
   及全量单测通过；MCP 实测公开工具 105→**106**。
 
-证据：[离线说明](../validation/dev074-h09-boundary-fill-offline-2026-11-08/EVIDENCE.md)。
+证据：离线说明。
 
 ### 2026-11-08 实机反证（Creo 12.4.0.0）
 
@@ -755,7 +755,7 @@ H09 早前结论是“任意非平面闭合边界填充没有输入通道”。�
 **门禁恢复**：`surface_boundary_fill` 重新加入 `UNAVAILABLE_OPERATIONS`，
 `creo_surface_boundary_fill` 从 MCP 面移除（公开工具回到 **106**），提交前拒绝且不建 job；
 planar `surface_fill` 未改。证据
-[EVIDENCE](../validation/dev074-h08-h09-live-2026-11-08/EVIDENCE.md)（含两份原始 job.json 与门禁复验）。
+EVIDENCE（含两份原始 job.json 与门禁复验）。
 **仍未成立**：任意非平面闭合边界填充需要一条能产出结果 quilt 的新树；继续前先用手工
 Boundary Blend/Fill 参照件读回真实树，不再猜元素。未覆盖非 mm、Creo 9/10。
 
@@ -782,7 +782,7 @@ join 进**目标 quilt**：目标 400 → **800.0 mm²**、外框覆盖 40×20�
   `ProFeatureWithoptionsCreate` 返回 **-1** 并回滚（两片仍各 400 mm²，revision 1→1）。
 - **边界**：JOIN、两片、必须真实接触或相交；无容差参数；`INTERSECT`、三片以上、链式、
   闭合壳体与整组实体化未验收；工具 quilt 的悬空记录是内核行为。
-- 证据：[EVIDENCE](../validation/dev074-h03h07-2026-11-08/EVIDENCE.md)（含 7 份原始 JSON 与
+- 证据：EVIDENCE（含 7 份原始 JSON 与
   SHA256）。**未覆盖**：Creo 9/10、非 mm、`INTERSECT`、失败回滚的其它分支、WorkBuddy。
 
 ### 2026-11-08 H07 补充：`PRO_FEAT_FLX_OGF` 与“复制+平移”两条新路线
@@ -799,8 +799,8 @@ join 进**目标 quilt**：目标 400 → **800.0 mm²**、外框覆盖 40×20�
   源 quilt 保留、保存重载 true；同一命令沿面内方向平移得到共面副本（距离 0），证明这是
   **平移副本**而非等距偏置。因此不新增 `quilt_offset`，`surface_trim` 的
   `offset_mm`/`offset_side` 门禁保持；平面源可按此写法替代，曲线源不能冒充偏置。
-- 证据：[EVIDENCE](../validation/dev074-h03h07-2026-11-08/EVIDENCE.md)、
-  [前轮反证](../validation/dev074-h07-h08-2026-11-08/EVIDENCE.md)。**未覆盖**：非 mm、弯曲源、
+- 证据：EVIDENCE、
+  前轮反证。**未覆盖**：非 mm、弯曲源、
   面板命令路线（驻留选择回调未加载，未执行）、Creo 9/10。
 
 ## 2026-11-08 H10 交付：五爪整瓶整链（实机，63 项检查 0 失败）
@@ -834,15 +834,15 @@ build` 退出 0，公开工具仍 107）。几何：R20×40 圆筒（`extrude{mo
 - **仍缺**：真正的凹谷花瓣底（需多截面/边界混合或非平面填充）、独立 quilt 偏置（H07 保持）、
   大组重叠判定、瓶口收口/变径；Creo 9/10、非 mm、WorkBuddy 未测。爪形是直纹锥扇面，
   拼成的是一整个圆台，**不是**带凹谷的独立爪尖，不得按真实五瓣瓶底口径宣传。
-- 证据：[EVIDENCE](../validation/dev074-h10-five-claw-2026-11-08/EVIDENCE.md)、
-  [report.json](../validation/dev074-h10-five-claw-2026-11-08/report.json)（SHA256
+- 证据：EVIDENCE、
+  report.json（SHA256
   `6CBC278E…4656DEC`，46 作业）。驱动：`tools/test_five_claw_bottle.py`。
 
 
 
 ## 2026-11-08 曲面反馈追加
 
-新增Creo10外部ProMerge直创正证、trim形心/单片加厚正证与trim/句柄/预算负证；已修state_reason，交线/引用/预算/直创等仍按H14—H18验收，门禁不解除。外部资料及本次范围见[映射](../validation/feedback-0.18.4-surface-2026-11-08/MAPPING.md)，具体动作见DEV-075-HANDOFF H13—H19；本轮不连接Creo。
+新增Creo10外部ProMerge直创正证、trim形心/单片加厚正证与trim/句柄/预算负证；已修state_reason，交线/引用/预算/直创等仍按H14—H18验收，门禁不解除。外部资料及本次范围见映射，具体动作见DEV-075-HANDOFF H13—H19；本轮不连接Creo。
 
 ### 2026-11-08 H15/H16 实现与实机验证
 

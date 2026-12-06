@@ -2,7 +2,7 @@
 
 日期：2026-10-20 登记。类型：功能。优先级：P2。状态：验收中（只读检查已随 0.5.0 交付并通过本机/外部主线；四类受限场景与 WorkBuddy 按卡保留）。目标版本：0.5.0。
 
-来源：[v0.4.1 / Creo 10 反馈](../validation/FEEDBACK-0.4.1-CREO10-2026-10-20.md) P1-2 及 v0.4.0 报告 §3.4 建议 2。实施边界见[处理计划](../archive/development/CREO10-0.4.1-FEEDBACK-PLAN.md)第 5 节。
+来源：v0.4.1 / Creo 10 反馈 P1-2 及 v0.4.0 报告 §3.4 建议 2。实施边界见处理计划第 5 节。
 
 ## 目标与现状
 
@@ -24,7 +24,7 @@
 
 ## 2026-10-22 实施与本机实机验收（主线通过）
 
-[实施与验收记录](../validation/FEAT045-ASSEMBLY-INSPECT-2026-10-22.md)（分支 `codex/feat045-assembly-inspect`，目标 0.5.0 MINOR，工具数 90→91）：新增 `creo_inspect_session_assembly`——按名称选定驻留装配，树序返回组件 occurrence/parent 路径、来源/加载/抑制/封装状态、约束快照（含引用尽力解析与原始查询码）、4×4 行向量解算变换（到父级+累积到根，平移末行，毫米）；首采单通道忙拒+10 分钟冻结快照分页 32 KiB；只读五不原则。单元 5 项+全量 544 项+dev_check 过；本机 Creo 12.4 实机：托管链与外部装配（open_file 载入）检查均通过，变换末行与放置平移逐位一致，fix 约束快照、分页无重无漏、结构化拒绝、会话不变。
+实施与验收记录（分支 `codex/feat045-assembly-inspect`，目标 0.5.0 MINOR，工具数 90→91）：新增 `creo_inspect_session_assembly`——按名称选定驻留装配，树序返回组件 occurrence/parent 路径、来源/加载/抑制/封装状态、约束快照（含引用尽力解析与原始查询码）、4×4 行向量解算变换（到父级+累积到根，平移末行，毫米）；首采单通道忙拒+10 分钟冻结快照分页 32 KiB；只读五不原则。单元 5 项+全量 544 项+dev_check 过；本机 Creo 12.4 实机：托管链与外部装配（open_file 载入）检查均通过，变换末行与放置平移逐位一致，fix 约束快照、分页无重无漏、结构化拒绝、会话不变。
 
 崩溃修复：`ProMdlMdlnameGet` 缓冲须 `ProMdlName`（80）误用 `ProName`（32）致栈溢出；`ProAsmcompConstraintsWithComppathGet` NULL path 在 Creo 12 崩溃，改构造 owner comppath。
 
@@ -32,7 +32,7 @@
 
 ## 2026-10-23 0.5.0 反馈补录：外部单层检查复核
 
-[0.5.0 验收报告 §3.1](../validation/feedback-0.5.0-2026-10-22/2026-10-22_CREO10_v0.5.0_FEAT045交付与死锁根治但变换单位存疑.md)（外部 Creo 10 / 0.5.0）：`creo_inspect_session_assembly(ASM_MX, limit=5)` 8 组件树序、occurrence/parent 路径齐备、双份 4×4 行向量变换（平移末行）、逐约束快照（align/mate/orient/align_offset + 双侧 item_id/item_type/occurrence_path/offset）、分页 `complete/truncated/incomplete` 三态与 600s 过期——**外部 Creo 10 单层装配复核子项通过关闭**。嵌套子装配/重复实例/抑制/缺件四场景实机触发与 WorkBuddy 黑盒仍按卡保留；变换数值单位疑点归 [BUG-080](BUG-080.md)，矩阵直入参建议归 FEAT-012/BUG-045。
+0.5.0 验收报告 §3.1（外部 Creo 10 / 0.5.0）：`creo_inspect_session_assembly(ASM_MX, limit=5)` 8 组件树序、occurrence/parent 路径齐备、双份 4×4 行向量变换（平移末行）、逐约束快照（align/mate/orient/align_offset + 双侧 item_id/item_type/occurrence_path/offset）、分页 `complete/truncated/incomplete` 三态与 600s 过期——**外部 Creo 10 单层装配复核子项通过关闭**。嵌套子装配/重复实例/抑制/缺件四场景实机触发与 WorkBuddy 黑盒仍按卡保留；变换数值单位疑点归 [BUG-080](BUG-080.md)，矩阵直入参建议归 FEAT-012/BUG-045。
 
 ## 2026-10-23 BUG-080 联动：变换单位契约修正
 
@@ -52,7 +52,7 @@ walk 状态/判定/节点写入逻辑提取至共享 `native/assembly_walk.h`（
 - 通过子项：组件清单含 occurrence 路径、depth、类型、origin/has_saved_origin/modified/is_current/session_model_id、resolved/suppressed/packaged 与逐项 query_codes；约束快照（mate+align+align 全部解析 code 0，含双侧引用与 comppath、offset、orientation）；`transform_to_parent`/`transform_to_root` 完整 4×4 与行向量约定说明；冻结快照（10 分钟）+ 游标 + readonly_note（只读五不）；重复实例分别记录声明。
 - **单组件装配检查正例补录**；多组件分页（limit=1 + next_cursor）未实测，嵌套/抑制/缺件场景未覆盖。
 - 数值的毫米声明须结合 [BUG-080](BUG-080.md) 单位契约核对（该报告数值呈 x/25.4 特征，BUG-080 已随 0.5.2 交付修复并黑盒复验）。
-- 后续小修（0.5.3）：`capabilities.support_status.assembly_checks` 仍写 planned/not available(FEAT-045)，与已交付且外部实测可用的 `creo_inspect_session_assembly` 矛盾，须同步为只读及受限场景的准确状态。归档见 [feedback-0.5.0-0.5.1-2026-10-23](../validation/feedback-0.5.0-0.5.1-2026-10-23/manifest.json)。
+- 后续小修（0.5.3）：`capabilities.support_status.assembly_checks` 仍写 planned/not available(FEAT-045)，与已交付且外部实测可用的 `creo_inspect_session_assembly` 矛盾，须同步为只读及受限场景的准确状态。归档见 feedback-0.5.0-0.5.1-2026-10-23。
 
 ## 2026-10-25 0.5.3 阶段三小修：support_status 状态对齐
 
@@ -62,7 +62,7 @@ walk 状态/判定/节点写入逻辑提取至共享 `native/assembly_walk.h`（
 
 ## 2026-10-25 阶段三验收证据（收口）
 
-集成尖 `e2bba08`（含 `0729fee` 小修），受测指纹 `checked_source_sha256=da558d9e…b28b5f0`；环境 Windows 11 x64 / Creo 12.4.0.0 / 匹配 SDK / Python 3.12.14，见[阶段三收口](../validation/PHASE3-CLOSEOUT-2026-10-25.md)。
+集成尖 `e2bba08`（含 `0729fee` 小修），受测指纹 `checked_source_sha256=da558d9e…b28b5f0`；环境 Windows 11 x64 / Creo 12.4.0.0 / 匹配 SDK / Python 3.12.14，见阶段三收口。
 
 - 实现摘要：`server.py` 的 `support_status.assembly_checks` 改为 `supported_limited` 并指向 `creo_inspect_session_assembly`，明确只读（树序组件、逐约束快照、毫米规范化 + 原始 4×4、未知单位为 null）与四类受限场景按节点报告；无写路径、装配收养与 reconcile 仍拒绝。`capabilities.py` 家族登记与工具描述已准确，未改。
 - 本次证据：离线全量 612 项单测通过（含 `test_support_status.py` 3 项）、`tools/test_unit.py` exit 0、`tools/dev_check.py` exit 0（success=true）、`bridge.py build` exit 0；本卡为状态字段修正，未重复实机装配检查。
@@ -71,11 +71,11 @@ walk 状态/判定/节点写入逻辑提取至共享 `native/assembly_walk.h`（
 
 ## 2026-10-26 v0.5.2 反馈来源与本次子项（T00）
 
-来源：[三份原件清单](../validation/feedback-0.5.2-2026-10-26/manifest.json)；[逐章映射](../validation/feedback-0.5.2-2026-10-26/MAPPING.md#r1-09)。R1/R3 为外部实机报告，R2 为无 Toolkit 连接的升级/编译/静态报告。
+来源：三份原件清单；逐章映射。R1/R3 为外部实机报告，R2 为无 Toolkit 连接的升级/编译/静态报告。
 
 R1 §4.1外部Creo10补8组件/变换/约束快照可用而support_status仍planned的证据。基线已将assembly_checks改supported_limited并写限制，不重复登记未交付；R1 §5 P1-3请求的是FEAT-049约束回放，不是本卡只读巡检缺失。R2静态单位确认不能充当本工具实机。T01补余下摘要一致性，原受限四场景与父卡其他范围保留。
 
-共享接口遵循 [DEV-047 基线](../archive/work-items/DEV-047.md#interface-baseline)。本段仅补来源与已确认的本次子项；T00 未实现业务、未新增实机证据，不据此关闭父卡其他范围。
+共享接口遵循 DEV-047 基线。本段仅补来源与已确认的本次子项；T00 未实现业务、未新增实机证据，不据此关闭父卡其他范围。
 
 ## 2026-11-19 DEV-092/T3：实例几何与逐面面积测量语义查证（离线，未实现）
 

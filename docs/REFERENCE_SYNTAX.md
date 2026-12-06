@@ -526,7 +526,7 @@ XZ 的法向是 negative Y，因此 `direction="positive"` 会让实体向更小
 
 这些集合和坐标包装承载不同的参数含义，不能简单地给所有裸引用增加同一层包装。此修复兼容报告中的轴标签、补齐引用契约，不更改原生执行器或创建额外几何。
 
-实现与当前验收范围见 [BUG-006](archive/work-items/BUG-006.md) 和 [本次证据](validation/BUG-006.md)。
+实现与当前验收范围见 BUG-006 和 本次证据。
 
 ### TXT/SolidWorks 视图 → MCP 草图框架（0.58.0 反馈 7.5）
 
@@ -582,7 +582,7 @@ Top 视图的 `v_mcp=-v_txt` 来自 2026-12-04 监视器支架实建（P13–P17
 | `query_code` / `resolution` | 产出几何值的查询码与辅助证据（`feature_axis_query_code`、`axis_item_query_code`、`axis_surface_query_code`、`section_centerline_count`、`section_query_code`） |
 | `section_centerline_count` | 实测**用户中心线**根数。2026-10-30 修正计数口径：草图构建器必写的两条系统投影参考不再计入（此前一条用户线被计成 3），修复后一条用户线计 1 并给出 id；真实多中心线仍保留 `id=null`，不武断选第一条 |
 
-开发分支的该修正**尚未实机验收**；服务准入仍限一条草图中心线，因此「真实多用户中心线」夹具无法经本服务构造，需外部手工草绘模型。详见 [T09B 验收卡](archive/development/DEV051-T09B-ACCEPTANCE.md)。
+开发分支的该修正**尚未实机验收**；服务准入仍限一条草图中心线，因此「真实多用户中心线」夹具无法经本服务构造，需外部手工草绘模型。详见 T09B 验收卡。
 
 ## 组件身份查询（list_components）
 
@@ -626,7 +626,7 @@ label 永远不是身份：同名 label 可以存在于不同模型，删除重�
 
 ## 待核对的补充契约
 
-[FEAT-008 首批任务](work-items/FEAT-008.md)跟进专用底板holes的客户端传输形状、对称拉伸depth口径与“查当前可编辑尺寸再修改”的闭环；[BUG-031](work-items/BUG-031.md)核对共面多候选/默认基准选择，结合字符串plane+offset产生构造特征的可见性说明。[履带反馈补录](validation/TRACK-FEEDBACK-2026-10-16.md)仅提供外部来源。上述是待核对工作，不是已新增字段或已变更接口；仍须按当前工具schema和真实返回使用，不把报告中的建议引用/参数当作已支持形式。
+[FEAT-008 首批任务](work-items/FEAT-008.md)跟进专用底板holes的客户端传输形状、对称拉伸depth口径与“查当前可编辑尺寸再修改”的闭环；[BUG-031](work-items/BUG-031.md)核对共面多候选/默认基准选择，结合字符串plane+offset产生构造特征的可见性说明。履带反馈补录仅提供外部来源。上述是待核对工作，不是已新增字段或已变更接口；仍须按当前工具schema和真实返回使用，不把报告中的建议引用/参数当作已支持形式。
 
 
 ## 产品规则只读规划（FEAT-063，开发分支未发布）

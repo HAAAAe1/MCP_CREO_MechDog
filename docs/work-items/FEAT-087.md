@@ -2,7 +2,7 @@
 
 分类：**待实现**。功能，P1，目标版本未排期。
 
-来源为 [0.43.1 反馈](../validation/feedback-0.43.1-2026-11-24/originals/datum-plane-normal-sketch-axis-flip.md) §4 与 [0.43.0 反馈](../validation/feedback-0.43.1-2026-11-24/originals/chamfer-propagate-and-surface-loft-creo10.md) §3。`MirrorOp` 仍拒绝 `feature` 引用（BUG-143 的 `PRO_FEATURE` 挂死结论保留），调用方只能自己对坐标取反重建；重建结果没有镜像节点、没有关联关系，斜置草图还要自行推导反射帧。
+来源为 0.43.1 反馈 §4 与 0.43.0 反馈 §3。`MirrorOp` 仍拒绝 `feature` 引用（BUG-143 的 `PRO_FEATURE` 挂死结论保留），调用方只能自己对坐标取反重建；重建结果没有镜像节点、没有关联关系，斜置草图还要自行推导反射帧。
 
 ## 范围
 

@@ -1286,6 +1286,10 @@ class OriginalEvidenceTest(unittest.TestCase):
         self.assertEqual(sorted(row["index"] for row in ORIGINAL_OPERATION_RESULTS), [2, 4, 5])
 
     def test_evidence_tokens_appear_in_the_archived_report(self) -> None:
+        if not archived_reports_containing(ORIGINAL_JOB):
+            self.skipTest(
+                "Pre-0.60 validation archives moved to git tag archive/pre-docs-cleanup-v0.60.1"
+            )
         for token in (
             ORIGINAL_JOB,
             ORIGINAL_MODEL,

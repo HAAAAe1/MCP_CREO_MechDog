@@ -2,11 +2,11 @@
 
 类型：功能增强。优先级：P1。
 
-分类：**已有修复但待验收**。0.46.0 交付近容差 `arc-arc` 端点焊接与草图公开工具参数暴露；Creo 10 实机 40 弧微间隙拉伸通过。关联：FEAT-039、BUG-101、BUG-159。 [发布记录](../validation/RELEASE-0.46.0.md)
+分类：**已有修复但待验收**。0.46.0 交付近容差 `arc-arc` 端点焊接与草图公开工具参数暴露；Creo 10 实机 40 弧微间隙拉伸通过。关联：FEAT-039、BUG-101、BUG-159。 发布记录
 
 ## 来源与现象
 
-2026-11-26 外部 0.45.1 / Creo 10.0.0.0 反馈 §2（[原件](../validation/feedback-0.45.1-2026-11-26/originals/draft-flip-loft-arc-weld.md)）。
+2026-11-26 外部 0.45.1 / Creo 10.0.0.0 反馈 §2（原件）。
 
 `gear10.json`（40 段异心圆弧、10 个近闭合轮廓，端点簇扩散 `8.21534265e-07 mm`）直接拉伸失败（`ProFeatureWithoptionsCreate=-1`），外部预先吸附端点后拉伸成功。原因有三层：
 1. `creo_create_sketch` 与 `creo_update_sketch_geometry` 未暴露 `snap_endpoints`、`endpoint_policy`、`max_endpoint_move_mm`、`closure_tolerance_mm`；

@@ -7,7 +7,7 @@
 
 - 目标版本：0.39.0（MINOR）
 
-来源：[0.36.0 反馈原件 §六（问题 E）、§七（问题 F）](../validation/feedback-0.36.0-2026-11-23/originals/upgrade-session-and-recovery-deadlock.md)。
+来源：0.36.0 反馈原件 §六（问题 E）、§七（问题 F）。
 
 ## 实现变更
 

@@ -2,7 +2,7 @@
 
 分类：**已有修复但待验收**。功能，P1，目标版本 0.44.0。
 
-来源为 [0.43.0 机械臂反馈](../validation/feedback-0.43.0-2026-11-24-arm/originals/arm-sheetmetal-stl-and-edge-selectors.md) §1.3。当前组合法兰宽度沿命名草图面的 v 轴，Arm2 需沿世界 X。[BUG-129](BUG-129.md) 的 `expected_width_direction_world` 保留断言语义。
+来源为 0.43.0 机械臂反馈 §1.3。当前组合法兰宽度沿命名草图面的 v 轴，Arm2 需沿世界 X。[BUG-129](BUG-129.md) 的 `expected_width_direction_world` 保留断言语义。
 
 评估沿用已支持的草图平面定位，或新增显式局部框架。验收要求旧三个命名平面坐标不变，Arm2 与负例在匹配的 Creo 环境中有几何、方向、体积与保存重载证据。材料侧问题由 [BUG-186](BUG-186.md) 验证。
 

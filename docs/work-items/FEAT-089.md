@@ -2,7 +2,7 @@
 
 分类：**已有修复但待验收**。功能，P2，目标版本 0.44.0。
 
-来源为 [0.43.2 反馈](../validation/feedback-0.43.1-2026-11-24/originals/sheetmetal-base-flange-attach.md) §2.2。报告称 `sheetmetal_base_flange` 只能新建独立两段链，不能附着到已有钣金壁的边，也不能把第二腿翻到 +Z；第二腿固定朝板法向反侧。
+来源为 0.43.2 反馈 §2.2。报告称 `sheetmetal_base_flange` 只能新建独立两段链，不能附着到已有钣金壁的边，也不能把第二腿翻到 +Z；第二腿固定朝板法向反侧。
 
 仓库现状：`sheetmetal_base_flange` 确由“矩形 planar wall + 一条 90° flange”组合而成；但已有独立的 `SheetmetalFlangeOp`，其设计用途就是挂到已有壁的自由端边。因此“无附着力”的结论必须先用当前工具实测复核，不能直接按报告定性。
 

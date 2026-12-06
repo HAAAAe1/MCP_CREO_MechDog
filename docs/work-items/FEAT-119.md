@@ -6,7 +6,7 @@
 
 **P08 完整重建与 P09 转接板均已在 Creo 10 实机闭环，同件保存重载成功，体积/表面积偏差均在 0.1% 内。P10 的 v4 "平伸双臂"不是 TXT 几何（TXT 要求 Y=±14.15 折 90°，耳到 Z=26.994）；修复前实机确认 P10 无法用当时的钣金操作按 TXT 建出：① 缺口底边 90° flange 会把相邻底座侧边条整条裁掉并把板边向内拉 2.5 mm；② 20 mm 局部折弯线的 Bend 特征创建后再生失败，只有像 P08 那样在折弯线附近存在大闭合切口时才折叠；③ 回填凸台需要成形状态加料，钣金-实体融合仍被内核拒绝。2026-12-05 晚直接修复后三条均有实测路线：① `auto_relief` 惰性重建成 rip/both，P10 缺口底边包络保持 44.65×41×30；② `sheetmetal_bend.height` 把自由边上的折弯线直接路由为 flange，一次调用得到耳；③ `sheetmetal_attached_wall` 用 selected-body Fill 树把 5.5×6.35×2 凸台并入既有钣金 body（体积 +69.85 mm³、body 数不变）。P10 的实体混合路线仍保留为显式非钣金对照件：体积 3577.31 mm³（TXT 3421.89，+4.54%）、面积 4432.82 mm²（+1.60%）、包围盒 44.65×41.0×29.04 mm、保存重载 true。剩余 P08 4 项偏差（volume +0.024%、area +0.017%、CoG 略偏、平面/圆柱面数 45/34 vs TXT 30/23）源于 Creo 求解器三角切口拟合误差；P09 2 项 −Y R1 round 面积 7.8 vs 理想 9.2 源于 flange+round 拓扑相交。** 指定分支 `codex/bug-240-txt-feedback-fixes` 与本地 `main` 同指 `cca2521f507023d46c22429d044c4a037def4ca8`，版本标识 0.58.0，工作树有未提交改动。**
 
-最终 46 实例装配已在 2026-12-05 重建：模型 `eb4ab15bc66642fe81d2d6434eadff2b`（`txt_stand_asm_v17_a65bfb`，rev 6，46 组件，保存重载 true）；位姿逐行取自 TXT 附录 D，组件全部为本工作区 MCP 建出的零件，未导入外部 CAD 文件。包络（零件包围盒并集口径）227.885×151.000×100.000 vs TXT 227.883×151.000×100.005；体积 128650.81 mm³（+0.92%）、表面积 166449.53 mm²（+1.04%）、体积加权重心 (−78.612, 0.321, 42.013) vs TXT (−78.313, 0.019, 42.309)，重心在 ±0.5 mm 内。体积残差主要来自 2026-12-04 遗留件 P01/P02（折线端盖、未做 R1.5）与 P04/P11/P12/P13/P15 的简化倒角，明细见 [2026-12-05 验证报告](../validation/2026-12-05_CREO_0.58.0_钣金局部折弯与成形加料缺口.md) 第 6 节。
+最终 46 实例装配已在 2026-12-05 重建：模型 `eb4ab15bc66642fe81d2d6434eadff2b`（`txt_stand_asm_v17_a65bfb`，rev 6，46 组件，保存重载 true）；位姿逐行取自 TXT 附录 D，组件全部为本工作区 MCP 建出的零件，未导入外部 CAD 文件。包络（零件包围盒并集口径）227.885×151.000×100.000 vs TXT 227.883×151.000×100.005；体积 128650.81 mm³（+0.92%）、表面积 166449.53 mm²（+1.04%）、体积加权重心 (−78.612, 0.321, 42.013) vs TXT (−78.313, 0.019, 42.309)，重心在 ±0.5 mm 内。体积残差主要来自 2026-12-04 遗留件 P01/P02（折线端盖、未做 R1.5）与 P04/P11/P12/P13/P15 的简化倒角，明细见 2026-12-05 验证报告 第 6 节。
 
 ### P08 同件建模记录（精度差异见下方专项回归）
 
@@ -30,7 +30,7 @@
 
 ### 2026-12-05 MCP-P10-01…06 修复批次（实机）
 
-针对 [2026-12-05 验证报告](../validation/2026-12-05_CREO_0.58.0_钣金局部折弯与成形加料缺口.md) 的问题清单，本轮只实现可实测的准入、回执与几何能力；未伪造内核能力。驱动 [test_p10_feedback_fixes.py](../../tools/test_p10_feedback_fixes.py)，报告 `build/p10_feedback_fixes/20261205T153257_244bb43e/report.json`，35/35 检查通过（含正/负/对称/非对称/通孔深度区间、多边形原点、polygon resize 拒绝、flange/bend 失败回滚）；单测 [test_mcp_p10_feedback_fixes.py](../../tests/unit/test_mcp_p10_feedback_fixes.py) 17 项通过，全量单测 5087 项通过（`tools/test_unit.py`，550.1 s），Ruff 通过。
+针对 2026-12-05 验证报告 的问题清单，本轮只实现可实测的准入、回执与几何能力；未伪造内核能力。驱动 [test_p10_feedback_fixes.py](../../tools/test_p10_feedback_fixes.py)，报告 `build/p10_feedback_fixes/20261205T153257_244bb43e/report.json`，35/35 检查通过（含正/负/对称/非对称/通孔深度区间、多边形原点、polygon resize 拒绝、flange/bend 失败回滚）；单测 [test_mcp_p10_feedback_fixes.py](../../tests/unit/test_mcp_p10_feedback_fixes.py) 17 项通过，全量单测 5087 项通过（`tools/test_unit.py`，550.1 s），Ruff 通过。
 
 | 条目 | 修复 | 实机证据 |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ P09 按 H.2 的固定板四角核对。由 X=±22.25、Y=±19.6 及 R1 得到四
 
 ## 问题与范围
 
-- **来源**：[2026-12-04 监视器支架 TXT 建模缺口](../validation/2026-12-04_CREO_0.58.0_复杂钣金特征与草图求解及装配验收缺口.md) 5.1、5.2。实建中 P08（立柱支架）的竖耳、折弯让空、过渡段与唇边无法用现有钣金操作表达：没有"绘制的折弯/沿草图线折弯"操作，且普通加料合并进钣金本体被 `SHEETMETAL_SOLID_ADD_UNSUPPORTED` 拒绝（Creo 12.4 实测；Creo 10 探针 2026-12-05 确认 `extrude add plain` 被 schema 阻断、`thin=2.0` 绕过 schema 但 `ProFeatureWithoptionsCreate=-1` 原生拒绝）。
+- **来源**：2026-12-04 监视器支架 TXT 建模缺口 5.1、5.2。实建中 P08（立柱支架）的竖耳、折弯让空、过渡段与唇边无法用现有钣金操作表达：没有"绘制的折弯/沿草图线折弯"操作，且普通加料合并进钣金本体被 `SHEETMETAL_SOLID_ADD_UNSUPPORTED` 拒绝（Creo 12.4 实测；Creo 10 探针 2026-12-05 确认 `extrude add plain` 被 schema 阻断、`thin=2.0` 绕过 schema 但 `ProFeatureWithoptionsCreate=-1` 原生拒绝）。
 - **范围**：
   1. 核对 SDK 后评估 `ProSmt*` 折弯元素树、折后壁与折弯让空区的原生实现与输入契约。**已完成**（P08/P09 同件建模通过，SDK 查证 + 实机闭环）。
   2. 成形状态下加料的替代路线：`extrude add plain` 被 schema 阻断；`thin=2.0` 过准入但 Creo 10/12.4 均 `ProFeatureWithoptionsCreate=-1` 原生拒绝；`sheetmetal_flange` / `sheetmetal_wall` / `new_body=true` 均不满足 P10 所需的"板内延伸 + 共面凸台"。`sheetmetal_flange angle=0` 仅适用于**整条自由边**的同平面延伸（原生 `advanced.cpp:2652` 注释"angle 0 is a straight in-plane continuation"，schema `Field(gt=0)` → `Field(ge=0)`），不能替代 P10 的局部耳根折弯与回填凸台；90° flange 还会裁掉折弯线同侧的相邻材料（2026-12-05 探针）。实机约束：① attach edge 必须是 plate FREE 外边界；② flanges 必须在 rounds 之前；③ 折弯线只跨部分宽度且两侧仍有同侧材料时，flange 会删除相邻面。P10 因此按 TXT 几何改为实体混合件（见验证报告 MCP-P10-01…03）。

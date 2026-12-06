@@ -549,14 +549,10 @@ class SeedPackagingGateTests(PackagingSourceFixture):
 
 
 class SeedPackagerAllowlistTests(unittest.TestCase):
-    def test_feedback0184_manifest_members_are_distributed_intact(self):
-        base = ROOT / "docs/validation/feedback-0.18.4-2026-11-08"
-        packaged = set(package.source_files())
-        manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
-        for item in manifest["files"]:
-            path = base / item["archived_path"]
-            self.assertIn(path, packaged)
-            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), item["sha256"])
+    def test_current_release_validation_record_is_distributed(self):
+        packaged = {path.relative_to(ROOT).as_posix() for path in package.source_files()}
+        self.assertIn(f"docs/validation/RELEASE-{VERSION}.md", packaged)
+        self.assertIn(f"docs/release-notes/RELEASE_NOTES_{VERSION}.md", packaged)
 
     def test_seed_packager_and_release_gate_share_one_member_set(self):
         members = {
@@ -631,17 +627,19 @@ class DistributionEvidenceTests(unittest.TestCase):
             relative = path.relative_to(ROOT).as_posix()
             self.assertIn(relative, packaged)
             self.assertEqual(packaged[relative].read_bytes(), path.read_bytes())
-        self.assertIn(
-            "docs/validation/feedback-0.23.2-2026-11-12/originals/MANIFEST-SHA256.txt", packaged
-        )
 
     def test_unapproved_txt_is_excluded(self):
-        packaged = {path.relative_to(ROOT).as_posix() for path in package.source_files()}
-        unapproved = (
-            "docs/validation/feedback-0.23.2-2026-11-12/originals/源数据/"
-            "简易护卫舰_跨软件三维建模自然语言说明.txt"
-        )
-        self.assertNotIn(unapproved, packaged)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_manifest(root, "docs/approved.txt", b"approved")
+            unapproved = root / "docs/unapproved.txt"
+            unapproved.write_bytes(b"unapproved")
+            approved = {
+                path.relative_to(root).as_posix()
+                for path in release_integrity.approved_evidence_files(root)
+            }
+            self.assertIn("docs/approved.txt", approved)
+            self.assertNotIn("docs/unapproved.txt", approved)
 
     def test_missing_or_changed_evidence_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:

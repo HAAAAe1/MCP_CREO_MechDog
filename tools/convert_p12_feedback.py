@@ -11,7 +11,8 @@ SOURCE = next(
     Path(__file__)
     .resolve()
     .parents[1]
-    .glob("docs/validation/feedback-0.10.0-2026-11-01/originals/06_P12*/p12_v12_native_tree.json")
+    .glob("docs/validation/feedback-0.10.0-2026-11-01/originals/06_P12*/p12_v12_native_tree.json"),
+    None,
 )
 ROUTES = ("strip_prism",)
 THICKNESS = 9.87008714331235

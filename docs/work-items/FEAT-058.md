@@ -1,8 +1,8 @@
 # FEAT-058：原生矩形钣金平面壁及就地改型
 
-> **2026-11-07 新反馈（DEV-074）：** 报告方Creo10复现非零`origin=[-92.5,-116]`的185×232×1→100×60×1改型得到17200而非6000mm³并回滚。本轮已按 H01 定性根因并修复，Creo 12.4.0.0 实机 14 例矩阵通过；Creo 10 与字面“会话擦除后重载”仍未验证。证据见 [FEAT-058-H01-2026-11-07](../validation/FEAT-058-H01-2026-11-07/SUMMARY.md)。原有成功矩阵不覆盖此反例。
+> **2026-11-07 新反馈（DEV-074）：** 报告方Creo10复现非零`origin=[-92.5,-116]`的185×232×1→100×60×1改型得到17200而非6000mm³并回滚。本轮已按 H01 定性根因并修复，Creo 12.4.0.0 实机 14 例矩阵通过；Creo 10 与字面“会话擦除后重载”仍未验证。证据见 FEAT-058-H01-2026-11-07。原有成功矩阵不覆盖此反例。
 
-类型：功能。优先级：P2。状态：已发布 **0.12.0**（2026-11-04；远端发布链与当前原始报告已复核）；A04 矩形首壁与就地改型已交付（原始实机 67/67），0.12.0 时点公开工具 95→97，默认模板路线保留。**仍开放**：非矩形/多环截面、四壁/第二折边、显式支撑面 origin、Creo 9/10 实机、WorkBuddy 黑盒。**0.17.0 已交付**：可选 `origin` 首壁定位与保持原点的改型（实机 112/112）；显式平面字典 + 非零 `origin` 仍由 schema 拒绝，斜置/非轴对齐 frame 的 resize 未取实机证据。**0.15.0 已交付**：`thickness_validation` / `thickness_loaded_validation` 双上下文回执；缺 API 的原生独立几何兜底已于 0.16.1 / 0.17.2 R03 实机 77/77 补证；本批 API 字段说明增量仍仅离线验证。**0.18.3 已交付（2026-11-07）**：非零 `origin` 大跨度 resize 按尺寸实测方向写入有符号值，Creo 12.4.0.0 实机 14/14，见 [H01 证据](../validation/FEAT-058-H01-2026-11-07/SUMMARY.md)。目标版本：0.12.0/0.15.0/0.16.1/0.17.0/0.18.3（均已交付子项）；坐标换参、扩展 frame 与非矩形截面未排期。
+类型：功能。优先级：P2。状态：已发布 **0.12.0**（2026-11-04；远端发布链与当前原始报告已复核）；A04 矩形首壁与就地改型已交付（原始实机 67/67），0.12.0 时点公开工具 95→97，默认模板路线保留。**仍开放**：非矩形/多环截面、四壁/第二折边、显式支撑面 origin、Creo 9/10 实机、WorkBuddy 黑盒。**0.17.0 已交付**：可选 `origin` 首壁定位与保持原点的改型（实机 112/112）；显式平面字典 + 非零 `origin` 仍由 schema 拒绝，斜置/非轴对齐 frame 的 resize 未取实机证据。**0.15.0 已交付**：`thickness_validation` / `thickness_loaded_validation` 双上下文回执；缺 API 的原生独立几何兜底已于 0.16.1 / 0.17.2 R03 实机 77/77 补证；本批 API 字段说明增量仍仅离线验证。**0.18.3 已交付（2026-11-07）**：非零 `origin` 大跨度 resize 按尺寸实测方向写入有符号值，Creo 12.4.0.0 实机 14/14，见 H01 证据。目标版本：0.12.0/0.15.0/0.16.1/0.17.0/0.18.3（均已交付子项）；坐标换参、扩展 frame 与非矩形截面未排期。
 
 来源：2026-11-03 用户要求比较 alphai 项目并建立由用户自行派工的计划；静态参考源码不构成当前实机证据。
 
@@ -10,7 +10,7 @@
 
 ## 当前补记（2026-11-07，DEV-072）
 
-首页上段“几何兜底实机未验证”为 0.15.0 时点，现已由 0.16.1 和 0.17.2 的 R03 实机矩阵（77/77）补证，见 [0.17.2 记录](../validation/RELEASE-0.17.2.md)。首壁与 origin 已交付不表示同段四边框/角部材料成立。
+首页上段“几何兜底实机未验证”为 0.15.0 时点，现已由 0.16.1 和 0.17.2 的 R03 实机矩阵（77/77）补证，见 0.17.2 记录。首壁与 origin 已交付不表示同段四边框/角部材料成立。
 
 本批采用 0.17.1 外部反馈的兼容方案②：`thickness_measured_mm` / `thickness_verified` 保留原生 API 字段语义，几何兜底以有来源的 `thickness_validation` 判读，补 `thickness_api_scope`、`thickness_api_reason`、`thickness_fallback_source` 及 loaded 对应字段。旧执行器没有 validation 时不生成这些说明；真实 API 查询失败不声明几何兜底。代码与单测归 [DEV-072](DEV-072.md)，本轮不连接 Creo，不能把该回执增量写成实机已验。
 
@@ -18,11 +18,11 @@
 
 先核 SDK/做独立原生探针，再新增显式矩形首壁创建/改型；保留 feature 身份，核厚度、有符号包络、体积与恢复；首版拒绝下游依赖；旧 sheetmetal_wall 默认路线保持。
 
-明确边界及拟接口见[设计依据](../archive/superpowers/specs/2026-11-03-alphai-capability-adoption-design.md)。本卡固定身份不能被历史反馈中的同号误写引用替代。
+明确边界及拟接口见设计依据。本卡固定身份不能被历史反馈中的同号误写引用替代。
 
 ## 派工与验收
 
-- 任务号：A04；负责人：unassigned；[子计划](../archive/superpowers/plans/2026-11-03-alphai-a-foundation-plan.md)；[主计划](../archive/superpowers/plans/2026-11-03-alphai-capability-adoption-plan.md)。
+- 任务号：A04；负责人：unassigned；子计划；主计划。
 - 判据：100×60×1→120×80×1 的体积 6000→9600 mm³、feature_id/厚度保持、方向与长宽真实读回、保存重载 true、拒绝和回滚后继续编辑；不可行探针不得开放写工具。
 - 开发环境：Windows x64 / Python 3.12+；原生适用时 Creo 12.4.0.0 / 匹配 SDK/许可，先满足 BUG-001 条件并由会话负责人串行安排。Creo 9/10 未测不能外推。
 - 对应专项 unittest、默认离线驱动、构建、实机命令与错误/恢复矩阵见子计划；所有 live 驱动默认离线。WorkBuddy 如安排则只做公开 MCP 黑盒，不替代内部验证。
@@ -128,7 +128,7 @@
 ### 2026-11-04 发布交付（0.12.0，MINOR）
 
 - 集成分支 `codex/FEAT-058-integration`；集成分支合入最新 `main` 为 up-to-date（`origin/main@8ab0641` 已是祖先，无冲突）。
-- 版本：`0.11.7` → **0.12.0**（新增公开工具属 MINOR）；同步 `version.py`、README 标题/当前段/工具数（95→97）、`docs/DEVELOPMENT.md`、`docs/development/RELEASING.md`、两份 `seed_manifest.json`、`docs/seed_package.json`、`docs/BACKLOG.md`、[版本说明](../release-notes/RELEASE_NOTES_0.12.0.md)、[发布记录](../validation/RELEASE-0.12.0.md)、`docs/COMPATIBILITY.md`。
+- 版本：`0.11.7` → **0.12.0**（新增公开工具属 MINOR）；同步 `version.py`、README 标题/当前段/工具数（95→97）、`docs/DEVELOPMENT.md`、`docs/development/RELEASING.md`、两份 `seed_manifest.json`、`docs/seed_package.json`、`docs/BACKLOG.md`、版本说明、发布记录、`docs/COMPATIBILITY.md`。
 - 发布门槛：全量 **2286 项单测** 0 失败/0 错误、`tools/dev_check.py` `success=true`、`bridge.py build` exit 0（worker `9099e7f8…` 13 403 136 B，`build/source.sha256` `ddf4717f…`）；本机 **Creo 12.4.0.0 实机 67/67**（`build/planar_wall/20261104T042412Z/adoption_live.json`，覆盖创建/改型/负方向/XZ/YZ/方形/下游依赖/回滚/旧首壁+折边）。首轮实机 `connect_creo` `-38` 失败（未执行操作），重试通过，属会话连接问题。
 - 打包：种子包 24 文件/9 种子 `4385fa21…`（回填后重建复现一致）；源码包 1301 文件 `f18f5437…`，均由发布提交源码构建。
 - 合入与发布：合并提交 `758e87e`（`main`），标签 `v0.12.0`，Release <https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.12.0>（`draft=false`/`prerelease=false`，2026-11-04T04:36:58Z）；远端附件下载复核 SHA256 与本地一致（源码 7 590 733 B、种子 493 442 B）。
@@ -140,7 +140,7 @@
 
 main@90dbd6c、v0.12.0@758e87e与两份附件SHA256已独立核验，发布工作树原始实机67/67通过；受测源码与附件无实质差异。A04退出完整开发派工。非矩形/多环、四壁/第二折边、显式支撑面origin、Creo9/10、WorkBuddy范围保留；离线报告实际31条与旧摘要20条差异按后续记录更正，不改已发布标签/附件。完整发布卡记录在main工作树E:\Projects\codex-A04。
 
-详见[核验记录](../archive/development/DEV067-POST0120-AUDIT-2026-11-04.md)和[后续计划](../archive/superpowers/plans/2026-11-04-alphai-post0120-integration-plan.md)。本次只改记录/计划，未修改该任务产品代码或进行新实机。
+详见核验记录和后续计划。本次只改记录/计划，未修改该任务产品代码或进行新实机。
 
 ## 2026-11-06 板厚 validation 回执（离线）
 
@@ -224,7 +224,7 @@ Python 归一化：缺字段、非对象、未知 `status`/`source`、context �
 
 ## 2026-11-07 DEV-074 反馈对照（离线）
 
-0.17.4 四份外部 Creo 10 报告与当前代码已逐项对照。已有正证据、此次离线增量和未完成边界见 [MAPPING](../validation/feedback-0.17.4-2026-11-07/MAPPING.md) 与 [接手清单](../development/DEV-074-HANDOFF.md)。本轮未连接 Creo；不以离线编译/单元测试关闭原生几何或保存重载验收，不改变历史证据结论。
+0.17.4 四份外部 Creo 10 报告与当前代码已逐项对照。已有正证据、此次离线增量和未完成边界见 MAPPING 与 [接手清单](../development/DEV-074-HANDOFF.md)。本轮未连接 Creo；不以离线编译/单元测试关闭原生几何或保存重载验收，不改变历史证据结论。
 
 ## 2026-11-07 H01 非零 origin 跨轴 resize 修复（Creo 12.4.0.0 实机）
 
@@ -236,4 +236,4 @@ Python 归一化：缺字段、非对象、未知 `status`/`source`、context �
 
 验证：`bridge.py build` 退出 0（worker `71EE9AD4…`）；`tests.unit.test_native_planar_wall` 53 项 OK（新增 `OriginCrossingResizeTest` 3 项）；`tools/test_planar_wall_origin_resize.py` 离线通过；`test_adoption_planar_wall.py` 与 `test_first_wall_origin.py` 离线通过；`ruff check`/`format --check` 通过。
 
-未验证：字面"会话擦除后重载"（erase 工具拒绝受管模型、重新 adopt 被拒 `managed_output`/`source_origin_mismatch`，本轮以 native save（保存+重载+校验）后再 resize 与跨 job resize 覆盖）；`test_adoption_planar_wall.py --live` 77 项本轮两次被其它客户端的 `session_status` 占用通道打断，未取得完整通过；Creo 9/10 实机、WorkBuddy 黑盒、XZ/YZ 负厚度方向、旋转 frame 与带子特征拒绝路径未重跑。证据：[SUMMARY](../validation/FEAT-058-H01-2026-11-07/SUMMARY.md)。
+未验证：字面"会话擦除后重载"（erase 工具拒绝受管模型、重新 adopt 被拒 `managed_output`/`source_origin_mismatch`，本轮以 native save（保存+重载+校验）后再 resize 与跨 job resize 覆盖）；`test_adoption_planar_wall.py --live` 77 项本轮两次被其它客户端的 `session_status` 占用通道打断，未取得完整通过；Creo 9/10 实机、WorkBuddy 黑盒、XZ/YZ 负厚度方向、旋转 frame 与带子特征拒绝路径未重跑。证据：SUMMARY。

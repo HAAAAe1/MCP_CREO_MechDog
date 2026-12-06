@@ -1352,6 +1352,70 @@ static bool bend_line_edge_geometry(const J &curve_ref, double tolerance, J &edg
     return true;
 }
 
+static J sheetmetal_bend_math_receipt(double angle_deg, double radius, double y_factor) {
+    // FEAT-125 (MCP-11): Creo Y-factor relates to K-factor by Y = (pi/2) * K.
+    // Bend allowance BA = theta_rad * (R + K * t); bend deduction BD = 2*(R+t)*tan(theta/2) - BA.
+    constexpr double kPi = 3.14159265358979323846;
+    const double k_factor = y_factor * 2.0 / kPi;
+    const double theta_rad = angle_deg * kPi / 180.0;
+    J math_block = {{"angle_deg", angle_deg},
+                    {"radius_mm", radius},
+                    {"y_factor", y_factor},
+                    {"k_factor", k_factor}};
+    double thickness = 0.0;
+    if (sheetmetal_body_thickness_mm(&thickness) && thickness > 0.0) {
+        const double ba = theta_rad * (radius + k_factor * thickness);
+        const double ossb = (radius + thickness) * std::tan(theta_rad * 0.5);
+        const double bd = 2.0 * ossb - ba;
+        math_block["sheet_thickness_mm"] = thickness;
+        math_block["bend_allowance_mm"] = ba;
+        math_block["outside_setback_mm"] = ossb;
+        math_block["bend_deduction_mm"] = bd;
+    }
+    return math_block;
+}
+
+static J sheetmetal_envelope_delta(const J &before_envelope, const J &after_envelope) {
+    J out = {{"before", before_envelope}, {"after", after_envelope}};
+    if (before_envelope.value("status", "") == "measured" &&
+        after_envelope.value("status", "") == "measured") {
+        J growth = J::object();
+        J grown_axes = J::array();
+        J shrunk_axes = J::array();
+        const char *axes[] = {"x", "y", "z"};
+        double fold_vec[3] = {0.0, 0.0, 0.0};
+        for (int axis = 0; axis < 3; ++axis) {
+            const double dmin = after_envelope.at("min")[axis].get<double>() -
+                                before_envelope.at("min")[axis].get<double>();
+            const double dmax = after_envelope.at("max")[axis].get<double>() -
+                                before_envelope.at("max")[axis].get<double>();
+            growth[axes[axis]] = {{"min", dmin}, {"max", dmax}};
+            if (dmax > 0.05) {
+                grown_axes.push_back(std::string("+") + axes[axis]);
+                fold_vec[axis] += dmax;
+            }
+            if (dmin < -0.05) {
+                grown_axes.push_back(std::string("-") + axes[axis]);
+                fold_vec[axis] += dmin;
+            }
+            if (dmax < -0.05)
+                shrunk_axes.push_back(std::string("+") + axes[axis]);
+            if (dmin > 0.05)
+                shrunk_axes.push_back(std::string("-") + axes[axis]);
+        }
+        out["growth_mm"] = growth;
+        out["grown_axes"] = grown_axes;
+        out["shrunk_axes"] = shrunk_axes;
+        const double norm = std::sqrt(fold_vec[0] * fold_vec[0] + fold_vec[1] * fold_vec[1] +
+                                      fold_vec[2] * fold_vec[2]);
+        if (norm > 1e-6) {
+            out["fold_direction_world"] =
+                J::array({fold_vec[0] / norm, fold_vec[1] / norm, fold_vec[2] / norm});
+        }
+    }
+    return out;
+}
+
 static void generic_sheetmetal_bend(const J &op) {
     // Everything is validated before a feature exists, so an unusable request
     // cannot leave a created-but-wrong bend behind.
@@ -1633,21 +1697,21 @@ static void generic_sheetmetal_bend(const J &op) {
         }
     }
     const J after_envelope = sheetmetal_bend_envelope((ProSolid)board);
-    J envelope = {{"before", before_envelope}, {"after", after_envelope}};
-    if (before_envelope.at("status") == "measured" && after_envelope.at("status") == "measured") {
-        // The growth tells the caller which way the free side moved without a
-        // second inspection: a fold moves material into a new axis and shortens
-        // the folded length.
-        J growth = J::object();
-        const char *axes[] = {"x", "y", "z"};
-        for (int axis = 0; axis < 3; ++axis) {
-            growth[axes[axis]] = {{"min", after_envelope.at("min")[axis].get<double>() -
-                                              before_envelope.at("min")[axis].get<double>()},
-                                  {"max", after_envelope.at("max")[axis].get<double>() -
-                                              before_envelope.at("max")[axis].get<double>()}};
-        }
-        envelope["growth_mm"] = growth;
+    J envelope = sheetmetal_envelope_delta(before_envelope, after_envelope);
+    const J bend_math = sheetmetal_bend_math_receipt(angle, radius, op.value("y_factor", 0.5));
+    const bool dry_run = op.value("dry_run", false);
+    if (dry_run) {
+        log("BEND_DRY_RUN deleting temporary bend feature_id=%d\n", f.id);
+        delete_feature_quiet(f.id);
+        ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
     }
+    J bend_effect = {{"before_bbox_mm", before_envelope},
+                     {"after_bbox_mm", after_envelope},
+                     {"growth_mm", envelope.value("growth_mm", J::object())},
+                     {"grown_axes", envelope.value("grown_axes", J::array())},
+                     {"shrunk_axes", envelope.value("shrunk_axes", J::array())}};
+    if (envelope.contains("fold_direction_world"))
+        bend_effect["fold_direction_world"] = envelope.at("fold_direction_world");
     J bend_receipt = {{"bend_line_type", "curve"},
                       {"curves", bend_curves},
                       {"fixed_side", fixed_side},
@@ -1657,12 +1721,21 @@ static void generic_sheetmetal_bend(const J &op) {
                       {"angle_type", angle_type},
                       {"radius_mm", radius},
                       {"radius_side", radius_side},
+                      {"dry_run", dry_run},
                       {"envelope", envelope},
+                      {"bend_effect", bend_effect},
+                      {"bend_allowance", bend_math},
                       {"side_semantics",
                        "fixed_side / bend_location / direction are the native ProBendSide enum; "
-                       "the SDK does not name the physical side, so compare envelope.growth_mm "
-                       "with the intended fold and flip the value when the growth went to the "
-                       "other side"}};
+                       "compare bend_effect.fold_direction_world and envelope.growth_mm with the "
+                       "intended fold, or probe with dry_run=true before committing"}};
+    if (bend_math.contains("bend_allowance_mm")) {
+        bend_receipt["bend_allowance_mm"] = bend_math.at("bend_allowance_mm");
+        bend_receipt["bend_deduction_mm"] = bend_math.at("bend_deduction_mm");
+        bend_receipt["k_factor"] = bend_math.at("k_factor");
+    }
+    if (dry_run)
+        bend_receipt["feature_deleted_after_probe"] = true;
     if (sketch_feature_id >= 0) {
         bend_receipt["sketch"] = op.at("sketch");
         bend_receipt["sketch_feature_id"] = sketch_feature_id;
@@ -1672,7 +1745,8 @@ static void generic_sheetmetal_bend(const J &op) {
         bend_receipt["surface_id"] = surface_id;
     if (!relief_receipt.is_null())
         bend_receipt["relief"] = relief_receipt;
-    remember(op, f, {{"bend", bend_receipt}});
+    if (!dry_run)
+        remember(op, f, {{"bend", bend_receipt}});
     stage_operation_result({{"op", "sheetmetal_bend"}, {"bend", bend_receipt}});
 }
 // FEAT-119 (gap 5.1): the regular rip (Creo Sheetmetal "Regular Rip",
@@ -3020,8 +3094,35 @@ static void generic_sheetmetal_flange(const J &input_op) {
     integer(fillet, PRO_E_SMT_FILLETS_USE_RAD, PRO_B_TRUE);
     integer(fillet, PRO_E_SMT_FILLETS_SIDE, PRO_BEND_RAD_INSIDE);
     real(fillet, PRO_E_SMT_FILLETS_VALUE, op["radius"]);
-    integer(node(root, PRO_E_SMT_WALL_HEIGHT), PRO_E_SMT_WALL_HEIGHT_TYPE,
-            PRO_SMT_WALL_HEIGHT_NONE);
+    const std::string bend_position = op.value("bend_position", "profile_on_edge");
+    int height_type_code = PRO_SMT_WALL_HEIGHT_NONE;
+    bool uses_bend_pos_offset = false;
+    if (bend_position == "profile_on_edge") {
+        height_type_code = PRO_SMT_WALL_HEIGHT_NONE;
+    } else if (bend_position == "bend_outside") {
+        height_type_code = PRO_BEND_POSITION_BEND_OUTSIDE;
+    } else if (bend_position == "offset_bend_apex") {
+        height_type_code = PRO_BEND_POSITION_OFFSET_BEND_APEX;
+        uses_bend_pos_offset = true;
+    } else if (bend_position == "offset_bend_start") {
+        height_type_code = PRO_BEND_POSITION_OFFSET_BEND_START;
+        uses_bend_pos_offset = true;
+    } else {
+        throw std::runtime_error(
+            "sheetmetal_flange bend_position must be profile_on_edge, bend_outside, "
+            "offset_bend_apex or offset_bend_start; got " +
+            bend_position);
+    }
+    ProElement wall_height = node(root, PRO_E_SMT_WALL_HEIGHT);
+    integer(wall_height, PRO_E_SMT_WALL_HEIGHT_TYPE, height_type_code);
+    if (uses_bend_pos_offset) {
+        if (!op.contains("bend_position_offset_mm") || op.at("bend_position_offset_mm").is_null())
+            throw std::runtime_error("sheetmetal_flange bend_position=" + bend_position +
+                                     " requires bend_position_offset_mm");
+        real(wall_height, PRO_E_SMT_WALL_HEIGHT_VALUE,
+             op.at("bend_position_offset_mm").get<double>());
+    }
+    log("FLANGE_BEND_POSITION mode=%s code=%d\n", bend_position.c_str(), height_type_code);
     const bool flip_thickness = op.value("flip_thickness", false);
     integer(root, PRO_E_SMT_WALL_THICKNESS_FLIP, flip_thickness ? PRO_B_TRUE : PRO_B_FALSE);
     log("FLANGE_THICKNESS_FLIP requested=%d\n", flip_thickness ? 1 : 0);
@@ -3164,6 +3265,21 @@ static void generic_sheetmetal_flange(const J &input_op) {
                                {"side2_depth_type", PRO_WALL_LEN_TYPE_BLIND}};
     extra["bend_side"] = sec_flip == PRO_B_TRUE ? "outward" : "inward";
     extra["sec_flip_element"] = sec_flip;
+    extra["bend_position"] = bend_position;
+    if (uses_bend_pos_offset)
+        extra["bend_position_offset_mm"] = op.at("bend_position_offset_mm").get<double>();
+    extra["flange_depth_semantics"] = "total_depth_from_outer_face";
+    extra["envelope"] = sheetmetal_envelope_delta(before_envelope, after_envelope);
+    if (!profile_candidate) {
+        J fmath = sheetmetal_bend_math_receipt(
+            op["angle"].get<double>(), op["radius"].get<double>(), op.value("y_factor", 0.5));
+        extra["bend_allowance"] = fmath;
+        if (fmath.contains("bend_allowance_mm")) {
+            extra["bend_allowance_mm"] = fmath.at("bend_allowance_mm");
+            extra["bend_deduction_mm"] = fmath.at("bend_deduction_mm");
+            extra["k_factor"] = fmath.at("k_factor");
+        }
+    }
     if (flip_thickness)
         extra["flip_thickness"] = true;
     extra["flip_input"] = op.value("flip", false);

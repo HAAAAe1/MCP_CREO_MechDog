@@ -1,6 +1,6 @@
 # 未知作业与受控模型恢复
 
-当前版本0.3.5已补齐恢复MCP空值/省略契约、畸形ID精确错误及stale诊断，BUG-055的核心WorkBuddy验收见[记录](validation/BUG-055-WorkBuddy-acceptance-2026-10-17.md)。客户端不能保真发送null时省略该字段；M2终态因BUG-056通道掉线未取得，禁止自动清保护或重放。FEAT-018完整范围仍验收中，BUG-001按用户决定关闭。本机开发只使用指向E盘的MCP_CREO_MechDog_dev，部署身份按公开启动指纹核对。
+当前版本0.3.5已补齐恢复MCP空值/省略契约、畸形ID精确错误及stale诊断，BUG-055的核心WorkBuddy验收见记录。客户端不能保真发送null时省略该字段；M2终态因BUG-056通道掉线未取得，禁止自动清保护或重放。FEAT-018完整范围仍验收中，BUG-001按用户决定关闭。本机开发只使用指向E盘的MCP_CREO_MechDog_dev，部署身份按公开启动指纹核对。
 
 适用于0.3.4提供的 `creo_reconcile_model`；历史公开0.3.3没有该工具。通过 `creo_capabilities` 确认实际部署，更新源码后构建执行器并重新连接 MCP，不能仅凭磁盘上的版本说明判断客户端已经加载新工具。
 
@@ -22,7 +22,7 @@
 
 - **保留一切原状**：原 `job_id`/`model_id`、失败恢复作业、inspect 返回与全部诊断（job 结果、native 日志、evidence）都保留；不要重交原计划、删 reservation、手工清保护或按消息文本解除 unknown。
 - **重新 inspect 后再选择**：处置前先重新 `creo_reconcile_model(mode="inspect")`，按本次返回的各动作 `available/reason` 与 10 分钟有效的 `evidence_token` 选择动作；`live:true` 实时预检同样须先满足会话核对条件，会话条件变化会使旧证据失效，以最新 inspect 为准。
-- **accept 两动作已在健康会话闭环**：accept_saved/accept_live 在健康会话各 3/3 实机通过（[BUG-078 根因记录](validation/BUG078-ROOT-CAUSE-2026-10-22.md)）；若仍遇 Backup -1，保留现场与诊断转 BUG-078，不自行用延迟、重试或替换保存路径规避。
+- **accept 两动作已在健康会话闭环**：accept_saved/accept_live 在健康会话各 3/3 实机通过（BUG-078 根因记录）；若仍遇 Backup -1，保留现场与诊断转 BUG-078，不自行用延迟、重试或替换保存路径规避。
 - **三个历史挂起模型**（`de6f0bb5…`/`bebe7e2b…`/`57294ff8…`）live 已缺失、仅 `restore_baseline` 可用：绝不自动 apply 或清保护，等待操作者明确选择后执行，原始异常历史保留。
 
 ## 会话健康证据（session_health，BUG-078）

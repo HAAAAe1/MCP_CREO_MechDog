@@ -62,6 +62,25 @@ import re
 from typing import Any
 
 GEOMETRY_SELECTOR_KIND = "geometry_selector"
+EDGE_FILTER_KIND = "edge_filter"
+EDGE_FILTER_CURVE_TYPES = ("arc", "circle", "line", "any")
+_EDGE_FILTER_KEYS = frozenset(
+    {
+        "kind",
+        "curve_type",
+        "circle_radius_mm",
+        "radius_mm",
+        "radius_range_mm",
+        "length_range_mm",
+        "x_range_mm",
+        "y_range_mm",
+        "z_range_mm",
+        "on_face",
+        "adjacent_surface_ids",
+        "expected_count",
+        "tolerance_mm",
+    }
+)
 SELECTOR_TARGETS = ("edge", "surface")
 COORDINATE_SPACES = ("model", "assembly")
 MAX_TOLERANCE_MM = 1000.0
@@ -124,6 +143,118 @@ DESCRIPTION = (
 
 def is_geometry_selector(value: Any) -> bool:
     return isinstance(value, dict) and value.get("kind") == GEOMETRY_SELECTOR_KIND
+
+
+def is_edge_filter(value: Any) -> bool:
+    return isinstance(value, dict) and value.get("kind") == EDGE_FILTER_KIND
+
+
+def _range_pair(value: Any, path: str, *, require_nonnegative: bool = False) -> list[float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise ValueError(f"{path} must be [min_mm, max_mm]")
+    low = _number(value[0], f"{path}[0]")
+    high = _number(value[1], f"{path}[1]")
+    if require_nonnegative and low < 0:
+        raise ValueError(f"{path}[0] must be nonnegative")
+    if low > high:
+        raise ValueError(f"{path} requires min_mm <= max_mm; got [{low}, {high}]")
+    return [low, high]
+
+
+def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any]:
+    """FEAT-125 (MCP-4): validate a batch geometric edge filter for round/chamfer."""
+    if not isinstance(value, dict) or value.get("kind") != EDGE_FILTER_KIND:
+        raise ValueError(f"{path} must be a dict with kind='edge_filter'")
+    unknown = sorted(set(value) - _EDGE_FILTER_KEYS)
+    if unknown:
+        raise ValueError(f"{path}: unknown edge_filter field(s) {unknown}")
+    normalized: dict[str, Any] = {"kind": EDGE_FILTER_KIND}
+    tol = _number(value.get("tolerance_mm", 0.05), f"{path}.tolerance_mm")
+    if tol <= 0 or tol > MAX_TOLERANCE_MM:
+        raise ValueError(
+            f"{path}.tolerance_mm must be greater than 0 and at most {MAX_TOLERANCE_MM} mm"
+        )
+    normalized["tolerance_mm"] = tol
+    has_criterion = False
+
+    if "curve_type" in value:
+        ct = value["curve_type"]
+        if ct not in EDGE_FILTER_CURVE_TYPES:
+            raise ValueError(
+                f"{path}.curve_type must be one of {list(EDGE_FILTER_CURVE_TYPES)}; got {ct!r}"
+            )
+        normalized["curve_type"] = ct
+        has_criterion = True
+
+    if "radius_mm" in value and "circle_radius_mm" in value:
+        raise ValueError(f"{path}: provide either radius_mm or circle_radius_mm, not both")
+    raw_radii = value.get("circle_radius_mm", value.get("radius_mm"))
+    if raw_radii is not None:
+        if isinstance(raw_radii, (list, tuple)):
+            if not raw_radii or len(raw_radii) > 16:
+                raise ValueError(f"{path}.circle_radius_mm must list 1..16 positive radii")
+            radii = [_number(r, f"{path}.circle_radius_mm[{i}]") for i, r in enumerate(raw_radii)]
+        else:
+            radii = [_number(raw_radii, f"{path}.circle_radius_mm")]
+        if any(r <= 0 for r in radii):
+            raise ValueError(f"{path}.circle_radius_mm radii must be greater than 0")
+        normalized["circle_radius_mm"] = radii
+        has_criterion = True
+
+    if "radius_range_mm" in value:
+        normalized["radius_range_mm"] = _range_pair(
+            value["radius_range_mm"], f"{path}.radius_range_mm", require_nonnegative=True
+        )
+        has_criterion = True
+
+    for key in ("length_range_mm", "x_range_mm", "y_range_mm", "z_range_mm"):
+        if key in value:
+            normalized[key] = _range_pair(
+                value[key], f"{path}.{key}", require_nonnegative=(key == "length_range_mm")
+            )
+            has_criterion = True
+
+    if "on_face" in value:
+        face = value["on_face"]
+        if (
+            not isinstance(face, dict)
+            or set(face) != {"kind", "id"}
+            or face["kind"] != "surface"
+            or type(face["id"]) is not int
+            or not 0 <= face["id"] < 2**31
+        ):
+            raise ValueError(
+                f"{path}.on_face requires {{kind:'surface',id:N}} from current inspection"
+            )
+        normalized["on_face"] = {"kind": "surface", "id": face["id"]}
+        has_criterion = True
+
+    if "adjacent_surface_ids" in value:
+        sids = value["adjacent_surface_ids"]
+        if (
+            not isinstance(sids, (list, tuple))
+            or not 1 <= len(sids) <= 64
+            or any(type(s) is not int or not 0 <= s < 2**31 for s in sids)
+        ):
+            raise ValueError(
+                f"{path}.adjacent_surface_ids must be a list of 1..64 nonnegative surface IDs"
+            )
+        normalized["adjacent_surface_ids"] = list(sids)
+        has_criterion = True
+
+    if "expected_count" in value:
+        ec = value["expected_count"]
+        if isinstance(ec, bool) or type(ec) is not int or not 1 <= ec <= 200:
+            raise ValueError(f"{path}.expected_count must be an integer between 1 and 200")
+        normalized["expected_count"] = ec
+
+    if not has_criterion:
+        raise ValueError(
+            f"{path} requires at least one filter criterion (curve_type, circle_radius_mm, "
+            "radius_range_mm, length_range_mm, x_range_mm/y_range_mm/z_range_mm, on_face, "
+            "or adjacent_surface_ids)"
+        )
+    return normalized
 
 
 def _number(value: Any, path: str) -> float:
@@ -490,6 +621,9 @@ def _op_of(path: str) -> str:
 
 
 def _validate_edge_reference(edge: Any, where: str) -> None:
+    if is_edge_filter(edge):
+        validate_edge_filter(edge, where)
+        return
     if is_geometry_selector(edge):
         _reject_coaxial_anchor(edge, where)
         normalized = validate_geometry_selector(edge, where)
@@ -502,7 +636,8 @@ def _validate_edge_reference(edge: Any, where: str) -> None:
     if edge is None or (isinstance(edge, dict) and not edge):
         raise ValueError(
             f"{where} is empty; name the edge either with an edge selector "
-            "({kind:'geometry_selector',target:'edge',...}) or with an explicit edge reference"
+            "({kind:'geometry_selector',target:'edge',...}), an edge filter "
+            "({kind:'edge_filter',...}), or an explicit edge reference"
         )
 
 

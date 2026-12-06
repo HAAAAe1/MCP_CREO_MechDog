@@ -7,7 +7,7 @@
 
 - 目标版本：0.38.0（MINOR）
 
-来源：[0.35.8 反馈原件 §3.1、§7](../validation/feedback-0.35.8-2026-11-23/originals/linear-pattern-leader-and-through-all-scope.md)。关联 [BUG-150](BUG-150.md) 与 [DEV-081](DEV-081.md)（F08 切除作用域）。
+来源：0.35.8 反馈原件 §3.1、§7。关联 [BUG-150](BUG-150.md) 与 [DEV-081](DEV-081.md)（F08 切除作用域）。
 
 ## 问题与目标
 
