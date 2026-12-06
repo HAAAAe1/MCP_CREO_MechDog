@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.60.0**（2026-12-06 MINOR，公开工具 120，内置种子 12 枚）。交付 [BUG-242](work-items/BUG-242.md) 的含弧坐标轮廓刚体求解与显式重定圆心、共点弧输入诊断、插值样条标注提示与有界自动标注，[FEAT-122](work-items/FEAT-122.md) 的可恢复模型归档，以及 [FEAT-023](work-items/FEAT-023.md)/[BUG-236](work-items/BUG-236.md) 的位姿分页与 `creo_get_job(detail="poll")` 轻量轮询。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
+最新正式版 **0.60.1**（2026-12-06 PATCH，公开工具 120，内置种子 12 枚）。交付 [BUG-244](work-items/BUG-244.md) 的多弧刚体求解去多余 `ProSectionAutodim`、`auto` 含弧坐标求解与挂死会话强制拉起，以及 [BUG-245](work-items/BUG-245.md) 的多特征链式镜像、同计划圆角/倒角镜像展开、圆孔接缝点圆柱接缝边过滤与装配 `component_bounds`/`component_cylindrical_axes` 分段分页；同步登记 [FEAT-123](work-items/FEAT-123.md) 与 [FEAT-124](work-items/FEAT-124.md) 待规划。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 [历史时间线](archive/BACKLOG_TIMELINE_2026.md)。
 
 ## 使用与计数
 
@@ -77,8 +77,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [BUG-245](work-items/BUG-245.md) | P1 | 已有修复但待验收 | 未排期 | `adapt_feature_mirrors` 支持链式引用多特征镜像标签、同计划 `geometry_selector` 圆角/倒角镜像（先拉伸后修饰）及不可展开实体特征提交前报错；`geometry_selectors.cpp` 过滤圆孔接缝顶点处的内部圆柱接缝边并补充 `full_circle` 提示；`model_queries.py` 开放 `component_bounds`/`component_cylindrical_axes` 分页 section；Creo 10 实机 `tools/test_bug245_hexapod_fixes.py` 与全量 `dev_check` 通过，待发版与 WorkBuddy 黑盒验收。 |
-| [BUG-244](work-items/BUG-244.md) | P1 | 已有修复但待验收 | 未排期 | `ProSectionSolveRigid` 前置采样并移除导致 Creo 10 崩溃的多余 `ProSectionAutodim`、`profile_dimensioning_choice` 在 `auto` 下纳入 `arc` 消除 `5.025->5.030` 舍入、挂死会话下 `force_new_session` 支持 `connection_failed`/`probe_timeout`；Creo 10 实机 `tools/test_bug244_gripper_fixes.py` 与全量 `dev_check` 通过，待发版与 WorkBuddy 黑盒验收。 |
+| [BUG-245](work-items/BUG-245.md) | P1 | 已有修复但待验收 | 0.60.1 | `adapt_feature_mirrors` 支持链式引用多特征镜像标签、同计划 `geometry_selector` 圆角/倒角镜像（先拉伸后修饰）及不可展开实体特征提交前报错；`geometry_selectors.cpp` 过滤圆孔接缝顶点处的内部圆柱接缝边并补充 `full_circle` 提示；`model_queries.py` 开放 `component_bounds`/`component_cylindrical_axes` 分页 section；Creo 10 实机 `tools/test_bug245_hexapod_fixes.py` 与全量 `dev_check` 通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-244](work-items/BUG-244.md) | P1 | 已有修复但待验收 | 0.60.1 | `ProSectionSolveRigid` 前置采样并移除导致 Creo 10 崩溃的多余 `ProSectionAutodim`、`profile_dimensioning_choice` 在 `auto` 下纳入 `arc` 消除 `5.025->5.030` 舍入、挂死会话下 `force_new_session` 支持 `connection_failed`/`probe_timeout`；Creo 10 实机 `tools/test_bug244_gripper_fixes.py` 与全量 `dev_check` 通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-237](work-items/BUG-237.md) | P1 | 已有修复但待验收 | 0.57.0 | 实体 `loft` 放开任意平行截面（XY/YZ/XZ/自定义平行面）且沿法向单调、原生闭合/零面积预检与面板主动取消、包围盒与侧边顶点对应防扭曲后验（`LOFT_TWIST_DETECTED`）；Creo 10 YZ 实机放样（`37333.33 mm³`、`crossed=0`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-238](work-items/BUG-238.md) | P1 | 已有修复但待验收 | 0.57.0 | `plan_file` 对象包装报 `PLAN_FILE_NOT_ARRAY` 且入口转 `ToolError`、再生失败拼接特征名与原因、`feature_state` 默认 `include_dependencies=true`、`inspect_model(section="features", label=...)`、亚微米圆弧焊接与 panel 多曲线预检；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-239](work-items/BUG-239.md) | P2 | 已有修复但待验收 | 0.57.0 | 原生质量属性 `PRO_MP_DENS_DEFAULT` 失败回退 `ProSolidMassPropertyGet` 并输出完整 `inertia` 张量（`about_cg`/`about_csys`/`principal_moments`/`principal_axes`）；`sweep` 截面坐标系文档化与求解顶点偏差校验（`SWEEP_PROFILE_DEVIATION`）；Creo 10 实机立方体惯性张量（`16.6667 g·mm²`）与 `+Y` 扫描通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |

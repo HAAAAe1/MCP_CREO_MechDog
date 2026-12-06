@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.60.0
+# MCP_CREO_MechDog 0.60.1
 
-![version](https://img.shields.io/badge/version-0.60.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.60.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.60.0**（2026-12-06 MINOR，公开工具 120，内置种子 12 枚）。本版交付含弧坐标轮廓的刚体求解与显式重定圆心、插值样条标注提示与有界自动标注、可恢复的托管模型归档，以及位姿分页与 `creo_get_job(detail="poll")` 轻量轮询。[BUG-242](docs/work-items/BUG-242.md) · [FEAT-122](docs/work-items/FEAT-122.md) · [FEAT-023](docs/work-items/FEAT-023.md) · [BUG-236](docs/work-items/BUG-236.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.60.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.0)
+当前正式版 **0.60.1**（2026-12-06 PATCH，公开工具 120，内置种子 12 枚）。本版交付含弧草图刚体求解去多余自动标注、默认 `auto` 含弧走坐标求解与挂死会话强制拉起，以及多特征链式镜像、同计划圆角/倒角镜像展开、圆孔接缝点自动过滤内部圆柱接缝边和装配 `component_bounds`/`component_cylindrical_axes` 分段读取。[BUG-244](docs/work-items/BUG-244.md) · [BUG-245](docs/work-items/BUG-245.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.60.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.1)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
