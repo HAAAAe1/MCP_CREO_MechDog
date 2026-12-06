@@ -323,16 +323,137 @@ def _principal_plane_from_mirror_spec(
     return None
 
 
+_SOLID_MIRROR_UNEXPANDABLE_OPS = frozenset(
+    {
+        "extrude",
+        "revolve",
+        "hole",
+        "round",
+        "chamfer",
+        "shell",
+        "draft",
+        "rib",
+        "sweep",
+        "loft",
+        "boolean_bodies",
+        "axis_pattern",
+        "linear_pattern",
+        "dimension_pattern",
+    }
+)
+
+
+def _reflect_vec3(values: list[Any], mirror_plane: str) -> list[float]:
+    x, y, z = float(values[0]), float(values[1]), float(values[2])
+    if mirror_plane == "YZ":
+        return [-x, y, z]
+    if mirror_plane == "XZ":
+        return [x, -y, z]
+    if mirror_plane == "XY":
+        return [x, y, -z]
+    raise ValueError(f"Unsupported principal mirror plane: {mirror_plane}")
+
+
+def _mirror_geometry_selector(sel: Any, mirror_plane: str) -> dict[str, Any] | None:
+    """Mirror a model-space ``geometry_selector`` across a principal plane.
+
+    Returns ``None`` when the selector is not a ``geometry_selector``, carries a
+    raw topology ID (e.g. ``on_face: {kind: 'surface', id: N}``), or contains no
+    spatial coordinate fields that can be reflected deterministically.
+    """
+    if not isinstance(sel, dict) or sel.get("kind") != "geometry_selector":
+        return None
+    mirrored = copy.deepcopy(sel)
+    reflected_any = False
+
+    for vec_key in ("point_mm", "center_mm", "axis", "normal"):
+        val = mirrored.get(vec_key)
+        if val is not None:
+            if not isinstance(val, list) or len(val) != 3:
+                return None
+            mirrored[vec_key] = _reflect_vec3(val, mirror_plane)
+            reflected_any = True
+
+    for list_key in ("points_mm", "endpoints_mm"):
+        val = mirrored.get(list_key)
+        if val is not None:
+            if not isinstance(val, list) or not val:
+                return None
+            reflected_pts: list[list[float]] = []
+            for pt in val:
+                if not isinstance(pt, list) or len(pt) != 3:
+                    return None
+                reflected_pts.append(_reflect_vec3(pt, mirror_plane))
+            mirrored[list_key] = reflected_pts
+            reflected_any = True
+
+    on_face = mirrored.get("on_face")
+    if on_face is not None:
+        mir_face = _mirror_geometry_selector(on_face, mirror_plane)
+        if mir_face is None:
+            return None
+        mirrored["on_face"] = mir_face
+
+    return mirrored if reflected_any else None
+
+
+def _mirror_round_or_chamfer_op(
+    src_op: dict[str, Any],
+    new_label: str,
+    mirror_plane: str,
+) -> dict[str, Any] | None:
+    """Return a mirrored copy of a ``round``/``chamfer`` op if all references are geometric."""
+    refs = src_op.get("references")
+    if not isinstance(refs, list) or not refs:
+        return None
+    mirrored_refs: list[dict[str, Any]] = []
+    for ref in refs:
+        if not isinstance(ref, dict):
+            return None
+        if "edge" in ref:
+            mir_edge = _mirror_geometry_selector(ref["edge"], mirror_plane)
+            if mir_edge is None:
+                return None
+            mirrored_refs.append({**copy.deepcopy(ref), "edge": mir_edge})
+        elif "surfaces" in ref:
+            surfs = ref["surfaces"]
+            if not isinstance(surfs, list) or len(surfs) != 2:
+                return None
+            mir_surfs = [_mirror_geometry_selector(s, mirror_plane) for s in surfs]
+            if any(s is None for s in mir_surfs):
+                return None
+            mirrored_refs.append({**copy.deepcopy(ref), "surfaces": mir_surfs})
+        else:
+            return None
+
+    mir_op = copy.deepcopy(src_op)
+    mir_op["label"] = new_label
+    mir_op["references"] = mirrored_refs
+
+    for surf_key in ("angle_reference", "reference_surface"):
+        if mir_op.get(surf_key) is not None:
+            mir_surf = _mirror_geometry_selector(mir_op[surf_key], mirror_plane)
+            if mir_surf is None:
+                return None
+            mir_op[surf_key] = mir_surf
+
+    return mir_op
+
+
 def adapt_feature_mirrors(
     operations: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Expand feature-level ``mirror`` ops targeting same-plan extrudes (Feedback 2026-12-03 S4).
+    """Expand feature-level ``mirror`` ops targeting same-plan solid features.
 
     Creo's ``PRO_E_MIRROR_REF_ITEMS`` rejects raw ``PRO_FEATURE`` items, so
-    mirroring an individual solid extrude feature across a principal plane is
-    expanded here into a mirrored sketch + mirrored extrude pair.  References
-    to quilts, ``quilt_feature``, curves or features not defined as extrudes in
-    this plan pass through untouched to native ``generic_mirror``.
+    mirroring same-plan coordinate extrudes and ``geometry_selector``-based
+    ``round``/``chamfer`` features across a principal plane is expanded here
+    into mirrored sketch+extrude pairs and mirrored ``round``/``chamfer`` ops.
+    Multi-reference mirrors record their expanded label group so subsequent
+    chained mirrors referencing that mirror label expand cleanly (BUG-245).
+    References to quilts, ``quilt_feature``, curves or features not defined as
+    solid features in this plan pass through untouched to native
+    ``generic_mirror``.
     """
     if not any(
         isinstance(op, dict)
@@ -351,6 +472,9 @@ def adapt_feature_mirrors(
     }
     sketches_by_label: dict[str, dict[str, Any]] = {}
     extrudes_by_label: dict[str, dict[str, Any]] = {}
+    edge_ops_by_label: dict[str, dict[str, Any]] = {}
+    same_plan_ops_by_label: dict[str, str] = {}
+    mirror_groups: dict[str, list[str]] = {}
     datum_planes: dict[str, dict[str, Any]] = {}
     out: list[dict[str, Any]] = []
     adaptations: list[dict[str, Any]] = []
@@ -360,86 +484,191 @@ def adapt_feature_mirrors(
             out.append(op)
             continue
         kind = op.get("op")
-        if kind == "sketch" and isinstance(op.get("label"), str):
-            sketches_by_label[op["label"]] = op
+        label = op.get("label")
+        if isinstance(label, str) and isinstance(kind, str) and kind != "mirror":
+            same_plan_ops_by_label[label] = kind
+        if kind == "sketch" and isinstance(label, str):
+            sketches_by_label[label] = op
             out.append(op)
             continue
-        if kind == "extrude" and isinstance(op.get("label"), str):
-            extrudes_by_label[op["label"]] = op
+        if kind == "extrude" and isinstance(label, str):
+            extrudes_by_label[label] = op
             out.append(op)
             continue
-        if kind == "datum_plane" and isinstance(op.get("label"), str):
-            datum_planes[op["label"]] = op
+        if kind in ("round", "chamfer") and isinstance(label, str):
+            edge_ops_by_label[label] = op
+            out.append(op)
+            continue
+        if kind == "datum_plane" and isinstance(label, str):
+            datum_planes[label] = op
             out.append(op)
             continue
         if kind == "mirror":
-            refs = op.get("references") or []
-            mirror_plane = _principal_plane_from_mirror_spec(op.get("plane"), datum_planes)
-            if (
-                mirror_plane is not None
-                and refs
-                and all(
+            raw_refs = op.get("references") or []
+            # BUG-245: resolve references to previously expanded multi-feature
+            # mirror labels (e.g. f_n11 -> [f_n11_1, f_n11_2]) before checking
+            # expandability so chained mirrors never leave dangling labels.
+            refs: list[Any] = []
+            seen_feature_labels: set[str] = set()
+            for r in raw_refs:
+                if (
                     isinstance(r, dict)
                     and r.get("kind") == "feature"
                     and isinstance(r.get("label"), str)
-                    and r["label"] in extrudes_by_label
+                    and r["label"] in mirror_groups
+                ):
+                    for sub_label in mirror_groups[r["label"]]:
+                        if sub_label not in seen_feature_labels:
+                            seen_feature_labels.add(sub_label)
+                            refs.append({"kind": "feature", "label": sub_label})
+                else:
+                    if (
+                        isinstance(r, dict)
+                        and r.get("kind") == "feature"
+                        and isinstance(r.get("label"), str)
+                    ):
+                        if r["label"] in seen_feature_labels:
+                            continue
+                        seen_feature_labels.add(r["label"])
+                    refs.append(r)
+
+            mirror_plane = _principal_plane_from_mirror_spec(op.get("plane"), datum_planes)
+            if mirror_plane is not None and refs:
+                all_feature_refs = all(
+                    isinstance(r, dict)
+                    and r.get("kind") == "feature"
+                    and isinstance(r.get("label"), str)
                     for r in refs
                 )
-            ):
-                expanded_ops: list[dict[str, Any]] = []
-                can_expand = True
-                for idx, ref in enumerate(refs):
-                    src_ext = extrudes_by_label[ref["label"]]
-                    src_sk_label = src_ext.get("sketch")
-                    if not isinstance(src_sk_label, str) or src_sk_label not in sketches_by_label:
-                        can_expand = False
-                        break
-                    src_sketch = sketches_by_label[src_sk_label]
-                    sk_plane = src_sketch.get("plane", "XY")
-                    if (
-                        not isinstance(sk_plane, str)
-                        or sk_plane not in ("XY", "XZ", "YZ")
-                        or src_sketch.get("dimensions")
-                        or src_sketch.get("constraints")
-                    ):
-                        can_expand = False
-                        break
-                    flip_offset, flip_dir, flip_u, flip_v = _mirror_mapping(sk_plane, mirror_plane)
-                    base_label = str(op.get("label") or src_ext["label"])
-                    mir_sk_label = _unique_label(src_sk_label, "_mir", used_labels)
-                    if len(refs) == 1:
-                        mir_ext_label = base_label
-                    else:
-                        mir_ext_label = _unique_label(base_label, f"_{idx + 1}", used_labels)
-                    mir_sketch = copy.deepcopy(src_sketch)
-                    mir_sketch["label"] = mir_sk_label
-                    if flip_offset:
-                        mir_sketch["offset"] = -float(src_sketch.get("offset", 0.0))
-                    mir_sketch["entities"] = _mirrored_entities(src_sketch, flip_u, flip_v)
-                    mir_ext = copy.deepcopy(src_ext)
-                    mir_ext["label"] = mir_ext_label
-                    mir_ext["sketch"] = mir_sk_label
-                    if flip_dir:
-                        mir_ext["direction"] = _flip_direction(src_ext.get("direction", "positive"))
-                    sketches_by_label[mir_sk_label] = mir_sketch
-                    extrudes_by_label[mir_ext_label] = mir_ext
-                    expanded_ops.append(mir_sketch)
-                    expanded_ops.append(mir_ext)
-                    adaptations.append(
-                        {
-                            "mirror_label": op.get("label"),
-                            "mirror_plane": mirror_plane,
-                            "source_feature": ref["label"],
-                            "source_sketch": src_sk_label,
-                            "mirrored_sketch": mir_sk_label,
-                            "mirrored_extrude": mir_ext_label,
-                            "flipped_offset": flip_offset,
-                            "flipped_direction": flip_dir,
-                        }
+                has_same_plan_solid = any(
+                    isinstance(r, dict)
+                    and r.get("kind") == "feature"
+                    and isinstance(r.get("label"), str)
+                    and (
+                        r["label"] in extrudes_by_label
+                        or r["label"] in edge_ops_by_label
+                        or same_plan_ops_by_label.get(r["label"]) in _SOLID_MIRROR_UNEXPANDABLE_OPS
                     )
-                if can_expand:
-                    out.extend(expanded_ops)
+                    for r in refs
+                )
+                if all_feature_refs and has_same_plan_solid:
+                    expanded_extrudes: list[dict[str, Any]] = []
+                    expanded_dressups: list[dict[str, Any]] = []
+                    new_adaptations: list[dict[str, Any]] = []
+                    generated_labels: list[str] = []
+                    base_label = str(op.get("label") or refs[0]["label"])
+
+                    for idx, ref in enumerate(refs):
+                        ref_label = ref["label"]
+                        if len(refs) == 1:
+                            target_label = base_label
+                        else:
+                            target_label = _unique_label(base_label, f"_{idx + 1}", used_labels)
+
+                        if ref_label in extrudes_by_label:
+                            src_ext = extrudes_by_label[ref_label]
+                            src_sk_label = src_ext.get("sketch")
+                            if (
+                                not isinstance(src_sk_label, str)
+                                or src_sk_label not in sketches_by_label
+                            ):
+                                raise ValueError(
+                                    f"mirror '{base_label}' cannot expand extrude '{ref_label}': "
+                                    f"source sketch '{src_sk_label}' is not defined in the same plan"
+                                )
+                            src_sketch = sketches_by_label[src_sk_label]
+                            sk_plane = src_sketch.get("plane", "XY")
+                            if (
+                                not isinstance(sk_plane, str)
+                                or sk_plane not in ("XY", "XZ", "YZ")
+                                or src_sketch.get("dimensions")
+                                or src_sketch.get("constraints")
+                            ):
+                                raise ValueError(
+                                    f"mirror '{base_label}' cannot expand extrude '{ref_label}': "
+                                    f"source sketch '{src_sk_label}' must be an unconstrained "
+                                    "coordinate sketch on principal plane XY, XZ, or YZ"
+                                )
+                            flip_offset, flip_dir, flip_u, flip_v = _mirror_mapping(
+                                sk_plane, mirror_plane
+                            )
+                            mir_sk_label = _unique_label(src_sk_label, "_mir", used_labels)
+                            mir_sketch = copy.deepcopy(src_sketch)
+                            mir_sketch["label"] = mir_sk_label
+                            if flip_offset:
+                                mir_sketch["offset"] = -float(src_sketch.get("offset", 0.0))
+                            mir_sketch["entities"] = _mirrored_entities(src_sketch, flip_u, flip_v)
+                            mir_ext = copy.deepcopy(src_ext)
+                            mir_ext["label"] = target_label
+                            mir_ext["sketch"] = mir_sk_label
+                            if flip_dir:
+                                mir_ext["direction"] = _flip_direction(
+                                    src_ext.get("direction", "positive")
+                                )
+                            sketches_by_label[mir_sk_label] = mir_sketch
+                            extrudes_by_label[target_label] = mir_ext
+                            same_plan_ops_by_label[target_label] = "extrude"
+                            expanded_extrudes.append(mir_sketch)
+                            expanded_extrudes.append(mir_ext)
+                            generated_labels.append(target_label)
+                            new_adaptations.append(
+                                {
+                                    "mirror_label": op.get("label"),
+                                    "mirror_plane": mirror_plane,
+                                    "source_feature": ref_label,
+                                    "source_sketch": src_sk_label,
+                                    "mirrored_sketch": mir_sk_label,
+                                    "mirrored_extrude": target_label,
+                                    "flipped_offset": flip_offset,
+                                    "flipped_direction": flip_dir,
+                                }
+                            )
+                        elif ref_label in edge_ops_by_label:
+                            src_edge_op = edge_ops_by_label[ref_label]
+                            mir_edge_op = _mirror_round_or_chamfer_op(
+                                src_edge_op, target_label, mirror_plane
+                            )
+                            if mir_edge_op is None:
+                                raise ValueError(
+                                    f"mirror '{base_label}' cannot expand {src_edge_op.get('op')} "
+                                    f"feature '{ref_label}' across {mirror_plane}: all references "
+                                    "(and optional chamfer surface refs) must be model-space "
+                                    "geometry_selector objects without raw topology IDs"
+                                )
+                            edge_ops_by_label[target_label] = mir_edge_op
+                            same_plan_ops_by_label[target_label] = str(src_edge_op.get("op"))
+                            expanded_dressups.append(mir_edge_op)
+                            generated_labels.append(target_label)
+                            new_adaptations.append(
+                                {
+                                    "mirror_label": op.get("label"),
+                                    "mirror_plane": mirror_plane,
+                                    "source_feature": ref_label,
+                                    "source_op": src_edge_op.get("op"),
+                                    "mirrored_feature": target_label,
+                                }
+                            )
+                        else:
+                            ref_op_kind = same_plan_ops_by_label.get(ref_label, "unknown")
+                            raise ValueError(
+                                f"mirror '{base_label}' cannot expand feature '{ref_label}' "
+                                f"(op='{ref_op_kind}') across {mirror_plane}: Creo ProMirror "
+                                "forbids raw solid PRO_FEATURE references; mirror_adaptation "
+                                "supports same-plan coordinate extrudes and geometry_selector "
+                                "round/chamfer features. Split unsupported features into "
+                                "explicit mirrored operations or use whole-part mirror "
+                                "({kind:'part'})"
+                            )
+
+                    if isinstance(label, str):
+                        mirror_groups[label] = generated_labels
+                    out.extend(expanded_extrudes)
+                    out.extend(expanded_dressups)
+                    adaptations.extend(new_adaptations)
                     continue
+
+            if refs != raw_refs:
+                op = {**op, "references": refs}
         out.append(op)
 
     return out, adaptations

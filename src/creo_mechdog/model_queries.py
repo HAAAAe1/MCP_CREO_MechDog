@@ -37,6 +37,8 @@ SECTIONS = (
     "parameters",
     "aliases",
     "components",
+    "component_bounds",
+    "component_cylindrical_axes",
     "feature_geometry",
     "sketch_dimensions",
     "sheets",
@@ -450,7 +452,8 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
             if key in component_bounds
         }
         summary["component_bounds"]["items_hint"] = (
-            "detail='full' returns one bounding_box_mm per component occurrence"
+            "detail='full' (or section='component_bounds') returns one bounding_box_mm "
+            "per component occurrence"
         )
     # FEAT-120 range 2: world-space cylinder axes in the full inspection; the
     # summary keeps only counts so a 46-instance assembly stays inside budget.
@@ -462,8 +465,8 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
             if key in component_axes
         }
         summary["component_cylindrical_axes"]["items_hint"] = (
-            "detail='full' returns surface_id, radius_mm, axis_world, origin_mm and span_mm "
-            "per cylinder face"
+            "detail='full' (or section='component_cylindrical_axes') returns surface_id, "
+            "radius_mm, axis_world, origin_mm and span_mm per cylinder face"
         )
     merged = None if is_assembly else _merged_topology_counts(state)
     if merged is not None:
@@ -680,6 +683,11 @@ def section_records(model: dict[str, Any], section: str) -> list[Any] | None:
             "sketch_dimensions": "sketch_dimensions",
         }[section]
         return [{"feature_id": f["id"], **entry} for f in features for entry in f.get(field, [])]
+    if section in ("component_bounds", "component_cylindrical_axes"):
+        block = state.get(section)
+        if isinstance(block, dict) and isinstance(block.get("items"), list):
+            return block["items"]
+        return None
     values = state.get(section)
     if not isinstance(values, list):
         return None

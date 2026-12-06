@@ -727,18 +727,114 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
     // construction. Two distinct circles that both fit inside the tolerance are
     // still separable, so they keep the generic advice.
     const double same_circle_epsilon = 1e-6;
-    bool same_circle = !nearest && all_matches_are_arcs && matched_centers.size() > 1 &&
-                       matched_centers.size() == matches.size();
-    for (size_t i = 1; same_circle && i < matched_centers.size(); ++i) {
-        same_circle =
-            fabs(matched_radii[i] - matched_radii[0]) <= same_circle_epsilon &&
-            selector_component_error(matched_centers[i], matched_centers[0]) <= same_circle_epsilon;
-        if (same_circle && i < matched_normals.size() &&
-            selector_vector_norm(matched_normals[i]) > 1e-9 &&
-            selector_vector_norm(matched_normals[0]) > 1e-9) {
-            same_circle = fabs(dot(matched_normals[i], matched_normals[0])) >= 1.0 - 1e-6;
+    auto arcs_share_one_circle = [&]() -> bool {
+        if (matched_centers.size() < 2)
+            return false;
+        for (size_t i = 1; i < matched_centers.size(); ++i) {
+            if (fabs(matched_radii[i] - matched_radii[0]) > same_circle_epsilon ||
+                selector_component_error(matched_centers[i], matched_centers[0]) >
+                    same_circle_epsilon)
+                return false;
+            if (i < matched_normals.size() && selector_vector_norm(matched_normals[i]) > 1e-9 &&
+                selector_vector_norm(matched_normals[0]) > 1e-9 &&
+                fabs(dot(matched_normals[i], matched_normals[0])) < 1.0 - 1e-6)
+                return false;
+        }
+        return true;
+    };
+    const bool matched_arcs_same_circle = arcs_share_one_circle();
+    // BUG-245: Creo splits a circular hole rim into two semicircular arcs plus a
+    // vertical cylinder seam edge meeting at the seam vertex (cx, y, cz - r).
+    // When point_mm lands on that seam vertex, filter out the internal cylinder
+    // seam edge (two coaxial half-cylinders of the exact same circle, parallel to
+    // the circle normal) so the rim resolves to the circle cleanly.
+    std::vector<int> filtered_seam_edge_ids;
+    if (!circular && !nearest && selector.contains("point_mm") &&
+        !selector.contains("endpoints_mm") && !all_matches_are_arcs && matched_arcs_same_circle &&
+        selector_vector_norm(matched_normals[0]) > 1e-9) {
+        const V circle_center = matched_centers[0];
+        const double circle_radius = matched_radii[0];
+        const V circle_normal = normalized(matched_normals[0]);
+        const J empty_array = J::array();
+        const J &surfaces_arr = (state.contains("surfaces") && state["surfaces"].is_array())
+                                    ? state["surfaces"]
+                                    : empty_array;
+        const J &edges_arr =
+            (state.contains("edges") && state["edges"].is_array()) ? state["edges"] : empty_array;
+        auto find_surface = [&](int sid) -> const J * {
+            for (const auto &s : surfaces_arr)
+                if (s.value("id", -1) == sid)
+                    return &s;
+            return nullptr;
+        };
+        auto find_edge = [&](int eid) -> const J * {
+            for (const auto &e : edges_arr)
+                if (e.value("id", -1) == eid)
+                    return &e;
+            return nullptr;
+        };
+        auto is_matching_cylinder = [&](const J *surf) -> bool {
+            if (!surf || surf->value("type", -1) != PRO_SRF_CYL || !surf->contains("axis") ||
+                !surf->contains("origin") || !surf->contains("radius"))
+                return false;
+            const double sr = (*surf)["radius"].get<double>() * mm_scale;
+            if (fabs(sr - circle_radius) > 1e-4)
+                return false;
+            const V s_axis = normalized(vec((*surf)["axis"]));
+            if (fabs(dot(s_axis, circle_normal)) < 1.0 - 1e-4)
+                return false;
+            const V s_orig = scale(vec((*surf)["origin"]), mm_scale);
+            return selector_axis_distance(circle_center, s_orig, s_axis) <= 1e-4;
+        };
+        std::vector<int> arc_ids;
+        std::vector<int> seam_ids;
+        bool all_non_arcs_are_seams = true;
+        for (const auto &cand : matched) {
+            const int cid = cand.at("id").get<int>();
+            if (cand.contains("radius_mm")) {
+                arc_ids.push_back(cid);
+                continue;
+            }
+            const J *edge = find_edge(cid);
+            bool is_seam = false;
+            if (edge && edge->contains("start") && edge->contains("end") &&
+                edge->contains("adjacent_surfaces") && (*edge)["adjacent_surfaces"].is_array() &&
+                (*edge)["adjacent_surfaces"].size() == 2 &&
+                (*edge)["adjacent_surfaces"][0].is_number_integer() &&
+                (*edge)["adjacent_surfaces"][1].is_number_integer()) {
+                const int s1_id = (*edge)["adjacent_surfaces"][0].get<int>();
+                const int s2_id = (*edge)["adjacent_surfaces"][1].get<int>();
+                const V p0 = scale(vec((*edge)["start"]), mm_scale);
+                const V p1 = scale(vec((*edge)["end"]), mm_scale);
+                const V seg = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
+                const double seg_len = selector_vector_norm(seg);
+                if (s1_id != s2_id && seg_len > 1e-9 &&
+                    fabs(dot(scale(seg, 1.0 / seg_len), circle_normal)) >= 1.0 - 1e-4 &&
+                    is_matching_cylinder(find_surface(s1_id)) &&
+                    is_matching_cylinder(find_surface(s2_id))) {
+                    is_seam = true;
+                }
+            }
+            if (is_seam) {
+                seam_ids.push_back(cid);
+            } else {
+                all_non_arcs_are_seams = false;
+                break;
+            }
+        }
+        if (all_non_arcs_are_seams && !seam_ids.empty() && arc_ids.size() >= 2) {
+            filtered_seam_edge_ids = seam_ids;
+            matches = arc_ids;
+            std::vector<J> kept;
+            for (const auto &cand : matched)
+                if (cand.contains("radius_mm"))
+                    kept.push_back(cand);
+            matched = std::move(kept);
+            all_matches_are_arcs = true;
         }
     }
+    bool same_circle = !nearest && all_matches_are_arcs && matched_arcs_same_circle &&
+                       matched_centers.size() == matches.size();
     // BUG-176: deterministically pick the smallest arc id of one physical circle
     // when either (a) full_circle:true is requested on a circular edge selector, or
     // (b) point_mm lands on the shared seam/extremum between complementary arcs of
@@ -844,6 +940,8 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                 outcome.diagnostic["full_circle"] = true;
             if (seam_point_hit)
                 outcome.diagnostic["seam_point_resolved"] = true;
+            if (!filtered_seam_edge_ids.empty())
+                outcome.diagnostic["filtered_seam_edge_ids"] = J(filtered_seam_edge_ids);
         }
         return outcome;
     }
@@ -878,6 +976,11 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
             if (first_surface_id >= 0)
                 outcome.error += "; disambiguate with on_face:{kind:'surface',id:" +
                                  std::to_string(first_surface_id) + "} or ambiguity:'nearest'";
+        }
+        if (matched_arcs_same_circle) {
+            outcome.error += "; for a full circular hole/boss edge, use "
+                             "{kind:'geometry_selector',target:'edge',center_mm:[x,y,z],"
+                             "radius_mm:R,axis:[ax,ay,az],tolerance_mm:...,full_circle:true}";
         }
     }
     if (selector.contains("on_face")) {
