@@ -13,6 +13,23 @@
 
 种子包 SHA256 为 `43437572cc026b0daac36f8f65c6e0740e3835404d82a8ed86a0590cee8b6eed`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.0)
 
+### v0.60.0 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-06T00:10:28Z`（北京时间 `2026-12-06T08:10:28+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.0) 为 Release `470759591`，发布于 `2026-12-06T00:10:07Z`（北京时间 `2026-12-06T08:10:07+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `50d8ccbed4df80136b432c7f3a3415f46c1d3970` 解引用为发布时远端 `main` 的提交 `3d9d8e1ba8f447942d4b95ad467b4700aff45fb9`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.60.0`，退出码 0，输出 `four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 API 与 `gh release download` 核对四个附件，逐件重算 SHA256 并比对 API 的大小、digest 与本地发布物。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.60.0-source.zip` | 12,707,851 | `32172a9f9f6c362cfcc7ef40ecf1aa3cd903142431b88441716dfdded495fa97` |
+| `MCP_CREO_MechDog-0.60.0-source.zip.sha256` | 101 | `4317de9c53a6ca25685470da12755bd143972a98d2dc334f92c90887f3f7d6b1` |
+| `MCP_CREO_MechDog-0.60.0-seed-library.zip` | 672,493 | `43437572cc026b0daac36f8f65c6e0740e3835404d82a8ed86a0590cee8b6eed` |
+| `MCP_CREO_MechDog-0.60.0-seed-library.zip.sha256` | 107 | `b20402523f5b1b55a676eb5bedb85a284d5d3c581800c260707d6caa68745bd5` |
+
+使用实际发布源码包在仓库外新建独立 Python 3.12.10 环境，安装 `requirements-dev.txt` 并核实导入来自解压目录。运行 `tools/test_unit.py` 共登记 5121 项，其中 17 项跳过，失败与错误均为 0；分发源码指纹 `96598b4c97cf49651ccf8ae8f44213d3123644bfd913da9ce20d53adadfb2151`（无 Git 元数据）。工作树的 5129 项回归含 6 项跳过。
+
+已复核 [BUG-242](../work-items/BUG-242.md)、[FEAT-122](../work-items/FEAT-122.md)、[FEAT-023](../work-items/FEAT-023.md) 与 [BUG-236](../work-items/BUG-236.md) 的交付内容与本版实际能力相符。Creo 9、Creo 12.4 实机与 WorkBuddy 黑盒仍按工作卡跟踪。
+
 ## v0.59.0（2026-12-05，打包时点）
 
 交付钣金局部折弯与成形加料直接能力（`sheetmetal_flange.auto_relief`、`sheetmetal_bend.height` 自由边直达折边、`sheetmetal_attached_wall` 既有钣金体加料）、监视器支架 TXT 反馈收口、草图三点圆弧与失败诊断、装配级几何审计、mid-plan `save` 拒绝以及 `sheetmetal_flange_profile` 实机解锁。[版本说明](../release-notes/RELEASE_NOTES_0.59.0.md) · [发布记录](../validation/RELEASE-0.59.0.md)
