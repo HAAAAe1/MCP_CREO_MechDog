@@ -2,7 +2,7 @@
 
 类型：功能。优先级：P3。
 
-分类：**已有修复但待验收**。0.47.0 交付 `creo_server_info` 与 `region.closed_chain`；`closed_chain` Creo 10 实机与 4548 项单测通过。 [发布记录](../validation/RELEASE-0.47.0.md)
+分类：**已有修复但待验收**。0.47.0 交付 `creo_server_info` 与 `region.closed_chain`；`closed_chain` Creo 10 实机与 4548 项单测通过。 发布记录
 
 ## 来源与现象
 

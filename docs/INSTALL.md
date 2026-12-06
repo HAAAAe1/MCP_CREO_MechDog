@@ -4,9 +4,9 @@
 
 ## 需要的环境
 
-可使用 Creo 9、10 或 Creo 12。当前开发与发布按本机 Creo 12.4.0.0 的改动范围验收，Creo 10 独立复测不作为项目门槛；Creo 9 与匹配 Toolkit 9 已纳入支持/要求范围，[BUG-033](archive/work-items/BUG-033.md) 编译探测修复已实现。本机无 Creo 9 SDK，Creo 9 实机编译与建模运行时均未验收，支持声明不代表本机测试通过。其他环境收到具体测试反馈后再跟进；具体已测范围与未测项见 [兼容矩阵](COMPATIBILITY.md)。仅做 Python 单元和语言检查的开发环境见 [开发入口](DEVELOPMENT.md)，不必先运行完整 Creo 安装流程。
+可使用 Creo 9、10 或 Creo 12。当前开发与发布按本机 Creo 12.4.0.0 的改动范围验收，Creo 10 独立复测不作为项目门槛；Creo 9 与匹配 Toolkit 9 已纳入支持/要求范围，BUG-033 编译探测修复已实现。本机无 Creo 9 SDK，Creo 9 实机编译与建模运行时均未验收，支持声明不代表本机测试通过。其他环境收到具体测试反馈后再跟进；具体已测范围与未测项见 [兼容矩阵](COMPATIBILITY.md)。仅做 Python 单元和语言检查的开发环境见 [开发入口](DEVELOPMENT.md)，不必先运行完整 Creo 安装流程。
 
-- Windows x64；Creo Parametric 9、10 或 12，使用与目标安装匹配的 SDK。Creo 12.4 已有自动启动、建模、参数编辑和保存重载的成功实机记录；0.2.6 发布时另一次冷启动复测失败，保留原结果见 [发布验收](validation/RELEASE-0.2.6.md)。Creo 9 编译探测已支持，实机编译及运行时未在本机验收。
+- Windows x64；Creo Parametric 9、10 或 12，使用与目标安装匹配的 SDK。Creo 12.4 已有自动启动、建模、参数编辑和保存重载的成功实机记录；0.2.6 发布时另一次冷启动复测失败，保留原结果见 发布验收。Creo 9 编译探测已支持，实机编译及运行时未在本机验收。
 - Python 3.12+ x64；本版安装实测使用 Python 3.12。
 - 与 Creo 安装匹配的 C/C++ Toolkit SDK，包括头文件和 x64 链接库。
 - Creo 公制模板 `Common Files/templates/mmns_part_solid_abs.prt` 和 `mmns_asm_design_abs.asm`。安装器与环境检查都要求这两份文件，即使首次只建零件，也需安装公制装配模板。
@@ -77,7 +77,7 @@ $compilerEnv = @{ INCLUDE = $env:INCLUDE; LIB = $env:LIB; PATH = $env:PATH }
 
 也可在本机 `config.json` 中添加 `"vcvars64_env": {"INCLUDE": "完整头文件目录列表", "LIB": "完整库目录列表", "PATH": "完整工具目录列表"}`，目录间用分号分隔，JSON 路径中的反斜杠写成 `\\`。当前0.3.3只接受恰好这三个键，必须大写、完整、非空；“完整环境”指这三个值中的完整路径列表，不是vcvars的全部变量转储。WindowsSdkDir、WindowsSDKVersion等额外键目前会被拒绝，并未实现忽略或透传。值不能包含引号、百分号、换行或 NUL；使用展开后的绝对路径，不写 `%PATH%`。默认 `null` 使用 vcvars64。显式环境分支不调用或要求 vcvars64 文件，仍运行 compiler_preflight 检查 cl/link、UCRT 与 Windows SDK，`-CheckOnly` 只核对配置和前置文件，不执行编译自检。
 
-外部[Creo10/0.3.3反馈](validation/FEEDBACK-0.3.3-BUILD.md)记录了reg.exe受限时三键环境的官方编译成功正例。额外键兼容和日志展示仍是待核对的后续请求；该外部记录不等于受限机器完整安装或其他SDK均已验收。
+外部Creo10/0.3.3反馈记录了reg.exe受限时三键环境的官方编译成功正例。额外键兼容和日志展示仍是待核对的后续请求；该外部记录不等于受限机器完整安装或其他SDK均已验收。
 
 `-VcVars64Env` 优先于同次提供的 `-VcVars64`；只显式提供 `-VcVars64` 时切回批处理分支并清除持久化环境，`-VcVars64Env $null` 也可恢复自动发现。未提供这两个参数时沿用本机配置。安装会回写选定环境并保留已有额外属性，`-CheckOnly` 不写配置。完整 PATH 必须包含 MSVC、Windows SDK 及必要系统工具；本机受限环境仍需管理员核实，不修改全局策略。
 
@@ -112,7 +112,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -CreoRoot 'C
 
 启动客户端中的 MCP 服务，后台自动复用已有会话或启动配置的 Creo。处理启动时出现的登录、许可及其他模态对话框，然后让 AI：
 
-1. 调用 `creo_capabilities`，确认运行版本与所装 Release 标签一致、工具数与清单符合该版本（0.8.0 为 94 个工具）；核对 `runtime.python_executable`、`runtime.server_entry`、`runtime.code_root` 的实际路径与 `runtime.source_changed_since_startup`，再查看 `families`、`seed_library` 和 `unavailable_operations`。新增接口边界见 [版本说明](release-notes/RELEASE_NOTES_0.8.0.md)。
+1. 调用 `creo_capabilities`，确认运行版本与所装 Release 标签一致、工具数与清单符合该版本（0.8.0 为 94 个工具）；核对 `runtime.python_executable`、`runtime.server_entry`、`runtime.code_root` 的实际路径与 `runtime.source_changed_since_startup`，再查看 `families`、`seed_library` 和 `unavailable_operations`。新增接口边界见 版本说明。
 2. 调用 `creo_check_environment`，确认 SDK、模板和编译器路径正确。
 3. 调用 `creo_startup_status` 等待 `state == "ready"`，再调用 `creo_session_status` 确认 `connected == true`。等待时建模请求明确拒绝，未创建任务。
 4. 提交一个新零件建模计划；只提交一次，使用 `creo_get_job` 查询任务进度。
@@ -178,9 +178,9 @@ Test-Path "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel
 "creo_startup_args": ["-g:no_graphics", "-i:rpc_input"]
 ```
 
-这两项来自 PTC 自带的 `proe_start.bat` 写法；Creo 13.4 的配置库已没有 `win32_gdi` 软件渲染选项，因此在旧显卡驱动会触发 TDR 蓝屏的环境里，无图形启动是当前唯一的项目侧入口。修改 `config.json` 后必须重启 MCP 服务，运行中的进程不重新读取配置。Creo 12.4 实测：`xtop.exe` 命令行出现同名参数、无界面，Toolkit 连接 `toolkit_code=0`；板件建模（拉伸、圆角、通孔、保存重载、预览）成功，`window_activate_code=-8` 只作诊断记录、不再判失败（见 [BUG-126](archive/work-items/BUG-126.md)）。Creo 13.4 未测，失败时不要用连接成功代替建模验收。
+这两项来自 PTC 自带的 `proe_start.bat` 写法；Creo 13.4 的配置库已没有 `win32_gdi` 软件渲染选项，因此在旧显卡驱动会触发 TDR 蓝屏的环境里，无图形启动是当前唯一的项目侧入口。修改 `config.json` 后必须重启 MCP 服务，运行中的进程不重新读取配置。Creo 12.4 实测：`xtop.exe` 命令行出现同名参数、无界面，Toolkit 连接 `toolkit_code=0`；板件建模（拉伸、圆角、通孔、保存重载、预览）成功，`window_activate_code=-8` 只作诊断记录、不再判失败（见 BUG-126）。Creo 13.4 未测，失败时不要用连接成功代替建模验收。
 
-原生状态探针默认以子进程直接启动 `build/creo_worker.exe`。`auto` 模式下探针返回 `-4`（`PRO_TK_E_NOT_FOUND`，Toolkit 找不到会话或读不到注册信息）时，服务可经同一个 Explorer 隐藏启动一次 worker 复核（见 [BUG-127](archive/work-items/BUG-127.md)）。启动协调器的直连与桌面复核共用剩余连接预算。桌面路径不可用、超时或仍返回 `-4` 时保留直连结果，并附 `desktop_retry` 说明。该路径只用于状态探针。
+原生状态探针默认以子进程直接启动 `build/creo_worker.exe`。`auto` 模式下探针返回 `-4`（`PRO_TK_E_NOT_FOUND`，Toolkit 找不到会话或读不到注册信息）时，服务可经同一个 Explorer 隐藏启动一次 worker 复核（见 BUG-127）。启动协调器的直连与桌面复核共用剩余连接预算。桌面路径不可用、超时或仍返回 `-4` 时保留直连结果，并附 `desktop_retry` 说明。该路径只用于状态探针。
 
 同一用户会话、安装和 PSF 的多个服务共享 `%LOCALAPPDATA%/MCP_CREO_MechDog/startup/<目标摘要>/` 下的锁、`state.json` 和 `startup.log`。启动预留先于实际拉起写入；先前结果不确定且当前没有进程时，需要显式调用 `creo_startup_status(retry=true)`。重试会复查实际进程，正在启动或已有 Creo 时继续等待，不重复创建。日志不包含许可或敏感会话 ID。冷启动时先依据进程检查拉起 GUI，再进行真实 Toolkit 探测，避免首次探测创建的名称服务随 MCP 主机退出而被清理。Explorer 启动接口不提供子进程退出码；请求异常记录为失败，无就绪确认则有界超时，不将启动请求返回当作成功。
 
@@ -226,12 +226,12 @@ Test-Path "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel
 
 停止 MCP 客户端中的服务并等待正在运行的建模任务结束。保留项目内 `config.json`、`models/`、`jobs/`，用 0.21 的公开源码更新代码及文档，重新运行安装脚本，再重启客户端服务。模型类型未记录的旧模型按零件处理；原有底板接口仍保留。
 
-0.21 是预发布候选版；放样仍未完成，不能作为支持所有 Creo 操作的稳定版。完整边界见 [COVERAGE_0.21.md](archive/stage-notes/COVERAGE_0.21.md)。
+0.21 是预发布候选版；放样仍未完成，不能作为支持所有 Creo 操作的稳定版。完整边界见 COVERAGE_0.21.md。
 
 
 ## 升级到 0.3.0
 
-升级流程同上，保留本机配置、模型和任务目录，等待原生任务完成后更新代码并重跑 `setup.ps1`。不必手动删除 `native/constants.inc`；构建会自动更新。新接口及限制见 [版本说明](release-notes/RELEASE_NOTES_0.3.0.md)。更新源码后重启客户端中的 MCP 服务，调用 `creo_capabilities` 核对版本与该 Release 一致；本节保留 0.3.0 当时的历史说明，当前核对项见上文「升级与部署核对」，不再要求 `version == "0.3.0"`。只打开一个 Creo 会话；高级配置 `creo_session_id` 可固定 Toolkit 连接目标，重启会话后需重新取得有效 ID，程序拒绝连接回退。重跑安装保留已有 ID，不会自动猜测新的连接目标。
+升级流程同上，保留本机配置、模型和任务目录，等待原生任务完成后更新代码并重跑 `setup.ps1`。不必手动删除 `native/constants.inc`；构建会自动更新。新接口及限制见 版本说明。更新源码后重启客户端中的 MCP 服务，调用 `creo_capabilities` 核对版本与该 Release 一致；本节保留 0.3.0 当时的历史说明，当前核对项见上文「升级与部署核对」，不再要求 `version == "0.3.0"`。只打开一个 Creo 会话；高级配置 `creo_session_id` 可固定 Toolkit 连接目标，重启会话后需重新取得有效 ID，程序拒绝连接回退。重跑安装保留已有 ID，不会自动猜测新的连接目标。
 
 包含本次建模增量的源码内附 MIT 种子库，安装器验证并注册，`creo_new_loft_part` 按数量/模式自动选择，不要求手填路径和特征 ID。库内有九个原生 PRT：2/3/4/6 截面的直线和平滑，以及 5 截面平滑；详细步骤见 [SEED_LIBRARY.md](SEED_LIBRARY.md)。新电脑需要重新安装并验证，不直接复制旧 `.venv`、二进制、配置或会话 ID；同机换客户端可以共用安装目录，见 [MIGRATION.md](MIGRATION.md)。
 
@@ -255,8 +255,8 @@ Test-Path "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel
 
 2026-10-20修复合集（0.4.3）：本版87工具不变（0.3.7 反馈修复 BUG-036/057/074 与观察性增强）；0.4.2 引入磁盘打开补充（87 工具）：`creo_open_file`（磁盘 .prt/.asm 只读检索显示）与 capabilities compact/分页、session_status `server_version`、接管结构化拒绝随 0.4.2 发布。更新安装后必须重启目标 MCP 连接器（工具数从 86 变 87；capabilities 默认返回 compact 摘要页，旧全量消费者按 section 遍历迁移）。上一轮 2026-10-19 纳管补充（0.4.1，86 工具）：无盘 prepare 模式与会话枚举。更新安装后必须重启目标MCP连接器，核对实际路径、启动指纹、`source_changed_since_startup=false`及新工具/模式；只更新磁盘文件或配置不会替换运行实例。先按[接管说明](ADOPTION.md)选择有文件或无盘流程。下面保留2026-10-17当轮部署边界。
 
-按用户要求，WorkBuddy/Codex 只启用 `MCP_CREO_MechDog_dev`，启动 E盘项目的 `.venv\Scripts\python.exe` 与 `server.py`；C盘旧副本和test项保持禁用。注册名不等于发布版本，当前源码VERSION为0.4.3；用实际入口、源码指纹和87工具辨认部署。不要在同一Creo会话混用不同安装根的客户端：它们的根目录Toolkit锁互不共享。正式使用恢复入口前，先看[恢复说明](MODEL_RECOVERY.md)与[本轮中断记录](validation/BUG-001-recovery-2026-10-17.md)。目前实机测试已停止，卡死原因未定位。
+按用户要求，WorkBuddy/Codex 只启用 `MCP_CREO_MechDog_dev`，启动 E盘项目的 `.venv\Scripts\python.exe` 与 `server.py`；C盘旧副本和test项保持禁用。注册名不等于发布版本，当前源码VERSION为0.4.3；用实际入口、源码指纹和87工具辨认部署。不要在同一Creo会话混用不同安装根的客户端：它们的根目录Toolkit锁互不共享。正式使用恢复入口前，先看[恢复说明](MODEL_RECOVERY.md)与本轮中断记录。目前实机测试已停止，卡死原因未定位。
 
 ## FEAT-029开发集成后的回调入口
 
-0.3.4共84工具，新增只读creo_callback_status；运行实例需重连才会加载新定义。构建准备固定 `build/blend_callback_protk.dat`，其指向不可变引导及部署载荷，不代表Creo已注册或加载。首次及旧protocol 2迁移仍需使用者一次正式注册；将生成的blend_callback.config.pro片段合入实际加载的config.pro，delay_start true仍需手动启动。兼容升级通常需正常重启Creo并启动同一条目，无须为载荷哈希重新选择注册文件。具体步骤、拒绝/未知分支和限制见[生命周期说明](CALLBACK_LIFECYCLE.md)；当前卡死限制下只完成[离线集成](validation/FEAT-029-integration-2026-10-17.md)，本轮不执行这些GUI操作或实机复验。
+0.3.4共84工具，新增只读creo_callback_status；运行实例需重连才会加载新定义。构建准备固定 `build/blend_callback_protk.dat`，其指向不可变引导及部署载荷，不代表Creo已注册或加载。首次及旧protocol 2迁移仍需使用者一次正式注册；将生成的blend_callback.config.pro片段合入实际加载的config.pro，delay_start true仍需手动启动。兼容升级通常需正常重启Creo并启动同一条目，无须为载荷哈希重新选择注册文件。具体步骤、拒绝/未知分支和限制见[生命周期说明](CALLBACK_LIFECYCLE.md)；当前卡死限制下只完成离线集成，本轮不执行这些GUI操作或实机复验。

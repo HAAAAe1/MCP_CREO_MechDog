@@ -2,7 +2,7 @@
 
 日期：2026-10-21。类型：功能。优先级：P1。状态：部分交付，剩余待验收（外部 Creo 10 已验证擦除主链；本机 Creo 12.4 矩阵、阻断分支与 WorkBuddy 仍待验，见文末）。目标版本：0.4.6（用户 2026-10-21 指定，含新增公开工具作为 PATCH 例外）。
 
-来源：[0.4.3 反馈完善计划](../archive/development/0.4.3-feedback-improvement-plan-2026-10-21.md) 第二批；关联 FEAT-043/044（会话可观察性）、FEAT-045（外部装配树检查另期，不混入本工具）。
+来源：0.4.3 反馈完善计划 第二批；关联 FEAT-043/044（会话可观察性）、FEAT-045（外部装配树检查另期，不混入本工具）。
 
 ## 目标
 
@@ -31,7 +31,7 @@
 
 ## 实现与证据
 
-2026-10-21 实施于分支 `codex/dev-043-ledger-simplification`，见[实施记录](../validation/FEEDBACK-0.4.3-IMPLEMENTATION-2026-10-21.md)。
+2026-10-21 实施于分支 `codex/dev-043-ledger-simplification`，见实施记录。
 
 - `native/generic.cpp` `session_erase_native`（inspect/apply）：完整清单、资格阻断、全会话依赖图（清单外引用/依赖环拒绝）、装配先于组件的拓扑序、预期剩余对象；apply 逐项复核（存在性/修改/origin/受管）→ ProMdlErase → 两次独立查询确认消失，中途失败停止并报告 erased/unconfirmed/remaining。
 - `src/creo_mechdog/session_erase.py`：inspect 同步探查+600 秒令牌（仅 available 清单签发，内容冻结不可扩大）；apply 令牌校验（缺失/过期/跨键拒绝）+幂等 journal+后台 job，全作业单一通道锁；成功后记录 `session_activity`。
@@ -41,4 +41,4 @@
 
 ### 2026-10-22 外部实机主链路证据补录（0.4.6 反馈）
 
-[0.4.6 验收报告 §3.1/§3.2](../validation/feedback-0.4.6-2026-10-21/manifest.json)（Windows 10 / Creo 10.0.0.0）实测 inspect→apply 两轮全过：第一轮 10 目标（ASM_MX + 8 组件 + P02/P06）全部 `erased`、`stopped_early=false`、`remaining_after` 与计划一致、当前窗口模型正常纳入；第二轮 UP_MX 单目标后会话归零。装配先序、逐项重验、双查询确认、源文件 sha256 无变化与托管模型隔离均按契约兑现；随后 `creo_open_file(asm_mx.asm.16)` 干净会话一次成功（8 组件加载、sha256 双审计一致），"擦除→干净会话→打开装配→组件回读"链路外部闭环。本条关闭**外部实机主链路**子项；本机 Creo 12.4 矩阵、阻断场景（dirty/未保存/清单外引用/环）与 WorkBuddy 黑盒仍开放，外部通过不外推本机。
+0.4.6 验收报告 §3.1/§3.2（Windows 10 / Creo 10.0.0.0）实测 inspect→apply 两轮全过：第一轮 10 目标（ASM_MX + 8 组件 + P02/P06）全部 `erased`、`stopped_early=false`、`remaining_after` 与计划一致、当前窗口模型正常纳入；第二轮 UP_MX 单目标后会话归零。装配先序、逐项重验、双查询确认、源文件 sha256 无变化与托管模型隔离均按契约兑现；随后 `creo_open_file(asm_mx.asm.16)` 干净会话一次成功（8 组件加载、sha256 双审计一致），"擦除→干净会话→打开装配→组件回读"链路外部闭环。本条关闭**外部实机主链路**子项；本机 Creo 12.4 矩阵、阻断场景（dirty/未保存/清单外引用/环）与 WorkBuddy 黑盒仍开放，外部通过不外推本机。

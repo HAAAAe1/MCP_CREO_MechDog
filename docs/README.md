@@ -15,17 +15,18 @@
 
 ## 2. 专题与门禁相关目录（受发布/单测门禁约束，勿随意改名或移动）
 
-- `release-notes/RELEASE_NOTES_<version>.md`、`releases/<version>.json`、`validation/RELEASE-<version>.md`、`development/RELEASE-POSTCHECK-2026-11-07.md`：由 `creo_mechdog.release_integrity` 与 `tests/unit/test_release_records.py` 强制校验。
-- `validation/`：实机与黑盒验证证据原件；部分 `.md` 文件被单元测试检索，且受 `pyproject.toml` Ruff 排除保护，保持原样。
-- `work-items/`：条目工作卡（与 `BACKLOG.md` 状态同步）。
+- `release-notes/RELEASE_NOTES_<version>.md`、`releases/<version>.json`、`validation/RELEASE-<version>.md`、`development/RELEASE-POSTCHECK-2026-11-07.md`：由 `creo_mechdog.release_integrity` 与 `tests/unit/test_release_records.py` 强制校验。工作区主干仅保留当前次版本线（如 `0.60.x`）的发布记录、发布说明、交付快照与发布后核对段落。
+- `validation/`：仅保留当前次版本线的发布与实机验证记录；受 `pyproject.toml` Ruff 排除保护。
+- `work-items/`：活跃条目工作卡（与 `BACKLOG.md` 状态同步）。
 
-## 3. 归档目录
+## 3. 历史版本与归档查阅
 
-- [archive/README.md](archive/README.md)：存放已完结的阶段性说明、历史排查快照、过程性 AI 开发计划及早期版本流水账（`archive/stage-notes/`、`archive/superpowers/`、`archive/development/`、`archive/DEVELOPMENT_LOG_2026.md`、`archive/BACKLOG_TIMELINE_2026.md`）。
+- 更早版本（`v0.59.0` 及以前）的 `docs/archive/`、历史验证原件、早期 `RELEASE_NOTES_*.md`、`releases/*.json` 与发布后核对段落已从工作区主干移出，不再随源码包重复分发。
+- 完整历史原件永久保留在 Git 标签 `archive/pre-docs-cleanup-v0.60.1` 以及各版本对应的 Git Tag / GitHub Release。
 
 ## 4. 防膨胀准入规范（后续开发遵守）
 
-1. **过程草稿不入主干**：临时排查笔记、AI 执行计划草稿放本地 scratch 目录，不随 PR 合入 `main`；历史计划归入 `docs/archive/`。
+1. **过程草稿不入主干**：临时排查笔记、AI 执行计划草稿放本地 scratch 目录，不随 PR 合入 `main`。
 2. **变更优先更新现有文档**：新增功能/修复直接更新对应核心文档或工作卡，避免为单次小改动在 `docs/` 根目录新建平级 `.md` 文件。
 3. **控制验证产物入库体积**：单次实机测试的大体积原始 JSON/日志（建议 > 100 KB）不直接提交到 `docs/validation/`，仅提交结构化摘要、关键断言与校验指纹。
-4. **后续合并优化预留**：若未来需要将平铺的 `release-notes/RELEASE_NOTES_*.md` 合并为分卷 `CHANGELOG`，须同步调整 `src/creo_mechdog/release_integrity.py`、`tests/unit/test_release_records.py` 与 `tools/package.py`。
+4. **按次版本线滚动裁剪**：跨次版本升级（如 `0.60.x` → `0.61.x`）并完成发布后，可在确认 Git Tag / Release 归档无误后裁剪工作区更早版本线的历史记录，保持主干与 `source.zip` 轻量。

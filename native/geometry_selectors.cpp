@@ -1326,3 +1326,186 @@ static GeometrySelectorOutcome match_geometry_selector(const J &selector, const 
     outcome.error = "geometry_selector target must be 'edge' or 'surface', not '" + target + "'";
     return outcome;
 }
+
+// FEAT-125 (MCP-4): expand a batch geometric edge_filter into matching edge IDs.
+static std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double mm_scale,
+                                               J &diag_out) {
+    const double tol_mm = filter.value("tolerance_mm", 0.05);
+    const std::string curve_type = filter.value("curve_type", "any");
+    std::vector<double> wanted_radii;
+    for (const char *rkey : {"circle_radius_mm", "radius_mm"}) {
+        if (!filter.contains(rkey) || filter.at(rkey).is_null())
+            continue;
+        if (filter.at(rkey).is_array()) {
+            for (const auto &v : filter.at(rkey))
+                if (v.is_number())
+                    wanted_radii.push_back(v.get<double>());
+        } else if (filter.at(rkey).is_number()) {
+            wanted_radii.push_back(filter.at(rkey).get<double>());
+        }
+    }
+    const bool has_radii = !wanted_radii.empty();
+    const bool has_rad_range =
+        filter.contains("radius_range_mm") && filter.at("radius_range_mm").is_array();
+    const bool has_len_range =
+        filter.contains("length_range_mm") && filter.at("length_range_mm").is_array();
+    const bool has_x = filter.contains("x_range_mm") && filter.at("x_range_mm").is_array();
+    const bool has_y = filter.contains("y_range_mm") && filter.at("y_range_mm").is_array();
+    const bool has_z = filter.contains("z_range_mm") && filter.at("z_range_mm").is_array();
+    const bool has_adj =
+        filter.contains("adjacent_surface_ids") && filter.at("adjacent_surface_ids").is_array();
+    std::vector<int> matches;
+    int scanned = 0;
+
+    auto point_in_ranges = [&](const V &p, double t) -> bool {
+        if (has_x && (p[0] < filter["x_range_mm"][0].get<double>() - t ||
+                      p[0] > filter["x_range_mm"][1].get<double>() + t))
+            return false;
+        if (has_y && (p[1] < filter["y_range_mm"][0].get<double>() - t ||
+                      p[1] > filter["y_range_mm"][1].get<double>() + t))
+            return false;
+        if (has_z && (p[2] < filter["z_range_mm"][0].get<double>() - t ||
+                      p[2] > filter["z_range_mm"][1].get<double>() + t))
+            return false;
+        return true;
+    };
+
+    const J empty_edges = J::array();
+    const J &edges =
+        (state.contains("edges") && state.at("edges").is_array()) ? state.at("edges") : empty_edges;
+
+    for (const auto &edge : edges) {
+        scanned++;
+        if (filter.contains("on_face") && !selector_edge_on_face(filter, edge))
+            continue;
+        if (has_adj) {
+            bool adj_ok = false;
+            if (edge.contains("adjacent_surfaces") && edge.at("adjacent_surfaces").is_array()) {
+                for (const auto &want : filter.at("adjacent_surface_ids")) {
+                    const int wid = want.get<int>();
+                    for (const auto &got : edge.at("adjacent_surfaces")) {
+                        if (got.is_number_integer() && got.get<int>() == wid) {
+                            adj_ok = true;
+                            break;
+                        }
+                    }
+                    if (adj_ok)
+                        break;
+                }
+            }
+            if (!adj_ok)
+                continue;
+        }
+        const bool is_arc = edge.contains("arc") && edge.at("arc").is_object();
+        const bool has_start_end = edge.contains("start") && edge.contains("end") &&
+                                   edge.at("start").is_array() && edge.at("end").is_array();
+        const bool is_line = !is_arc && has_start_end;
+        if (curve_type == "arc" || curve_type == "circle") {
+            if (!is_arc)
+                continue;
+        } else if (curve_type == "line") {
+            if (!is_line)
+                continue;
+        }
+        if (has_radii || has_rad_range) {
+            if (!is_arc)
+                continue;
+            const double r = edge.at("arc").at("radius").get<double>() * mm_scale;
+            if (has_radii) {
+                bool r_ok = false;
+                for (double want_r : wanted_radii) {
+                    if (std::fabs(r - want_r) <= tol_mm) {
+                        r_ok = true;
+                        break;
+                    }
+                }
+                if (!r_ok)
+                    continue;
+            }
+            if (has_rad_range) {
+                const double rmin = filter["radius_range_mm"][0].get<double>() - tol_mm;
+                const double rmax = filter["radius_range_mm"][1].get<double>() + tol_mm;
+                if (r < rmin || r > rmax)
+                    continue;
+            }
+        }
+        if (has_len_range) {
+            const double len = selector_edge_length(edge, mm_scale);
+            const double lmin = filter["length_range_mm"][0].get<double>() - tol_mm;
+            const double lmax = filter["length_range_mm"][1].get<double>() + tol_mm;
+            if (len < 0.0 || len < lmin || len > lmax)
+                continue;
+        }
+        if (has_x || has_y || has_z) {
+            bool box_ok = false;
+            if (has_start_end) {
+                const V p0 = scale(vec(edge["start"]), mm_scale);
+                const V p1 = scale(vec(edge["end"]), mm_scale);
+                box_ok = point_in_ranges(p0, tol_mm) && point_in_ranges(p1, tol_mm);
+            } else if (is_arc) {
+                const V c = scale(vec(edge["arc"]["origin"]), mm_scale);
+                box_ok = point_in_ranges(c, tol_mm);
+            }
+            if (!box_ok)
+                continue;
+        }
+        const int eid = edge.value("id", -1);
+        if (eid >= 0)
+            matches.push_back(eid);
+    }
+
+    // Deduplicate complementary split arcs of the same full circle when curve_type=='circle'.
+    if (curve_type == "circle" && matches.size() > 1) {
+        std::vector<int> deduped;
+        std::vector<V> seen_centers;
+        std::vector<double> seen_radii;
+        for (int eid : matches) {
+            const J *found = nullptr;
+            for (const auto &edge : edges) {
+                if (edge.value("id", -1) == eid) {
+                    found = &edge;
+                    break;
+                }
+            }
+            if (!found || !found->contains("arc")) {
+                deduped.push_back(eid);
+                continue;
+            }
+            const V c = scale(vec((*found)["arc"]["origin"]), mm_scale);
+            const double r = (*found)["arc"]["radius"].get<double>() * mm_scale;
+            bool dup = false;
+            for (size_t i = 0; i < seen_centers.size(); ++i) {
+                if (std::fabs(r - seen_radii[i]) <= tol_mm &&
+                    selector_component_error(c, seen_centers[i]) <= tol_mm) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                seen_centers.push_back(c);
+                seen_radii.push_back(r);
+                deduped.push_back(eid);
+            }
+        }
+        matches = std::move(deduped);
+    }
+
+    diag_out = {{"kind", "edge_filter"},
+                {"scanned_edges", scanned},
+                {"matched_count", (int)matches.size()},
+                {"matched_edge_ids", J(matches)}};
+    if (matches.empty()) {
+        throw std::runtime_error(
+            "edge_filter matched 0 of " + std::to_string(scanned) +
+            " edges; inspect edges[] with creo_inspect_model and widen tolerance_mm or ranges");
+    }
+    if (filter.contains("expected_count") && !filter.at("expected_count").is_null()) {
+        const int expected = filter.at("expected_count").get<int>();
+        if ((int)matches.size() != expected) {
+            throw std::runtime_error("edge_filter matched " + std::to_string(matches.size()) +
+                                     " edges (ids " + selector_id_list(matches) +
+                                     "), but expected_count=" + std::to_string(expected));
+        }
+    }
+    return matches;
+}

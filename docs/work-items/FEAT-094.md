@@ -2,7 +2,7 @@
 
 分类：**部分交付，剩余待规划**。功能，P2，基线为 v0.49.0 发布后回填提交 `949c7f6b`（衔接 `BUG-154` / `BUG-206`）。
 
-来源：[0.48.3 反馈原件](../validation/feedback-0.48.3-2026-11-28/originals/recovery-and-modeling.md)（P3/P4）与 [weld-and-loft.md](../validation/feedback-0.48.3-2026-11-28/originals/weld-and-loft.md)（§3.3）。
+来源：0.48.3 反馈原件（P3/P4）与 weld-and-loft.md（§3.3）。
 
 ## 交付与边界（0.50.0）
 

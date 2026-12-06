@@ -7,7 +7,7 @@
 
 - 目标版本：0.42.0（MINOR）
 
-来源：[0.40.0 原始反馈（Arm7 区域切除仍零命中、G2 仍无几何级验证、全量 60 条配合仍在 arm2_1 零命中）](../validation/feedback-0.40.0-2026-11-24/originals/arm7-region-cut-g2-verification-and-mated-assembly.md) §5。
+来源：0.40.0 原始反馈（Arm7 区域切除仍零命中、G2 仍无几何级验证、全量 60 条配合仍在 arm2_1 零命中） §5。
 
 ## 修复内容
 

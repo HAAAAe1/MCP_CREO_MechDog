@@ -50,4 +50,4 @@ DEV-004 在上下文明确后逐个模块转为独立编译，维护头文件依
 
 当前进度、剩余验收与依赖见 [DEV-002 工作卡](../work-items/DEV-002.md)。
 
-早期包化验收按批次查阅[第一批记录](../validation/DEV-002-batch1.md)、[第二批记录](../validation/DEV-002-batch2.md)和[第三批记录](../validation/DEV-002-batch3.md)。第二批另有 [WorkBuddy 验收记录](../validation/DEV-002-batch2-WorkBuddy-acceptance-20261015.md)。第三批的迁移设计见[已归档的历史计划](../archive/superpowers/plans/2026-11-02-dev002-batch3-package-migration.md)。
+早期包化验收按批次查阅第一批记录、第二批记录和第三批记录。第二批另有 WorkBuddy 验收记录。第三批的迁移设计见已归档的历史计划。

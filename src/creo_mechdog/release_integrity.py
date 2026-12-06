@@ -971,8 +971,8 @@ def approved_evidence_files(root: Path) -> list[Path]:
     if document.get("schema_version") != 1:
         raise ValueError(f"{DISTRIBUTION_EVIDENCE} schema_version must be 1")
     entries = document.get("files")
-    if not isinstance(entries, list) or not entries:
-        raise ValueError(f"{DISTRIBUTION_EVIDENCE} names no files")
+    if not isinstance(entries, list):
+        raise ValueError(f"{DISTRIBUTION_EVIDENCE} files must be a list")
     files: list[Path] = []
     seen: set[str] = set()
     for entry in entries:
@@ -1036,8 +1036,8 @@ def _distribution_problems(read, origin: str) -> list[str]:
     if not isinstance(document, dict) or document.get("schema_version") != 1:
         return [f"{origin}: {DISTRIBUTION_EVIDENCE} schema_version must be 1"]
     entries = document.get("files")
-    if not isinstance(entries, list) or not entries:
-        return [f"{origin}: {DISTRIBUTION_EVIDENCE} names no files"]
+    if not isinstance(entries, list):
+        return [f"{origin}: {DISTRIBUTION_EVIDENCE} files must be a list"]
     problems = []
     seen: set[str] = set()
     for entry in entries:

@@ -1,6 +1,6 @@
 # 0.18.3 / 0.18.4 发布记录勘误
 
-2026-11-08，DEV-076。统一后核对台账：[RELEASE-POSTCHECK](RELEASE-POSTCHECK-2026-11-07.md)。原始三件资料及摘要：[manifest](../validation/feedback-0.18.4-2026-11-08/manifest.json)。本次离线合并只修改当前开发分支，不重写历史validation原件、标签、附件或线上Release正文。
+2026-11-08，DEV-076。统一后核对台账：[RELEASE-POSTCHECK](RELEASE-POSTCHECK-2026-11-07.md)。原始三件资料及摘要：manifest。本次离线合并只修改当前开发分支，不重写历史validation原件、标签、附件或线上Release正文。
 
 ## 状态与缺口
 
@@ -21,7 +21,7 @@
 
 ## 待补
 
-0.18.3/4精确tag远端四附件、sidecar/API摘要、本地主干关系、body原文与时间来源仍需联网核验。Creo9/10真实SDK全量构建、缺头SDK的公开MCP拒绝、正常SDK surface_loft的几何/保存重载和WorkBuddy重启后黑盒验收仍未在本轮执行，接手见[DEV-075-HANDOFF](../archive/development/DEV-075-HANDOFF.md)。
+0.18.3/4精确tag远端四附件、sidecar/API摘要、本地主干关系、body原文与时间来源仍需联网核验。Creo9/10真实SDK全量构建、缺头SDK的公开MCP拒绝、正常SDK surface_loft的几何/保存重载和WorkBuddy重启后黑盒验收仍未在本轮执行，接手见DEV-075-HANDOFF。
 
 ## v0.19.0 发布记录占位收口
 

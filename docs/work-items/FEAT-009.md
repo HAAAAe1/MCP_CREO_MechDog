@@ -5,15 +5,15 @@
 类型：功能。优先级：P2。状态：**已交付 0.18.3 子项；多截面与第二方向导线已由 [FEAT-065](FEAT-065.md) M1/M2 随 0.21.0 发布**，其余范围未排期。本卡不再承接多截面实现，后续扩展（M3 已有曲线/边/收敛点作截面、M4 边界相切）在 FEAT-065 开发分支，未发布。
 
 - **0.18.3（本卡 H02）**：两截面直纹 `surface_loft` / `creo_surface_loft`，Creo 12.4.0.0 实机 800.0 mm²、trim 两侧各 400.0 mm²、2 mm 加厚 1599.9999999999995 mm³，见下文「2026-11-07 H02 实机」节；H13 worker 构建身份与提交前准入见文末。
-- **0.21.0（FEAT-065 M1/M2，2026-11-11 Creo 12.4.0.0 实机，用户当次确认）**：`sections` 2—32 个草图；两截面 `straight` 为直纹，3 截面以上必须写 `smooth`（内核通过全部截面拟合单张光滑面，`straight` 在提交前拒绝；40/60/40 mm 三截面实测 2101.2524427513217 mm²，保存重载后 quilt id 与面积一致）；可选 `guides` 2—8 条第二方向导线（单导线、重复、与截面复用在提交前拒绝；3 截面 + 2 直导线 1599.9999999999995 mm²，保存重载 verified）。0.21.1 修复 compact 回执裁掉放样测量值（[BUG-118](../archive/work-items/BUG-118.md)）。证据见 FEAT-065 工作卡的 2026-11-11 各节。
+- **0.21.0（FEAT-065 M1/M2，2026-11-11 Creo 12.4.0.0 实机，用户当次确认）**：`sections` 2—32 个草图；两截面 `straight` 为直纹，3 截面以上必须写 `smooth`（内核通过全部截面拟合单张光滑面，`straight` 在提交前拒绝；40/60/40 mm 三截面实测 2101.2524427513217 mm²，保存重载后 quilt id 与面积一致）；可选 `guides` 2—8 条第二方向导线（单导线、重复、与截面复用在提交前拒绝；3 截面 + 2 直导线 1599.9999999999995 mm²，保存重载 verified）。0.21.1 修复 compact 回执裁掉放样测量值（BUG-118）。证据见 FEAT-065 工作卡的 2026-11-11 各节。
 - **仍未公开或未验证**：闭合曲面、相切/曲率连续性（G1/G2）、非平行/扭转截面、任意正交平面截面、圆弧截面、端点收敛、`PRO_E_BNBLN_ADV_VIA_CRV`；曲线导线曲面形状未做可视化核对；Creo 9/10 未实机（SDK 缺 `Probbl.h` 时该操作不可用，见 [DEV-080](DEV-080.md) H01）。`creo_loft` 继续只建实体。
 - 下文「建卡与 0.18.3 时点摘要」、「Q07 契约冻结」的首版能力边界与「2026-11-07 H02 实机」节是当时的记录，其中「多截面、smooth……不公开」「拒绝 ≥3 截面、smooth」已被上述 0.21.0 交付取代，原文保留不改。
 
 ## 建卡与 0.18.3 时点摘要（历史）
 
-日期：2026-10-31（工作卡补建）。类型：功能。优先级：P2。状态：**已交付 0.18.3 子项（2026-11-07）**：最小两截面直纹曲面放样 `surface_loft` / `creo_surface_loft` 已实现并在 Creo 12.4.0.0 实机通过（1 个开放 quilt、800.0 mm²、保存重载、x=20 两侧 400 mm²、2 mm 加厚 1600 mm³），见[证据](../validation/FEAT-009-H02-2026-11-07/SUMMARY.md)；多截面、smooth/闭合/连续性、非平行/扭转截面未排期且不公开，`creo_loft` 继续只建实体。目标版本：0.18.3（子项已交付）；剩余范围未排期。
+日期：2026-10-31（工作卡补建）。类型：功能。优先级：P2。状态：**已交付 0.18.3 子项（2026-11-07）**：最小两截面直纹曲面放样 `surface_loft` / `creo_surface_loft` 已实现并在 Creo 12.4.0.0 实机通过（1 个开放 quilt、800.0 mm²、保存重载、x=20 两侧 400 mm²、2 mm 加厚 1600 mm³），见证据；多截面、smooth/闭合/连续性、非平行/扭转截面未排期且不公开，`creo_loft` 继续只建实体。目标版本：0.18.3（子项已交付）；剩余范围未排期。
 
-来源：[0.3.5 曲面反馈](../validation/feedback-0.3.5-surface-2026-10-18/report.md) 与[能力边界反馈](../validation/FEEDBACK-0.3.5-CAPABILITY-2026-10-18.md)；[0.10.0 晚间包 02_G5 曲面能力方案](../validation/feedback-0.10.0-2026-11-01/originals/02_G5曲面能力方案.md) §2（`surface_loft` 元素树路线）；[逐章映射](../validation/feedback-0.10.0-2026-11-01/MAPPING.md)。关联 [FEAT-039](FEAT-039.md)（纯曲面链路算子）、[FEAT-053](FEAT-053.md)（三点定面）、[BUG-052](BUG-052.md)（曲面类型查询）。
+来源：0.3.5 曲面反馈 与能力边界反馈；0.10.0 晚间包 02_G5 曲面能力方案 §2（`surface_loft` 元素树路线）；逐章映射。关联 [FEAT-039](FEAT-039.md)（纯曲面链路算子）、[FEAT-053](FEAT-053.md)（三点定面）、[BUG-052](BUG-052.md)（曲面类型查询）。
 
 ## 目标与范围
 
@@ -69,7 +69,7 @@
 
 路线 A 成立：`PRO_FEAT_CR_INCOMPLETE_FEAT` 建 `PRO_FEAT_DATUM_SURF` + `PRO_E_DTM_SRF_TYPE_BND_BLEND` 裸树 → `ProFeatureElemtreeExtract`（103 元素）→ `ProFeatureWithoptionsRedefine` → ACTIVE。内核自行补齐 `PRO_E_EXT_SURF_CUT_SOLID_TYPE=942` 与 `PRO_E_BNBLN_TAN_COND` 默认值（`TAN_COND_TYPE`=1,1,0,0、`TAN_FLD_TYPE`=-1,-1,0,0），说明旧探针的失败是创建前写入值与内核默认冲突，不是元素被拒。
 
-交付内容：`surface_loft` / `creo_surface_loft`，恰好 2 条单曲线草图截面、`interpolation="straight"`；拒绝 ≥3 截面、smooth、闭合、连续性、模式开关；产出恰好 1 个开放 datum-surface quilt，不产实体。实机读数：quilt_id 61、`surface_area_mm2=800.0`、`quilt_closed_native=open`、`has_solid=false`、`saved_file_reloaded_and_verified=true`；x=20 基准面修剪两侧各 400.0 mm²；2 mm 加厚 1599.9999999999995 mm³。详见[证据](../validation/FEAT-009-H02-2026-11-07/SUMMARY.md)。
+交付内容：`surface_loft` / `creo_surface_loft`，恰好 2 条单曲线草图截面、`interpolation="straight"`；拒绝 ≥3 截面、smooth、闭合、连续性、模式开关；产出恰好 1 个开放 datum-surface quilt，不产实体。实机读数：quilt_id 61、`surface_area_mm2=800.0`、`quilt_closed_native=open`、`has_solid=false`、`saved_file_reloaded_and_verified=true`；x=20 基准面修剪两侧各 400.0 mm²；2 mm 加厚 1599.9999999999995 mm³。详见证据。
 
 未公开/未验证：多截面、smooth、闭合、相切/曲率连续性、非平行/扭转截面、圆弧截面、Creo 9/10 实机；同一模型先加厚再修剪会失败（-1），验收顺序为 trim 在 thicken 之前或用独立模型。
 
@@ -80,13 +80,13 @@
 
 ## 2026-11-04 S00 增量：S05 派工与契约修订
 
-- [0.11.7 计划](../archive/superpowers/plans/2026-11-04-0.11.7-surface-chain-improvement-plan.md) 的 S05（`surface_loft` 最小两截面曲面放样）派工归本卡；首版两条曲线一个方向、有序且不重复、不产实体，暂不改既有 solid `LoftOp` 的 mode/new_body 语义；S06 边界混合多方向/连续性继续由 FEAT-039 承担。
+- 0.11.7 计划 的 S05（`surface_loft` 最小两截面曲面放样）派工归本卡；首版两条曲线一个方向、有序且不重复、不产实体，暂不改既有 solid `LoftOp` 的 mode/new_body 语义；S06 边界混合多方向/连续性继续由 FEAT-039 承担。
 - G5 契约按 S00 修订（[§0.1](../development/G5-NATIVE-CONTRACT.md)）：测量字段 `surface_area_mm2`/`surface_area_status` 维持 §4.4.2 冻结；显式 quilt 引用与 ID 类型规则、错误分层新增。P1 旧探针"路线不成立"历史保留为 `route_not_established`，实现前仍须取得可重生成特征的真实树。
 - 本轮离线（文档与契约测试），实机项未验证。
 
 ## 2026-11-08 曲面反馈追加
 
-surface_loft缺Probbl.h时不可用；结构化SDK条件元数据已补，动态worker可用性与Creo10真实放样仍待H13，不猜枚举值。外部资料及本次范围见[映射](../validation/feedback-0.18.4-surface-2026-11-08/MAPPING.md)，具体动作见DEV-075-HANDOFF H13—H19；本轮不连接Creo。
+surface_loft缺Probbl.h时不可用；结构化SDK条件元数据已补，动态worker可用性与Creo10真实放样仍待H13，不猜枚举值。外部资料及本次范围见映射，具体动作见DEV-075-HANDOFF H13—H19；本轮不连接Creo。
 
 ### 2026-11-08 H13 动态worker准入
 

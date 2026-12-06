@@ -10,6 +10,10 @@ from tools.test_p12_blade import stage_batches
 class P12ConversionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if SOURCE is None or not SOURCE.is_file():
+            raise unittest.SkipTest(
+                "Pre-0.60 validation archives moved to git tag archive/pre-docs-cleanup-v0.60.1"
+            )
         cls.tree = json.loads(SOURCE.read_text(encoding="utf-8"))
         cls.manifest = convert_recipe(cls.tree, route="strip_prism")
 

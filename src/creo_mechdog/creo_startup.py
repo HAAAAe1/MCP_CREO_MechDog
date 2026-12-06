@@ -1887,16 +1887,16 @@ class CreoStartup:
                 self._publish(
                     "selection_required",
                     "Multiple Creo sessions match and this service cannot tell them apart "
-                    "(toolkit_code=-36). The session_candidates field lists the observed Creo "
-                    "processes, but a session id cannot be derived from a Windows PID, so this "
-                    "service cannot choose a session programmatically. If you know the id "
+                    "(toolkit_code=-36). Fastest recovery: close every Creo instance but the one "
+                    "you want (listed in session_candidates) and call "
+                    "creo_startup_status(retry=true). Alternatively, if you know the session id "
                     "(Creo Session Info), select it with "
                     "creo_startup_status(retry=true, session_id=...); that applies to the "
-                    "running service and needs no restart. Otherwise close every Creo instance "
-                    "but the one you want and retry, or set creo_session_id in config.json and "
-                    "restart the MCP service: editing config.json alone does not change the "
-                    "running service. An unknown id is never replaced by another session and "
-                    "no Creo is closed" + fresh_note,
+                    "running service and needs no restart. A session id cannot be derived from a "
+                    "Windows PID, so this service cannot choose a session programmatically. "
+                    "Or set creo_session_id in config.json and restart the MCP service: editing "
+                    "config.json alone does not change the running service. An unknown id is "
+                    "never replaced by another session and no Creo is closed" + fresh_note,
                     native=native,
                     launched_process=launched_process,
                 )

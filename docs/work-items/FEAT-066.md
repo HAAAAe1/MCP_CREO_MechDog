@@ -4,13 +4,13 @@
 
 分类：**部分交付 0.23.0**（剩余范围未排期）。类型：功能。优先级：P1。
 
-发布：0.23.0（2026-11-12，标签 `v0.23.0`），见[版本说明](../release-notes/RELEASE_NOTES_0.23.0.md)与[发布记录](../validation/RELEASE-0.23.0.md)。
+发布：0.23.0（2026-11-12，标签 `v0.23.0`），见版本说明与发布记录。
 
 来源：
 
 - 2026-11-10 下载目录 `0.20.0` 报告「NURBS 样条精确复现缺失」。
 - 2026-11-11 下载目录 `0.21.0` 报告 §8-4「让 `sketch` 支持更细的样条参数（次数、节点、权重）」。
-- 原件与映射见 [feedback-0.21.0-2026-11-11](../validation/feedback-0.21.0-2026-11-11/MAPPING.md)。
+- 原件与映射见 feedback-0.21.0-2026-11-11。
 
 目标：在现有 `sketch`/`create_sketch` 里新增 `type="b_spline"`，把 TXT 的
 `degree`、`control_points`、`knots`、`weights` 原样写入 Creo 草图，避免
@@ -74,7 +74,7 @@
   门禁改动未回归既有放样。
 - 首次实机运行的面积 oracle FAIL 是驱动 de Boor 下标错误（弧长 80.9 mm 超过
   控制多边形 54.77 mm），修正驱动后重跑；非产品回归。详见
-  [EVIDENCE](../validation/feat066-b-spline-2026-11-12/EVIDENCE.md)。
+  EVIDENCE。
 
 ## 未开放 / 未验证
 

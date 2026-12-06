@@ -18,7 +18,7 @@ class OperationValidationError(ValidationError):
     """Keep the ValidationError interface while giving users a small message."""
 
     def __str__(self) -> str:
-        errors = self.errors(include_url=False, include_context=False, include_input=False)
+        errors = self.errors(include_url=False, include_context=True, include_input=False)
         lines = []
         for error in errors[:_MAX_ERRORS]:
             loc = list(error["loc"])
@@ -44,7 +44,18 @@ class OperationValidationError(ValidationError):
                     path += ("." if path else "") + str(part)[:80]
             kind = error["type"]
             if kind == "union_tag_invalid":
-                message = "Unknown operation; see creo_capabilities for enabled op names"
+                ctx = error.get("ctx") or {}
+                bad_tag = ctx.get("tag")
+                expected_raw = ctx.get("expected_tags") or ""
+                expected = [
+                    t.strip().strip("'\"") for t in str(expected_raw).split(",") if t.strip()
+                ]
+                if isinstance(bad_tag, str) and bad_tag:
+                    close = difflib.get_close_matches(bad_tag, expected, n=3, cutoff=0.5)
+                    hint = f"; did you mean {', '.join(repr(c) for c in close)}?" if close else ""
+                    message = f"Unknown operation{hint}; see creo_capabilities for enabled op names"
+                else:
+                    message = "Unknown operation; see creo_capabilities for enabled op names"
             elif kind == "union_tag_not_found":
                 message = "An op field is required"
             else:

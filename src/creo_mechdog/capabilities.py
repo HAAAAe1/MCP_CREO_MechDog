@@ -1926,6 +1926,28 @@ def families() -> dict:
                 "flat pattern"
             ),
             "native_test": "40 x 30 x 1 wall, 90 degree flange with R2/R3 bend, followed by unfolding and refolding; 100 x 60 x 1 native planar wall resized to 120 x 80 (live 2026-11-04, 6000 -> 9600 mm3, same feature id, saved reload verified)",
+            "template_first_wall_matrix": {
+                "conversion": {
+                    "native_template_file": "mmns_part_solid_abs.prt",
+                    "first_wall_route": "creo_sheetmetal_wall",
+                    "supported_first_wall_ops": ["sheetmetal_wall"],
+                },
+                "native_planar": {
+                    "native_template_file": "mmns_part_sheetmetal_abs.prt",
+                    "first_wall_route": "creo_sheetmetal_planar_wall",
+                    "supported_first_wall_ops": [
+                        "sheetmetal_planar_wall",
+                        "sheetmetal_base_flange",
+                    ],
+                },
+            },
+            "flange_semantics": (
+                "height is total depth in mm from the parent wall outer reference face to the "
+                "flange free edge (including the bend zone). bend_position selects native "
+                "ProBendPosition: profile_on_edge (default), bend_outside (appends bend outside "
+                "the attachment edge without widening the blank), offset_bend_apex, or "
+                "offset_bend_start (with bend_position_offset_mm)."
+            ),
             "limits": (
                 "sheetmetal modeling starts from creo_new_sheetmetal; wait for its terminal "
                 "state before wall/flange operations, because execute_plan without model_id "

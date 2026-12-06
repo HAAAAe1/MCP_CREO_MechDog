@@ -6,11 +6,11 @@
 
 ## 当前剩余范围（2026-10-21）
 
-capabilities摘要/分页已随0.4.2交付、0.4.4补验收闭环；0.4.5的README摘要接口用法已交付，见[发布记录](../validation/RELEASE-0.4.5.md)。旧实施段中的“过期/跨实例未实测”仅描述早期阶段，不再是当前缺口。
+capabilities摘要/分页已随0.4.2交付、0.4.4补验收闭环；0.4.5的README摘要接口用法已交付，见发布记录。旧实施段中的“过期/跨实例未实测”仅描述早期阶段，不再是当前缺口。
 
 剩余jobs compact日志、组件清单内联业务label及source_model_id/source_revision、翼型/履带请求与日志、union校验错误体量。历史触发量包括jobs日志超过4KiB、两组件列表170512字符、翼型请求/计划超过30KiB、union错误约96KB；0.3.5组件清单model_name仍是C_…_0派生名，业务label需从aliases恢复。后续按UTF-8预算核对，保留job/model/revision、身份/实际矩阵/放置、错误及详情入口，评估truncated/complete；不能用裁剪输出代替BUG-053计算优化，也不能把自动命名直接认定为数据丢失。
 
-来源：多轮能力边界反馈；最新 [v0.4.1 / Creo 10 反馈](../validation/FEEDBACK-0.4.1-CREO10-2026-10-20.md) P2-1（capabilities 单次 106,380 字符，超宿主单次工具结果上限被截断落盘）。
+来源：多轮能力边界反馈；最新 v0.4.1 / Creo 10 反馈 P2-1（capabilities 单次 106,380 字符，超宿主单次工具结果上限被截断落盘）。
 
 ## 目标与范围
 
@@ -44,23 +44,23 @@ Spider Bot 的后续验收包括 38 个实例按字段读取全部位姿，以�
 
 ## 实现与证据
 
-2026-10-20 实施：包内 `creo_mechdog/capability_pages.py`（进程内冻结快照 600 秒+实例 id、compact 摘要、七 section 条目化分页、32 KiB 预算、oversize 显式标记、cursor 失效拒绝）；server `creo_capabilities(detail,section,limit,cursor)` 默认 compact 并携带迁移说明；README 开发分支段同步迁移指引。证据：新增 8 项单元（遍历无遗漏/oversize/过期/快照变化/一致性）；stdio 直连实测 compact 10,471 字节（旧 106,380）、references 9 页翻完、tools 87 条 complete、非法输入拒绝，见[验证记录](../validation/FEAT-044-live-2026-10-20.md)第二节。600 秒过期与重启拒绝由单元覆盖，实机等待注入与超大真实 evidence 单项观察未执行；其余体积议题仍留台账原条目。
+2026-10-20 实施：包内 `creo_mechdog/capability_pages.py`（进程内冻结快照 600 秒+实例 id、compact 摘要、七 section 条目化分页、32 KiB 预算、oversize 显式标记、cursor 失效拒绝）；server `creo_capabilities(detail,section,limit,cursor)` 默认 compact 并携带迁移说明；README 开发分支段同步迁移指引。证据：新增 8 项单元（遍历无遗漏/oversize/过期/快照变化/一致性）；stdio 直连实测 compact 10,471 字节（旧 106,380）、references 9 页翻完、tools 87 条 complete、非法输入拒绝，见验证记录第二节。600 秒过期与重启拒绝由单元覆盖，实机等待注入与超大真实 evidence 单项观察未执行；其余体积议题仍留台账原条目。
 
 ## 2026-10-21 补验收：过期、跨实例与超大实际内容
 
-按[完善计划](../archive/development/CREO10-0.4.1-FEEDBACK-IMPROVEMENT-PLAN-2026-10-20.md)补齐 capabilities 分页此前仅单测覆盖的场景（`build/feat023_paging.py`，stdio 直连实机）：篡改 cursor 拒绝、跨实例（等价服务重启）旧 cursor 拒绝、**610 秒真实等待后的过期 cursor 拒绝**、tools 节 13 页翻完 87 条无遗漏（单页峰值 32768 字节，32KiB 上限生效）。详见[验证记录](../validation/DEV-027-030-IMPROVEMENT-2026-10-21.md)。本子项闭环；jobs 日志、组件内联身份等其余体积议题仍留本卡。
+按完善计划补齐 capabilities 分页此前仅单测覆盖的场景（`build/feat023_paging.py`，stdio 直连实机）：篡改 cursor 拒绝、跨实例（等价服务重启）旧 cursor 拒绝、**610 秒真实等待后的过期 cursor 拒绝**、tools 节 13 页翻完 87 条无遗漏（单页峰值 32768 字节，32KiB 上限生效）。详见验证记录。本子项闭环；jobs 日志、组件内联身份等其余体积议题仍留本卡。
 
 ## 2026-10-23 外部 Creo 9 证据补录（第八轮，2026-10-25 归档登记）
 
-- 外部第八轮确认：capabilities 104KB 问题已修（compact 摘要 + 分节），外部按 compact/detail 正常消费。归档见 [feedback-0.5.0-0.5.1-2026-10-23](../validation/feedback-0.5.0-0.5.1-2026-10-23/manifest.json)。
+- 外部第八轮确认：capabilities 104KB 问题已修（compact 摘要 + 分节），外部按 compact/detail 正常消费。归档见 feedback-0.5.0-0.5.1-2026-10-23。
 
 ## 2026-10-28 DEV-051 T09A：组件清单内联业务 label 与源件身份（离线实现）
 
-本卡剩余范围中的“组件清单内联业务 label 及 source_model_id/source_revision”已按 [0.7.0 派发表](../archive/development/0.7.0-FEEDBACK-TASKS-2026-10-28.md) T09A 离线实现（FEAT-023/008）：
+本卡剩余范围中的“组件清单内联业务 label 及 source_model_id/source_revision”已按 0.7.0 派发表 T09A 离线实现（FEAT-023/008）：
 
 - 关联键固定为**模型身份（model_id）+ feature_id**，label 不作身份；多标签以 label_state="multi" + bindings 表达，已删除身份以 deleted_identities（reason=feature_id_not_in_verified_components）独立表达，旧引用不会误指重插后的新组件。
 - 查询投影实现于包内 `src/creo_mechdog/component_identity.py`，接入 `creo_list_components`（组件记录内联 label/labels/label_state/source_model_id/source_revision/bindings，顶层新增 deleted_identities/identity_key）与 `creo_inspect_model` 的 components 节/整页快照；不修改 C_<job> 物理副本命名，不改写存储载荷。
-- 离线证据：`tests/unit/test_component_identity.py` 16 项 + 既有 86 项定向回归通过；compact 不展开、full 分页与整页一致、aliases_ref 详情引用解析、40 组件分页全程 ≤ 32 KiB。详见[验收记录](../archive/development/DEV051-T09A-ACCEPTANCE.md)。
+- 离线证据：`tests/unit/test_component_identity.py` 16 项 + 既有 86 项定向回归通过；compact 不展开、full 分页与整页一致、aliases_ref 详情引用解析、40 组件分页全程 ≤ 32 KiB。详见验收记录。
 - 未关闭本卡其余体积议题（jobs compact 日志、翼型/履带请求体量、union 校验错误）；实机跨作业装配查询/保存重载与大装配体量验证待统一安排，工具描述/README 补充由 T01 收口。
 
 ## 2026-10-30 DEV-051 T09A：保存重载关联与删除重插不误指（离线回归锁定，生产零改动）
@@ -74,7 +74,7 @@ Spider Bot 的后续验收包括 38 个实例按字段读取全部位姿，以�
 - **仍未测**：实机保存重载后关联、删除重插复验、多标签挂同一 feature_id、被篡改 `aliases_ref`、40 组件大清单分页、compact/full 一致性、Creo 9/10、WorkBuddy。
 - 本卡其余体积议题（jobs compact 日志、翼型/履带请求体量、union 校验错误）仍未做。
 
-详见 [T09A 验收卡](../archive/development/DEV051-T09A-ACCEPTANCE.md) 2026-10-30 节。本条保持开放（实机重载与删除重插复验未执行）。
+详见 T09A 验收卡 2026-10-30 节。本条保持开放（实机重载与删除重插复验未执行）。
 
 ## 2026-10-31：N09 第二轮实机复测（编排方串行）
 

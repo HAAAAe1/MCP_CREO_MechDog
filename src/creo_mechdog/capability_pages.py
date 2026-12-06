@@ -37,6 +37,23 @@ _CURSOR_KIND = "capabilities"
 COMPACT_LIMITS = ("surface_loft", "loft", "loft_seed")
 COMPACT_LIMITS_CHARS = 160
 
+_LOCK = threading.Lock()
+_SESSION_VERIFIED_OPS: set[str] = set()
+
+
+def record_session_verified_ops(ops: list[str] | set[str]) -> None:
+    """BUG-246 (MCP-9): record operation names that succeeded in the live session."""
+    with _LOCK:
+        for op in ops:
+            if isinstance(op, str) and op:
+                _SESSION_VERIFIED_OPS.add(op)
+
+
+def session_verified_ops() -> list[str]:
+    with _LOCK:
+        return sorted(_SESSION_VERIFIED_OPS)
+
+
 _SECTION_BY_KEY = {
     "families": "families",
     "references": "references",
@@ -203,6 +220,16 @@ def _compact(snapshot: dict) -> dict:
         verdict = "coverage_incomplete"
     else:
         verdict = "ready"
+    with _LOCK:
+        verified_ops = set(_SESSION_VERIFIED_OPS)
+    verified_in_session = sorted(
+        name
+        for name, entry in families_summary.items()
+        if (
+            name in verified_ops
+            or any(op in verified_ops for op in (entry.get("operations") or ()))
+        )
+    )
     overview.update(
         {
             "detail": "compact",
@@ -216,6 +243,8 @@ def _compact(snapshot: dict) -> dict:
                 "family_count": len(families_summary),
                 # Only runtime_status == "callable" is a confirmed submission.
                 "callable_family_count": confirmed,
+                "verified_in_session_count": len(verified_in_session),
+                "verified_in_session_families": verified_in_session,
                 "blocked_families": blocked,
                 "enabled_but_not_callable": [
                     name for name in blocked if families_summary[name].get("enabled") is True
@@ -223,6 +252,7 @@ def _compact(snapshot: dict) -> dict:
                 "runtime_status_counts": dict(sorted(status_counts.items())),
                 "verification_coverage": {
                     "confirmed_callable": confirmed,
+                    "verified_in_session": len(verified_in_session),
                     "unverified": unverified,
                     "unknown": unknown,
                     "blocked": len(blocked),

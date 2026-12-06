@@ -2999,6 +2999,15 @@ def run_generic_job(job_id: str, manifest: dict):
                             message="General feature plan completed",
                             revision=model["revision"],
                         )
+                        from creo_mechdog.capability_pages import record_session_verified_ops
+
+                        record_session_verified_ops(
+                            [
+                                str(op.get("op"))
+                                for op in (request.get("operations") or ())
+                                if isinstance(op, dict) and op.get("op")
+                            ]
+                        )
                     else:
                         from creo_mechdog.reconciliation import admission_failure_message
 

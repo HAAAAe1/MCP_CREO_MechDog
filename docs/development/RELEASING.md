@@ -33,61 +33,63 @@
 
 ## 版本约定
 
-当前版本为 0.60.1（2026-12-06 PATCH，公开工具 120，内置种子 12 枚）。本版交付含弧刚体求解去多余自动标注、`auto` 含弧坐标求解与挂死会话强制拉起，以及多特征链式镜像、同计划圆角/倒角镜像展开、圆孔接缝点圆柱接缝边过滤与装配 `component_bounds`/`component_cylindrical_axes` 分段分页。[BUG-244](../work-items/BUG-244.md) 与 [BUG-245](../work-items/BUG-245.md) · [版本说明](../release-notes/RELEASE_NOTES_0.60.1.md) · [发布记录](../validation/RELEASE-0.60.1.md)
+当前版本为 0.61.0（2026-12-06 MINOR，公开工具 120，内置种子 12 枚）。本版交付钣金法兰原生 `bend_position`（含 `bend_outside`）、折弯 `dry_run` 试探与余量回执、`sheetmetal_attached_wall` 多边形 `profile`、`round`/`chamfer` 批量几何选边 `edge_filter`、近共线三点圆弧退化告警与 `fallback_to_line`、开放轮廓诊断增强、会话已验证族计数及工作区历史文档瘦身。[FEAT-125](../work-items/FEAT-125.md)、[BUG-246](../work-items/BUG-246.md) 与 [DEV-116](../work-items/DEV-116.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.0.md) · [发布记录](../validation/RELEASE-0.61.0.md)
+
+此前的 0.60.1（2026-12-06 PATCH，公开工具 120，内置种子 12 枚）。本版交付含弧刚体求解去多余自动标注、`auto` 含弧坐标求解与挂死会话强制拉起，以及多特征链式镜像、同计划圆角/倒角镜像展开、圆孔接缝点圆柱接缝边过滤与装配 `component_bounds`/`component_cylindrical_axes` 分段分页。[BUG-244](../work-items/BUG-244.md) 与 [BUG-245](../work-items/BUG-245.md) · [版本说明](../release-notes/RELEASE_NOTES_0.60.1.md) · [发布记录](../validation/RELEASE-0.60.1.md)
 
 此前的 0.60.0（2026-12-06 MINOR，公开工具 120，内置种子 12 枚）。交付含弧坐标轮廓的刚体求解与显式重定圆心、共点弧输入诊断、插值样条标注提示与有界自动标注、可恢复的托管模型归档，以及位姿分页与 `creo_get_job(detail="poll")` 轻量轮询。[BUG-242](../work-items/BUG-242.md)、[FEAT-122](../work-items/FEAT-122.md)、[FEAT-023](../work-items/FEAT-023.md) 与 [BUG-236](../work-items/BUG-236.md) · [版本说明](../release-notes/RELEASE_NOTES_0.60.0.md) · [发布记录](../validation/RELEASE-0.60.0.md)
 
-此前的 0.59.0（2026-12-05 MINOR，公开工具 119，内置种子 12 枚）。交付钣金局部折弯与成形加料直接能力（`sheetmetal_flange.auto_relief`、`sheetmetal_bend.height` 自由边折边、`sheetmetal_attached_wall`）、监视器支架 TXT 反馈收口、草图三点圆弧与失败诊断、装配级几何审计、mid-plan `save` 拒绝与 `sheetmetal_flange_profile` 实机解锁。[BUG-240](../work-items/BUG-240.md)、[BUG-241](../work-items/BUG-241.md)、[FEAT-119](../work-items/FEAT-119.md)、[FEAT-120](../work-items/FEAT-120.md)、[FEAT-121](../work-items/FEAT-121.md) 与 [DEV-078](../work-items/DEV-078.md) · [版本说明](../release-notes/RELEASE_NOTES_0.59.0.md) · [发布记录](../validation/RELEASE-0.59.0.md)
+此前的 0.59.0（2026-12-05 MINOR，公开工具 119，内置种子 12 枚）。交付钣金局部折弯与成形加料直接能力（`sheetmetal_flange.auto_relief`、`sheetmetal_bend.height` 自由边折边、`sheetmetal_attached_wall`）、监视器支架 TXT 反馈收口、草图三点圆弧与失败诊断、装配级几何审计、mid-plan `save` 拒绝与 `sheetmetal_flange_profile` 实机解锁。[BUG-240](../work-items/BUG-240.md)、[BUG-241](../work-items/BUG-241.md)、[FEAT-119](../work-items/FEAT-119.md)、[FEAT-120](../work-items/FEAT-120.md)、[FEAT-121](../work-items/FEAT-121.md) 与 [DEV-078](../work-items/DEV-078.md) · 版本说明 · 发布记录
 
-此前的 0.58.0（2026-12-04 MINOR，公开工具 118，内置种子 12 枚）。交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](../work-items/FEAT-099.md) 与 [FEAT-101](../work-items/FEAT-101.md) · [版本说明](../release-notes/RELEASE_NOTES_0.58.0.md) · [发布记录](../validation/RELEASE-0.58.0.md)
+此前的 0.58.0（2026-12-04 MINOR，公开工具 118，内置种子 12 枚）。交付放样导线与截面折线的交点和顺序预检、接缝双向采样 G1 相切判定、G2 曲率差检查与开放边自动配对。[FEAT-099](../work-items/FEAT-099.md) 与 [FEAT-101](../work-items/FEAT-101.md) · 版本说明 · 发布记录
 
-此前的 0.57.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-237](../work-items/BUG-237.md)–[BUG-239](../work-items/BUG-239.md) 与 [FEAT-117](../work-items/FEAT-117.md)–[FEAT-118](../work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/包围盒与顶点对应防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。[版本说明](../release-notes/RELEASE_NOTES_0.57.0.md) · [发布记录](../validation/RELEASE-0.57.0.md)
+此前的 0.57.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-237](../work-items/BUG-237.md)–[BUG-239](../work-items/BUG-239.md) 与 [FEAT-117](../work-items/FEAT-117.md)–[FEAT-118](../work-items/FEAT-118.md)（实体 `loft` 任意平行截面/闭合预检与面板取消/包围盒与顶点对应防扭曲后验、`plan_file` `PLAN_FILE_NOT_ARRAY` 结构化工具错误、再生失败特征名与原因、原生质量属性回退与完整 `inertia` 惯性张量、`sweep` 截面帧文档与偏差校验、切除多实体作用域 `scope.body_ids`、特征级与 `quilt_feature` 镜像及 `inspect quilts` 暴露 `id`/`name`、对称带拔模自动拆分与圆角自交预检、同草图相接闭合环自动并集、轻量 `status` 视图、`feature_state` 默认包含依赖及 `round` 集合链标记/装配副本口径）。版本说明 · 发布记录
 
-此前的 0.56.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-230](../work-items/BUG-230.md)–[BUG-236](../work-items/BUG-236.md) 与 [FEAT-115](../work-items/FEAT-115.md)–[FEAT-116](../work-items/FEAT-116.md)（`axis_pattern`/`linear_pattern` 体积回执与 `identical` 未合并告警、多组 `round` 一次性巡检缓存与 `reference_mode="sequential"` 及探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。[版本说明](../release-notes/RELEASE_NOTES_0.56.0.md) · [发布记录](../validation/RELEASE-0.56.0.md)
+此前的 0.56.0（2026-12-03 MINOR，公开工具 118，内置种子 12 枚）。交付 [BUG-230](../work-items/BUG-230.md)–[BUG-236](../work-items/BUG-236.md) 与 [FEAT-115](../work-items/FEAT-115.md)–[FEAT-116](../work-items/FEAT-116.md)（`axis_pattern`/`linear_pattern` 体积回执与 `identical` 未合并告警、多组 `round` 一次性巡检缓存与 `reference_mode="sequential"` 及探测心跳、`full_circle: true` 严格整圆校验、`revolve` 缺中心线 `REVOLVE_AXIS_MISSING`、`operations_received`/`operations_accepted` 与计划示例、`arc`/`plane` 字段建议、`creo_get_job` 精简轮询建议、显式 `rotation_input="orthonormalize"` 及独立工具 `creo_linear_pattern`）。版本说明 · 发布记录
 
-此前的 0.55.1（2026-12-03 PATCH，公开工具 117，内置种子 12 枚）。交付 [BUG-221](../work-items/BUG-221.md)–[BUG-229](../work-items/BUG-229.md) 与 [FEAT-112](../work-items/FEAT-112.md)（拉伸 `through_all`/对称总深与 `draft_angle` 收缩退化预检、草图焊接参数耦合与斜壁 `u_axis`/`v_axis` 推导规则、`creo_list_components` 非法字段诊断、`creo_get_job(detail="full")` 每页顶层 `saved_file_reloaded_and_verified`、`creo_new_loft_part` `snap_endpoints`/`weld` 预检修复、`BLEND_CALLBACK_SETUP_REQUIRED` 12 枚种子与装配替代路径、`rotation_matrix` 客户端正交化示例及 `creo_get_job` 长任务/`sections=[]` 说明）。[版本说明](../release-notes/RELEASE_NOTES_0.55.1.md) · [发布记录](../validation/RELEASE-0.55.1.md)
+此前的 0.55.1（2026-12-03 PATCH，公开工具 117，内置种子 12 枚）。交付 [BUG-221](../work-items/BUG-221.md)–[BUG-229](../work-items/BUG-229.md) 与 [FEAT-112](../work-items/FEAT-112.md)（拉伸 `through_all`/对称总深与 `draft_angle` 收缩退化预检、草图焊接参数耦合与斜壁 `u_axis`/`v_axis` 推导规则、`creo_list_components` 非法字段诊断、`creo_get_job(detail="full")` 每页顶层 `saved_file_reloaded_and_verified`、`creo_new_loft_part` `snap_endpoints`/`weld` 预检修复、`BLEND_CALLBACK_SETUP_REQUIRED` 12 枚种子与装配替代路径、`rotation_matrix` 客户端正交化示例及 `creo_get_job` 长任务/`sections=[]` 说明）。版本说明 · 发布记录
 
-此前的 0.55.0（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。[版本说明](../release-notes/RELEASE_NOTES_0.55.0.md) · [发布记录](../validation/RELEASE-0.55.0.md)
+此前的 0.55.0（2026-12-02 MINOR，公开工具 117，内置种子 12 枚）。交付 [FEAT-106](../work-items/FEAT-106.md)–[FEAT-110](../work-items/FEAT-110.md)（草图 `rounded_rectangle`/`slot`、`creo_new_loft_part(response_detail="compact")`、`ExtrudeOp.b_spline_cut_approximation_segments`、原生 `ExtrudeOp.draft_angle`、`ExtrudeOp.mirror_plane`、单零件分色 `creo_recolor_part` 及 12 枚验证种子）与 [FEAT-086](../work-items/FEAT-086.md)/[FEAT-029](../work-items/FEAT-029.md)（`creo_surface_loft(mode="preflight_references")` 离线端点预检与放样前就绪诊断）。版本说明 · 发布记录
 
-此前的 0.54.2（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。[版本说明](../release-notes/RELEASE_NOTES_0.54.2.md) · [发布记录](../validation/RELEASE-0.54.2.md)
+此前的 0.54.2（2026-12-02 PATCH，公开工具 116）。交付 [FEAT-105](../work-items/FEAT-105.md) 草图 `Arc` 端点坐标构造（`center + start + end + dir`）与 `execute_plan` / `axis_pattern` 引导完善。版本说明 · 发布记录
 
-此前的 0.54.1（2026-12-01 PATCH，公开工具 116）。交付 [BUG-216](../work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](../work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](../work-items/BUG-219.md) 回调就绪状态口径统一。[版本说明](../release-notes/RELEASE_NOTES_0.54.1.md) · [发布记录](../validation/RELEASE-0.54.1.md)
+此前的 0.54.1（2026-12-01 PATCH，公开工具 116）。交付 [BUG-216](../work-items/BUG-216.md) `geometry_selector(point_mm)` 支持样条边匹配、[BUG-218](../work-items/BUG-218.md) `datum_feature` 支持系统默认基准面名 `RIGHT`/`TOP`/`FRONT` 回退，以及 [BUG-219](../work-items/BUG-219.md) 回调就绪状态口径统一。版本说明 · 发布记录
 
-此前的 0.54.0（2026-12-01 MINOR，公开工具 116）。交付 [FEAT-096](../work-items/FEAT-096.md) 快照近邻曲线边折线与只读工具 `creo_measure_edge_nearest`、[FEAT-030](../work-items/FEAT-030.md) 种子文件头版本与同哈希历史披露、[FEAT-103](../work-items/FEAT-103.md) 模型列表按状态过滤、[FEAT-104](../work-items/FEAT-104.md) 组件按 `label` 移除、[BUG-205](../work-items/BUG-205.md) release 41 元素树前置拒绝修正，以及 [BUG-212](../work-items/BUG-212.md) `creo_axis_pattern.regen_method`、[BUG-213](../work-items/BUG-213.md) 最近点入口严格校验、[BUG-215](../work-items/BUG-215.md) 桌面脱离恢复 runner 崩溃修复。[版本说明](../release-notes/RELEASE_NOTES_0.54.0.md) · [发布记录](../validation/RELEASE-0.54.0.md)
+此前的 0.54.0（2026-12-01 MINOR，公开工具 116）。交付 [FEAT-096](../work-items/FEAT-096.md) 快照近邻曲线边折线与只读工具 `creo_measure_edge_nearest`、[FEAT-030](../work-items/FEAT-030.md) 种子文件头版本与同哈希历史披露、[FEAT-103](../work-items/FEAT-103.md) 模型列表按状态过滤、[FEAT-104](../work-items/FEAT-104.md) 组件按 `label` 移除、[BUG-205](../work-items/BUG-205.md) release 41 元素树前置拒绝修正，以及 [BUG-212](../work-items/BUG-212.md) `creo_axis_pattern.regen_method`、[BUG-213](../work-items/BUG-213.md) 最近点入口严格校验、[BUG-215](../work-items/BUG-215.md) 桌面脱离恢复 runner 崩溃修复。版本说明 · 发布记录
 
-此前的 0.53.0（2026-12-01 MINOR，公开工具 115）。交付 [FEAT-099](../work-items/FEAT-099.md) 面质量体检（`creo_inspect_surface_quality`）、[FEAT-100](../work-items/FEAT-100.md) 空间曲线（`creo_curve_from_points` / `creo_curve_two_projections`）、[FEAT-101](../work-items/FEAT-101.md) 放样预检/面板方向报告（3A/3B）、[BUG-210](../work-items/BUG-210.md) 面板退出括号重复注册修复，以及 [FEAT-102](../work-items/FEAT-102.md) 修剪/合并按点保留区域（步骤 1、2、3a 与 3b API）。[版本说明](../release-notes/RELEASE_NOTES_0.53.0.md) · [发布记录](../validation/RELEASE-0.53.0.md)
+此前的 0.53.0（2026-12-01 MINOR，公开工具 115）。交付 [FEAT-099](../work-items/FEAT-099.md) 面质量体检（`creo_inspect_surface_quality`）、[FEAT-100](../work-items/FEAT-100.md) 空间曲线（`creo_curve_from_points` / `creo_curve_two_projections`）、[FEAT-101](../work-items/FEAT-101.md) 放样预检/面板方向报告（3A/3B）、[BUG-210](../work-items/BUG-210.md) 面板退出括号重复注册修复，以及 [FEAT-102](../work-items/FEAT-102.md) 修剪/合并按点保留区域（步骤 1、2、3a 与 3b API）。版本说明 · 发布记录
 
-此前的 0.52.0（2026-11-30 MINOR，公开工具 112）。交付 [FEAT-096](../work-items/FEAT-096.md) 近邻查询距离来源/最近点/跳过计数披露，以及 [FEAT-097](../work-items/FEAT-097.md) `geometry_selector` 按两侧邻面取交线选边（`on_faces` + `length_range_mm` + `expected_count`）。[版本说明](../release-notes/RELEASE_NOTES_0.52.0.md) · [发布记录](../validation/RELEASE-0.52.0.md)
+此前的 0.52.0（2026-11-30 MINOR，公开工具 112）。交付 [FEAT-096](../work-items/FEAT-096.md) 近邻查询距离来源/最近点/跳过计数披露，以及 [FEAT-097](../work-items/FEAT-097.md) `geometry_selector` 按两侧邻面取交线选边（`on_faces` + `length_range_mm` + `expected_count`）。版本说明 · 发布记录
 
-此前的 0.51.1（2026-11-29 PATCH，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)/[BUG-196](../work-items/BUG-196.md)/[BUG-201](../work-items/BUG-201.md)/[DEV-115](../work-items/DEV-115.md) 审查 P1 收尾，以及 [BUG-204](../work-items/BUG-204.md)、[BUG-207](../work-items/BUG-207.md)、[BUG-187](../work-items/BUG-187.md)、[BUG-153](../work-items/BUG-153.md)、[BUG-208](../work-items/BUG-208.md)、[BUG-205](../work-items/BUG-205.md)、[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡。[版本说明](../release-notes/RELEASE_NOTES_0.51.1.md) · [发布记录](../validation/RELEASE-0.51.1.md)
+此前的 0.51.1（2026-11-29 PATCH，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)/[BUG-196](../work-items/BUG-196.md)/[BUG-201](../work-items/BUG-201.md)/[DEV-115](../work-items/DEV-115.md) 审查 P1 收尾，以及 [BUG-204](../work-items/BUG-204.md)、[BUG-207](../work-items/BUG-207.md)、[BUG-187](../work-items/BUG-187.md)、[BUG-153](../work-items/BUG-153.md)、[BUG-208](../work-items/BUG-208.md)、[BUG-205](../work-items/BUG-205.md)、[FEAT-072](../work-items/FEAT-072.md) 等 0.50 系列反馈七卡。版本说明 · 发布记录
 
-此前的 0.51.0（2026-11-28 MINOR，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md) 与 [BUG-201](../work-items/BUG-201.md)/[BUG-193](../work-items/BUG-193.md) 的回读与能力页收尾。[版本说明](../release-notes/RELEASE_NOTES_0.51.0.md) · [发布记录](../validation/RELEASE-0.51.0.md)
+此前的 0.51.0（2026-11-28 MINOR，公开工具 112）。交付 [BUG-014](../work-items/BUG-014.md)、[BUG-196](../work-items/BUG-196.md)、[BUG-204](../work-items/BUG-204.md) 与 [BUG-201](../work-items/BUG-201.md)/[BUG-193](../work-items/BUG-193.md) 的回读与能力页收尾。版本说明 · 发布记录
 
-此前的 0.50.1（2026-11-28 PATCH，公开工具 112）。交付 [DEV-114](../work-items/DEV-114.md) 的 Windows CI runner 工厂识别修复。[版本说明](../release-notes/RELEASE_NOTES_0.50.1.md) · [发布记录](../validation/RELEASE-0.50.1.md)
+此前的 0.50.1（2026-11-28 PATCH，公开工具 112）。交付 [DEV-114](../work-items/DEV-114.md) 的 Windows CI runner 工厂识别修复。版本说明 · 发布记录
 
-此前的 0.50.0（2026-11-28 MINOR，公开工具 112）。交付 [BUG-202](../work-items/BUG-202.md)–[BUG-209](../work-items/BUG-209.md)、[DEV-113](../work-items/DEV-113.md)、[FEAT-094](../work-items/FEAT-094.md) 与 [FEAT-095](../work-items/FEAT-095.md)。[版本说明](../release-notes/RELEASE_NOTES_0.50.0.md) · [发布记录](../validation/RELEASE-0.50.0.md)
+此前的 0.50.0（2026-11-28 MINOR，公开工具 112）。交付 [BUG-202](../work-items/BUG-202.md)–[BUG-209](../work-items/BUG-209.md)、[DEV-113](../work-items/DEV-113.md)、[FEAT-094](../work-items/FEAT-094.md) 与 [FEAT-095](../work-items/FEAT-095.md)。版本说明 · 发布记录
 
-此前的 0.48.4（2026-11-28 PATCH）。[DEV-112](../work-items/DEV-112.md) 精简开发文档与台账。[版本说明](../release-notes/RELEASE_NOTES_0.48.4.md) · [发布记录](../validation/RELEASE-0.48.4.md)
+此前的 0.48.4（2026-11-28 PATCH）。[DEV-112](../work-items/DEV-112.md) 精简开发文档与台账。版本说明 · 发布记录
 
-此前的 0.48.3（2026-11-27 PATCH）。交付 [DEV-108](../work-items/DEV-108.md)–[DEV-111](../work-items/DEV-111.md) 四项工程优化，并补齐 [BUG-131](../work-items/BUG-131.md) 在 Creo 10.0.0.0 上的 `revision == 0` 新装配收尾实机验收。 [版本说明](../release-notes/RELEASE_NOTES_0.48.3.md) · [发布记录](../validation/RELEASE-0.48.3.md)
+此前的 0.48.3（2026-11-27 PATCH）。交付 [DEV-108](../work-items/DEV-108.md)–[DEV-111](../work-items/DEV-111.md) 四项工程优化，并补齐 [BUG-131](../work-items/BUG-131.md) 在 Creo 10.0.0.0 上的 `revision == 0` 新装配收尾实机验收。 版本说明 · 发布记录
 
-此前的 0.48.2（2026-11-27 PATCH，公开工具 112）。Windows CI 在整个 Python 作业中启用 UTF-8，使离线检查能输出中文 JSON 并继续运行全量单测。 [版本说明](../release-notes/RELEASE_NOTES_0.48.2.md) · [发布记录](../validation/RELEASE-0.48.2.md)
+此前的 0.48.2（2026-11-27 PATCH，公开工具 112）。Windows CI 在整个 Python 作业中启用 UTF-8，使离线检查能输出中文 JSON 并继续运行全量单测。 版本说明 · 发布记录
 
-此前的 0.48.1（2026-11-27 PATCH，补修 [BUG-196](../work-items/BUG-196.md) 分拆 `inspection_ref` 零件快照 `surfaces[].area_mm2` 过期检出与装配体 `merged_counts` 误报，并合入交付 [DEV-106](../work-items/DEV-106.md) 三批台账整理与 115 份活跃非冻结文档 364 处迁移断链修复，公开工具 112）。 [版本说明](../release-notes/RELEASE_NOTES_0.48.1.md) · [发布记录](../validation/RELEASE-0.48.1.md)
+此前的 0.48.1（2026-11-27 PATCH，补修 [BUG-196](../work-items/BUG-196.md) 分拆 `inspection_ref` 零件快照 `surfaces[].area_mm2` 过期检出与装配体 `merged_counts` 误报，并合入交付 [DEV-106](../work-items/DEV-106.md) 三批台账整理与 115 份活跃非冻结文档 364 处迁移断链修复，公开工具 112）。 版本说明 · 发布记录
 
-此前的 0.48.0（2026-11-27 MINOR，交付 [BUG-196](../work-items/BUG-196.md) 只读快照回写与过期字段提示、[BUG-197](../work-items/BUG-197.md) 包围盒口径/compact 摘要/示例/健康拆分与 [DEV-105](../work-items/DEV-105.md) 发布后回填门禁，同步合入 [DEV-103](../work-items/DEV-103.md) 校验冷数据归档剥离，公开工具 112）。 [版本说明](../release-notes/RELEASE_NOTES_0.48.0.md) · [发布记录](../validation/RELEASE-0.48.0.md)
+此前的 0.48.0（2026-11-27 MINOR，交付 [BUG-196](../work-items/BUG-196.md) 只读快照回写与过期字段提示、[BUG-197](../work-items/BUG-197.md) 包围盒口径/compact 摘要/示例/健康拆分与 [DEV-105](../work-items/DEV-105.md) 发布后回填门禁，同步合入 [DEV-103](../work-items/DEV-103.md) 校验冷数据归档剥离，公开工具 112）。 版本说明 · 发布记录
 
-此前的 0.46.1（2026-11-26 PATCH，交付 [BUG-193](../work-items/BUG-193.md) 的提交前零锁 callback 预检，公开工具 111）。 [版本说明](../release-notes/RELEASE_NOTES_0.46.1.md) · [发布记录](../validation/RELEASE-0.46.1.md)
+此前的 0.46.1（2026-11-26 PATCH，交付 [BUG-193](../work-items/BUG-193.md) 的提交前零锁 callback 预检，公开工具 111）。 版本说明 · 发布记录
 
-此前的 0.46.0（2026-11-26 MINOR，交付 [BUG-192](../work-items/BUG-192.md)、[FEAT-090](../work-items/FEAT-090.md)、[BUG-193](../work-items/BUG-193.md) 与 [DEV-102](../work-items/DEV-102.md)，公开工具 111）。 [版本说明](../release-notes/RELEASE_NOTES_0.46.0.md) · [发布记录](../validation/RELEASE-0.46.0.md)
+此前的 0.46.0（2026-11-26 MINOR，交付 [BUG-192](../work-items/BUG-192.md)、[FEAT-090](../work-items/FEAT-090.md)、[BUG-193](../work-items/BUG-193.md) 与 [DEV-102](../work-items/DEV-102.md)，公开工具 111）。 版本说明 · 发布记录
 
-此前的 0.45.2（2026-11-26 PATCH，交付 DEV-002 的服务包化、新安装入口与 AI Agent 兼容说明，公开工具 111）。 [版本说明](../release-notes/RELEASE_NOTES_0.45.2.md) · [发布记录](../validation/RELEASE-0.45.2.md)
+此前的 0.45.2（2026-11-26 PATCH，交付 DEV-002 的服务包化、新安装入口与 AI Agent 兼容说明，公开工具 111）。 版本说明 · 发布记录
 
-此前的 0.45.1（2026-11-25 PATCH，交付 BUG-130 的 STL 细化、接缝与诊断，公开工具 111）。 [版本说明](../release-notes/RELEASE_NOTES_0.45.1.md) · [发布记录](../validation/RELEASE-0.45.1.md)
+此前的 0.45.1（2026-11-25 PATCH，交付 BUG-130 的 STL 细化、接缝与诊断，公开工具 111）。 版本说明 · 发布记录
 
-此前的 0.45.0（2026-11-25 MINOR，交付加料保护、实体包围盒、草图默认保真、拔模方向、基准面角度与启动探针，公开工具 111）。 [版本说明](../release-notes/RELEASE_NOTES_0.45.0.md) · [发布记录](../validation/RELEASE-0.45.0.md)
+此前的 0.45.0（2026-11-25 MINOR，交付加料保护、实体包围盒、草图默认保真、拔模方向、基准面角度与启动探针，公开工具 111）。 版本说明 · 发布记录
 
-0.44.1 及更早版本的逐版约定记录已归档至 [版本约定历史流水账](../archive/RELEASING_HISTORY_2026.md)。
+0.44.1 及更早版本的逐版约定记录已归档至 版本约定历史流水账。
 
 ## 发布门槛
 

@@ -2,7 +2,7 @@
 
 类型：功能。优先级：P3。
 
-分类：**已有修复但待验收**。0.47.0 交付 `round` 期望断言与 `sheetmetal_base_flange` 包络偏移回执；Creo 10 实机与 4548 项单测通过。 [发布记录](../validation/RELEASE-0.47.0.md)
+分类：**已有修复但待验收**。0.47.0 交付 `round` 期望断言与 `sheetmetal_base_flange` 包络偏移回执；Creo 10 实机与 4548 项单测通过。 发布记录
 
 ## 来源与现象
 

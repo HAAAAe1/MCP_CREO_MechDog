@@ -1,6 +1,6 @@
 # 普通放样：原生混合种子复用
 
-**v0.2.5 当前流程**：源码附带九个 MIT 种子（2/3/4/6 直线和平滑，5 平滑）；安装器自动注册，调用 `creo_new_loft_part` 可省略 `seed_file` 和 `seed_feature_id`，按数量/模式匹配。以下显式路径流程仍兼容，手工新建种子用于其他数量；当前能力见 [release-notes/RELEASE_NOTES_0.2.5.md](release-notes/RELEASE_NOTES_0.2.5.md)。
+**v0.2.5 当前流程**：源码附带九个 MIT 种子（2/3/4/6 直线和平滑，5 平滑）；安装器自动注册，调用 `creo_new_loft_part` 可省略 `seed_file` 和 `seed_feature_id`，按数量/模式匹配。以下显式路径流程仍兼容，手工新建种子用于其他数量；当前能力见 release-notes/RELEASE_NOTES_0.2.5.md。
 
 `creo_new_loft_part` 复制保存的专用 PRT 种子，创建独立的新零件，保留可编辑的原生 **Blend / 混合**。从 **0.2.4** 起接收 **2～20 张** Z 偏移严格递增的 XY 草图，数量和 `straight` / `smooth` 模式必须与种子匹配。多截面步骤及验证见 [MULTISECTION_BLEND.md](MULTISECTION_BLEND.md)。
 
@@ -48,7 +48,7 @@
 .\.venv\Scripts\python.exe -X utf8 tools\test_loft_seed.py --seed-file 'C:\my_library\smooth_seed.prt.1' --feature-id 60 --interpolation smooth
 ```
 
-路径和 ID 必须替换。超时或未知结果先检查原任务，不重复提交。种子复用不增加或删除截面；数量与模式必须匹配。`creo_loft` 与计划操作 `loft` 已支持直接创建和已有受管零件追加，限 XY 截面按实际 Z 递增、默认实体增材，见 [直接混合](archive/stage-notes/DIRECT_BLEND_0.2.5.md)。非平行、切除/曲面以及相切/曲率控制仍未开放。
+路径和 ID 必须替换。超时或未知结果先检查原任务，不重复提交。种子复用不增加或删除截面；数量与模式必须匹配。`creo_loft` 与计划操作 `loft` 已支持直接创建和已有受管零件追加，限 XY 截面按实际 Z 递增、默认实体增材，见 直接混合。非平行、切除/曲面以及相切/曲率控制仍未开放。
 
 
 种子列表、验证及放样提交的 `seed_preflight` 可通过 `seed_file_diagnostic.creo_file_version` 读取该 SHA256 对应文件中明确写出的 Creo 版本标记，并通过 `native_compatibility.observations` 查看加载历史。随附种子当前标记为 `10.0.0.0`。版本标记提供排查线索，当前会话是否可加载以实际作业为准。自动选种、预检与作业快照的字节须一致。期间文件变化会在创建作业前拒绝，可重新核对文件后提交。

@@ -4,7 +4,7 @@
 
 ## 问题与范围
 
-- **来源**：[2026-12-04 监视器支架 TXT 建模缺口](../validation/2026-12-04_CREO_0.58.0_复杂钣金特征与草图求解及装配验收缺口.md) 5.5。46 实例装配的包络 Z 最小恰为 `-42.0`（`18-60`）、X 下界与期望差 0.938 mm，无法定位到具体实例：现有装配包围盒只有 tessellation 全局并集（`bounding_box_source="solid_face_tessellation"`），`creo_list_components` 只有位姿、没有局部包围盒，`near` 空间过滤仅零件级 edges/surfaces。
+- **来源**：2026-12-04 监视器支架 TXT 建模缺口 5.5。46 实例装配的包络 Z 最小恰为 `-42.0`（`18-60`）、X 下界与期望差 0.938 mm，无法定位到具体实例：现有装配包围盒只有 tessellation 全局并集（`bounding_box_source="solid_face_tessellation"`），`creo_list_components` 只有位姿、没有局部包围盒，`near` 空间过滤仅零件级 edges/surfaces。
 - **范围**：
   1. 逐组件世界坐标包围盒与包络来源标注。
   2. 孔轴/圆柱测量在装配级的可用形式。

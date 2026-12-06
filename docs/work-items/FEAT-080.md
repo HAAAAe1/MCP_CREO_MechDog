@@ -7,7 +7,7 @@
 
 - 目标版本：0.42.0（MINOR）
 
-来源：[0.40.0 原始反馈（护卫舰 chamfer 切向链延伸与 round 失败无诊断）](../validation/feedback-0.40.0-2026-11-24/originals/frigate-chamfer-tangent-chain-and-round-diagnostics.md) §3、§4、§6 P6、§8 问题 3。
+来源：0.40.0 原始反馈（护卫舰 chamfer 切向链延伸与 round 失败无诊断） §3、§4、§6 P6、§8 问题 3。
 
 ## 修复内容
 

@@ -2,7 +2,7 @@
 
 分类：**已有修复但待验收**。功能，P1，目标版本 0.44.0。
 
-来源为 [0.43.1 反馈](../validation/feedback-0.43.1-2026-11-24/originals/datum-plane-normal-sketch-axis-flip.md) §5。`assemble_component.placement` 只有 `fixed/default/constraints`：`fixed` 保留变换但给每个实例加 FIX；`default` 写默认基准面对齐并丢失给定变换；`constraints` 需要实体级约束引用。报告需要“已定位但无约束”的语义。
+来源为 0.43.1 反馈 §5。`assemble_component.placement` 只有 `fixed/default/constraints`：`fixed` 保留变换但给每个实例加 FIX；`default` 写默认基准面对齐并丢失给定变换；`constraints` 需要实体级约束引用。报告需要“已定位但无约束”的语义。
 
 ## 范围
 

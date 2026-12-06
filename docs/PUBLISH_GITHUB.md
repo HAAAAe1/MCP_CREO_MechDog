@@ -11,7 +11,7 @@
 
 ## 新建 Release
 
-仓库源码更新完成后，新建标签 **v0.2.5**，选择包含本次源码的提交。标题填写 **MCP_CREO_MechDog v0.2.5 — MIT 源码与九种子库**，说明使用 [release-notes/RELEASE_NOTES_0.2.5.md](release-notes/RELEASE_NOTES_0.2.5.md) 的内容。完整 Creo 覆盖尚未完成，建议保持 **Pre-release**。
+仓库源码更新完成后，新建标签 **v0.2.5**，选择包含本次源码的提交。标题填写 **MCP_CREO_MechDog v0.2.5 — MIT 源码与九种子库**，说明使用 release-notes/RELEASE_NOTES_0.2.5.md 的内容。完整 Creo 覆盖尚未完成，建议保持 **Pre-release**。
 
 v0.2.5 示例使用以下四个附件。
 

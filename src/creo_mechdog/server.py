@@ -2505,8 +2505,18 @@ async def creo_new_sheetmetal(
         # the failure only surfaced later at the wall operation. Name the route
         # this model can host so the caller does not have to rediscover it.
         receipt["sheetmetal_template"] = template
+        receipt["native_template_file"] = (
+            "mmns_part_sheetmetal_abs.prt"
+            if template == "native_planar"
+            else "mmns_part_solid_abs.prt"
+        )
         receipt["first_wall_route"] = (
             "creo_sheetmetal_planar_wall" if template == "native_planar" else "creo_sheetmetal_wall"
+        )
+        receipt["supported_first_wall_ops"] = (
+            ["sheetmetal_planar_wall", "sheetmetal_base_flange"]
+            if template == "native_planar"
+            else ["sheetmetal_wall"]
         )
         if template != "native_planar":
             receipt["template_hint"] = (
@@ -2631,42 +2641,39 @@ async def creo_sheetmetal_attached_wall(
     model_id: str,
     expected_revision: int,
     label: str,
-    length: float,
-    width: float,
     thickness: float,
+    length: float | None = None,
+    width: float | None = None,
+    profile: list[list[float]] | None = None,
     plane: Literal["XY", "XZ", "YZ"] = "XY",
     direction: Literal["positive", "negative"] = "positive",
     origin: list[float] | None = None,
     body_id: int | None = None,
 ) -> dict[str, Any]:
-    """Add a rectangular planar wall (pad/boss) into an existing sheetmetal body.
+    """Add a rectangular or closed-polygon planar wall (pad/boss) into an existing sheetmetal body.
 
-    MCP-P10-03: Creo's Fill tree documents the selected-body branch
+    MCP-P10-03 / FEAT-125 (MCP-12): Creo's Fill tree documents the selected-body branch
     (PRO_E_BODY_USE=PRO_BODY_USE_SELECTED + PRO_E_BODY_SELECT), so this op merges the
     new wall's material into one existing sheetmetal body instead of creating a second
-    body or failing like a solid extrude add. The wall inherits the part sheet gauge;
-    `thickness` is checked against the measured gauge and never re-drives SMT_THICKNESS.
-    `length` runs along the sketch u axis, `width` along v, and the gauge grows along the
-    signed normal like creo_sheetmetal_planar_wall. `origin=[u0,v0]` is sketch-local mm.
-    Pass `body_id` from creo_inspect_model bodies[] when the part has more than one
-    sheetmetal body with material; otherwise the single such body is used.
-
-    The receipt reports feature_id, body_id, the measured volume before/after and the
-    added volume: volume_status=verified when the added volume equals
-    length*width*thickness within 0.01 mm3, partial_overlap when the wall overlaps
-    existing material, and the operation fails when no material or more than the
-    nominal patch was added. This is a sheetmetal wall feature, not a solid extrude.
+    body or failing like a solid extrude add. Pass either length+width (rectangle) or
+    profile=[[u,v], ...] (closed polygon, 3..200 vertices). The wall inherits the part
+    sheet gauge; `thickness` is checked against the measured gauge and never re-drives
+    SMT_THICKNESS.
     """
     operation: dict[str, Any] = {
         "op": "sheetmetal_attached_wall",
         "label": label,
-        "length": length,
-        "width": width,
         "thickness": thickness,
         "plane": plane,
         "direction": direction,
         "origin": list(origin) if origin is not None else [0.0, 0.0],
     }
+    if profile is not None:
+        operation["profile"] = profile
+    if length is not None:
+        operation["length"] = length
+    if width is not None:
+        operation["width"] = width
     if body_id is not None:
         operation["body_id"] = body_id
     return await invoke(general.submit, [operation], model_id, None, expected_revision)
@@ -2863,39 +2870,31 @@ async def creo_sheetmetal_flange(
         ),
     ] = None,
     flip_thickness: StrictBool = False,
+    bend_position: Literal[
+        "profile_on_edge", "bend_outside", "offset_bend_apex", "offset_bend_start"
+    ] = "profile_on_edge",
+    bend_position_offset_mm: float | None = None,
     auto_relief: StrictBool = True,
 ) -> dict[str, Any]:
     """Attach a native bent flange to a sheetmetal edge. The section exposes named height for dimension edits.
 
-    flip reverses the flange's extension relative to the attachment face.
-    flip_thickness=true places the flange gauge past the free end of the parent wall
-    on the validated straight 90-degree route. By default the gauge stays within the
-    end face. Both directions are relative to the attachment. A wall whose attachment-edge
-    end is adjacent to an existing bend is
-    rejected before creation (failure_reason=adjacent_bend_ends) unless the request
-    carries miter_cuts; that explicit native miter request releases the guard and lets
-    Creo cut the end overlap (four-wall boxes use this route).
+    height is the total flange depth in mm from the parent wall's outer reference face to
+    the flange free edge (including the bend zone). flip reverses the flange fold direction
+    (up vs down relative to the attachment face). flip_thickness=true places the flange
+    gauge past the free end of the parent wall on the validated straight 90-degree route;
+    by default the gauge stays within the end face. bend_position sets native
+    PRO_E_SMT_WALL_HEIGHT_TYPE (ProBendPosition): 'profile_on_edge' (default) places the
+    flange profile on the edge; 'bend_outside' (PRO_BEND_POSITION_BEND_OUTSIDE) appends the
+    bend outside the attachment edge without widening the blank; 'offset_bend_apex' and
+    'offset_bend_start' offset the bend by bend_position_offset_mm.
 
-    Attachable edges are the boundaries of the green/white wall faces (the wall faces are
-    wall_contract.wall_face_ids of the base wall); an edge shared by two side/rim surfaces
-    is refused with PRO_TK_BAD_CONTEXT (-8) and a correction hint naming the sketch
-    plane/direction recipe. Inspection of a sheetmetal part carries a bounded
-    wall_contour_check block (one ProSmtedgeContourGet query per edge, real query codes
-    preserved; eligible|ineligible|unknown is projected from those codes): eligible means
-    the edge lies on a wall contour, NOT that a flange will succeed - adjacent_bend_ends
-    and the native geometry checks still reject at creation. Select edges by geometry from
-    the current inspection (endpoint coordinates, adjacent surfaces), never by a
-    historical edge id.
-
-    Optional relief adds the selected bend-end relief (none/rip/stretch/rectangular/obround)
-    to the selected end(s). MCP-P10-01:
-    when relief is omitted and auto_relief stays true, the executor first keeps the pre-fix
-    no-relief tree; only when its receipt measures adjacent material loss does it delete
-    that flange and rebuild once with rip relief on both bend ends. Live 2026-12-05 this
-    keeps the P10 adjacent strip (envelope 44.65 x 41 x 30) while P08 lips keep their exact
-    no-relief volume and surface. Pass an explicit relief to override it or
-    auto_relief=false to disable the rebuild. Relief geometry is not verified against the
-    corner overlap and the flange keeps no in-place relief edit.
+    A wall whose attachment-edge end is adjacent to an existing bend is rejected before
+    creation (failure_reason=adjacent_bend_ends) unless the request carries miter_cuts.
+    Attachable edges are the boundaries of the green/white wall faces (wall_contour_check
+    in creo_inspect_model reports eligible|ineligible|unknown per edge); an edge shared by
+    two side/rim surfaces is refused with PRO_TK_BAD_CONTEXT (-8). Optional relief adds
+    bend-end relief; auto_relief (default true) rebuilds once with rip/both only when
+    adjacent material loss is measured.
     """
     operation: dict[str, Any] = {
         "op": "sheetmetal_flange",
@@ -2906,8 +2905,11 @@ async def creo_sheetmetal_flange(
         "radius": radius,
         "flip": flip,
         "y_factor": y_factor,
+        "bend_position": bend_position,
         "auto_relief": auto_relief,
     }
+    if bend_position_offset_mm is not None:
+        operation["bend_position_offset_mm"] = bend_position_offset_mm
     if flip_thickness is not False:
         operation["flip_thickness"] = flip_thickness
     if relief is not None:

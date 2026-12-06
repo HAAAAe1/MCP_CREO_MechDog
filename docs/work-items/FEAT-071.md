@@ -10,7 +10,7 @@
 
 目标版本：0.35.0
 
-来源与关联：[0.33.0 反馈归档](../validation/feedback-0.33.0-2026-11-21/SOURCE_MANIFEST.json) `startup-chamfer.md` P3/P6；关联 DEV-090 距离角度倒角、FEAT-068 引用槽位。
+来源与关联：0.33.0 反馈归档 `startup-chamfer.md` P3/P6；关联 DEV-090 距离角度倒角、FEAT-068 引用槽位。
 
 ## 问题或目标
 
