@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `973c85f851738154f08006d4bb04d31dbca0f6a62c05386c8f16bb2fe057131a`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.1)
 
+### v0.60.1 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-06T03:53:36Z`（北京时间 `2026-12-06T11:53:36+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.60.1) 为 Release `470880156`，发布于 `2026-12-06T03:52:52Z`（北京时间 `2026-12-06T11:52:52+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `33811ddf5be8312fac22425da264ae7b356a1543` 解引用为发布时远端 `main` 的提交 `b2feba8bb31e3cd588bb5bdcb93f292d263d57dd`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.60.1`，退出码 0，输出 `v0.60.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.60.1-source.zip` | 12,735,829 | `ee5507a4151a732c61917ae722e5227c633b2cbeb11c8770d9a06afde6f7b573` |
+| `MCP_CREO_MechDog-0.60.1-source.zip.sha256` | 101 | `1e2d9175c3d57ca868a3291e98a98c8e572b8e2d9df51f7b034fd843e93335f8` |
+| `MCP_CREO_MechDog-0.60.1-seed-library.zip` | 672,494 | `973c85f851738154f08006d4bb04d31dbca0f6a62c05386c8f16bb2fe057131a` |
+| `MCP_CREO_MechDog-0.60.1-seed-library.zip.sha256` | 107 | `51f7feef7dc036f489a210fabfdaeb3b04bcc8966088258035afa1123689a753` |
+
+工作树 `b2feba8b` 上 `tools/test_unit.py`（run_id `bd90059e988d45b7a9ab22da73329a48`）共登记 5138 项，其中 6 项跳过，失败与错误均为 0。已复核 [BUG-244](../work-items/BUG-244.md) 与 [BUG-245](../work-items/BUG-245.md) 的交付内容与本版实际能力相符。独立解压源码包的全量单测、Creo 9/Creo 12.4 实机与 WorkBuddy 黑盒仍按工作卡跟踪。
+
 ## v0.60.0（2026-12-06，打包时点）
 
 交付含弧坐标轮廓的刚体求解与显式重定圆心、共点弧输入诊断、插值样条标注提示与有界自动标注、可恢复的托管模型归档，以及位姿分页与 `creo_get_job(detail="poll")` 轻量轮询。[版本说明](../release-notes/RELEASE_NOTES_0.60.0.md) · [发布记录](../validation/RELEASE-0.60.0.md)
