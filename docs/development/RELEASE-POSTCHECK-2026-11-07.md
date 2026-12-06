@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `7a55c825afc56d12a4597d3cfa9a0333f56c1b75daf0c23ef79c24e082049135`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.0)
 
+### v0.61.0 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-06T12:20:39Z`（北京时间 `2026-12-06T20:20:39+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.0) 为 Release `471162698`，发布于 `2026-12-06T12:20:05Z`（北京时间 `2026-12-06T20:20:05+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `c973f07198cc9a6460d36cb964aaa5699a21f322` 解引用为发布时远端 `main` 的提交 `21777e363194031a4bfa446b0dfcff9a1cfc9faf`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.0`，退出码 0，输出 `v0.61.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.0-source.zip` | 6,428,549 | `fc88f2a718305d8e503d4c6f3f049019c8a7bb382c2f6ad0727bef9f7513a1c4` |
+| `MCP_CREO_MechDog-0.61.0-source.zip.sha256` | 101 | `bd87b34c8287301b90f55e481f49d9dd70da22f88239bee20b7423769c31ae8e` |
+| `MCP_CREO_MechDog-0.61.0-seed-library.zip` | 672,494 | `7a55c825afc56d12a4597d3cfa9a0333f56c1b75daf0c23ef79c24e082049135` |
+| `MCP_CREO_MechDog-0.61.0-seed-library.zip.sha256` | 107 | `96428d816ca86fa5235cc7993ec38c18c67819a7b21eef80b50227972514fd05` |
+
+工作树 `21777e36` 上 `tools/test_unit.py`（run_id `799fef5af09f440083911ff880432b29`）共登记 5142 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-246](../work-items/BUG-246.md)、[FEAT-125](../work-items/FEAT-125.md) 与 [DEV-116](../work-items/DEV-116.md) 的交付内容与本版实际能力相符。独立解压源码包的全量单测、Creo 9/Creo 12.4 实机与 WorkBuddy 黑盒仍按工作卡跟踪。
+
 ## v0.60.1（2026-12-06，打包时点）
 
 交付多弧刚体求解去多余 `ProSectionAutodim`、`auto` 含弧坐标求解与挂死会话强制拉起，以及多特征链式镜像、同计划圆角/倒角镜像展开、圆孔接缝点圆柱接缝边过滤与装配 `component_bounds`/`component_cylindrical_axes` 分段分页。[版本说明](../release-notes/RELEASE_NOTES_0.60.1.md) · [发布记录](../validation/RELEASE-0.60.1.md)
