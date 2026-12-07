@@ -28,6 +28,8 @@ REGISTERED_OPERATIONS = (
     "dimension_pattern",
     "mirror",
     "sweep",
+    "helical_sweep",
+    "datum_curve_equation",
     "loft",
     "draft",
     "sheetmetal_wall",

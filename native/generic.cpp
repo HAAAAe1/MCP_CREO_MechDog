@@ -8467,6 +8467,7 @@ static J read_inspection_ref(const J &ref);
 static J choice_inspection(const J &holder, const char *key);
 #include "appearance.h"
 #include "advanced.cpp"
+#include "helical.cpp"
 #include "sheetmetal_candidates.cpp"
 #include "surfaces.cpp"
 #include "surface_trim.cpp"
@@ -8781,6 +8782,10 @@ static void execute_operation_body(const J &op) {
         details = generic_draft(op);
     else if (kind == "sweep")
         details = generic_sweep(op);
+    else if (kind == "datum_curve_equation")
+        generic_equation_curve(op);
+    else if (kind == "helical_sweep")
+        generic_helical_sweep(op);
     else if (kind == "loft")
         details = generic_loft(op);
     else if (kind == "udf_inspect" || kind == "udf_create")

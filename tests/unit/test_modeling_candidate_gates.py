@@ -70,7 +70,9 @@ class ModelingCandidateGateTests(unittest.TestCase):
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
         # 120 adds creo_set_model_archived (FEAT-122).
-        self.assertEqual(len(names), 120)
+        # 122 = 120 plus the local FEAT-032 thread tools creo_helical_sweep and
+        # creo_equation_curve (upstream ships FEAT-123 as a candidate only).
+        self.assertEqual(len(names), 122)
         for op in candidate_operations():
             self.assertNotIn("creo_" + op["op"], names)
 

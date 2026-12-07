@@ -419,9 +419,52 @@ static J generic_sweep(const J &op) {
     curve_collection(node(node(trajectory, PRO_E_STD_SEC_SELECT), PRO_E_STD_CURVE_COLLECTION_APPL),
                      sketch_curve_refs(op["trajectory"]));
     ProElement setup = node(frame, PRO_E_FRAME_SETUP);
-    integer(setup, PRO_E_FRM_NORMAL, PRO_FRAME_NORM_ORIGIN);
-    integer(setup, PRO_E_FRM_ORIENT, PRO_FRAME_MIN);
-    integer(setup, PRO_E_FRM_USER_X, PRO_FRAME_DEFAULT_START_X);
+    // Optional section-frame controls (FEAT-032). Defaults reproduce the original
+    // PRO_FRAME_NORM_ORIGIN + PRO_FRAME_MIN + PRO_FRAME_DEFAULT_START_X behaviour.
+    // A thread profile needs frame_normal="pivot" + frame_orient="constant" plus a
+    // pivot axis; the default rotation-minimizing frame twists relative to the
+    // radial direction and would rotate the profile along the helix.
+    auto frame_value = [&](const char *key, int fallback) -> int {
+        if (!op.contains(key))
+            return fallback;
+        const J &v = op[key];
+        if (v.is_string()) {
+            std::string s = v.get<std::string>();
+            if (s == "pivot")
+                return PRO_FRAME_PIVOT_DIR;
+            if (s == "constant_z" || s == "z_direction")
+                return PRO_FRAME_CONST_Z_DIR;
+            if (s == "origin")
+                return PRO_FRAME_NORM_ORIGIN;
+            if (s == "constant")
+                return PRO_FRAME_CONSTANT;
+            if (s == "auto")
+                return PRO_FRAME_MIN;
+            if (s == "user")
+                return PRO_FRAME_USER_START_X;
+            if (s == "default_x")
+                return PRO_FRAME_DEFAULT_START_X;
+            throw std::runtime_error("Unknown sweep frame value: " + s);
+        }
+        return v.get<int>();
+    };
+    integer(setup, PRO_E_FRM_NORMAL, frame_value("frame_normal", PRO_FRAME_NORM_ORIGIN));
+    integer(setup, PRO_E_FRM_ORIENT, frame_value("frame_orient", PRO_FRAME_MIN));
+    integer(setup, PRO_E_FRM_USER_X, frame_value("frame_user_x", PRO_FRAME_DEFAULT_START_X));
+    auto frame_direction = [&](int holder, const J &spec) {
+        ProElement compound = node(node(setup, holder), PRO_E_DIRECTION_COMPOUND);
+        ProSelection direction = resolve(spec);
+        ref(compound, PRO_E_DIRECTION_REFERENCE, direction);
+        ProSelectionFree(&direction);
+        integer(compound, PRO_E_DIRECTION_FLIP,
+                spec.value("flip", false) ? PRO_B_TRUE : PRO_B_FALSE);
+    };
+    if (op.contains("frame_pivot_direction"))
+        frame_direction(PRO_E_FRM_PIVOT_DIR, op["frame_pivot_direction"]);
+    if (op.contains("frame_z_direction"))
+        frame_direction(PRO_E_FRM_CONST_Z, op["frame_z_direction"]);
+    if (op.contains("frame_start_x_direction"))
+        frame_direction(PRO_E_FRM_START_X, op["frame_start_x_direction"]);
     ProElement profile = node(root, PRO_E_SWEEP_PROF_COMP);
     integer(profile, PRO_E_SWP_SEC_TYPE, PRO_SWEEP_CONST_SECTION);
     integer(node(profile, PRO_E_SWEEP_SECTION), PRO_E_STD_SEC_METHOD, PRO_SEC_SKETCH);

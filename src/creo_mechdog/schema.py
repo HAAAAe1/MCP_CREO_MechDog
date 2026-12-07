@@ -2667,7 +2667,39 @@ class MirrorOp(StrictModel):
         return self
 
 
-class SweepOp(StrictModel):
+# ProSweep.h pro_frame_normal: PRO_FRAME_PIVOT_DIR = 1<<9 ("normal to projection")
+PRO_FRAME_PIVOT_DIR_VALUE = 1 << 9
+
+
+class SweepFrameOptions(StrictModel):
+    """Section frame controls (ProSweep.h PRO_E_FRAME_SETUP).
+
+    frame_normal: "origin" (normal to trajectory) | "pivot" (normal to projection,
+    requires frame_pivot_direction) | "constant_z" | int. frame_orient: "auto" |
+    "constant" (required with "pivot") | "norm_surf" | int. Direction references use
+    resolve() specs, e.g. {"kind": "datum_plane", "axis": "z"}.
+    """
+
+    frame_normal: int | str | None = None
+    frame_orient: int | str | None = None
+    frame_user_x: int | str | None = None
+    frame_pivot_direction: dict[str, Any] | None = None
+    frame_z_direction: dict[str, Any] | None = None
+    frame_start_x_direction: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def pivot_needs_direction(self):
+        normal = self.frame_normal
+        if (normal == "pivot" or normal == PRO_FRAME_PIVOT_DIR_VALUE) and (
+            self.frame_pivot_direction is None or self.frame_orient not in ("constant", 3)
+        ):
+            raise ValueError(
+                'frame_normal="pivot" requires frame_pivot_direction and frame_orient="constant"'
+            )
+        return self
+
+
+class SweepOp(SweepFrameOptions):
     """Constant-section sweep along a trajectory sketch/curve.
 
     Section coordinate frame (``PRO_FRAME_NORM_ORIGIN`` + ``PRO_FRAME_MIN`` +
@@ -2677,7 +2709,9 @@ class SweepOp(StrictModel):
     - ``u_axis``: projection of global X onto the normal plane (or Y when tangent // X).
     - ``v_axis``: ``normal x u_axis`` (right-handed).
     The exact runtime frame and vertex deviation check are returned in
-    ``sweep_geometry``.
+    ``sweep_geometry``. The automatic frame rotation-minimizes along the path; pass
+    ``frame_normal="pivot"`` + ``frame_orient="constant"`` with a pivot axis when the
+    section must keep a fixed orientation relative to an axis (threads).
     """
 
     op: Literal["sweep"]
@@ -2702,6 +2736,51 @@ class SweepOp(StrictModel):
         )
         if isinstance(self.trajectory, list) and not self.trajectory:
             raise ValueError("Sweep trajectory cannot be empty")
+        return self
+
+
+class EquationCurveOp(StrictModel):
+    op: Literal["datum_curve_equation"]
+    label: Label
+    equations: Annotated[str, Field(min_length=1, max_length=4000)]
+    system: Literal["cylindrical", "cartesian", "spherical"] = "cylindrical"
+    param_min: float = 0.0
+    param_max: float = 1.0
+    reference_csys: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def parameter_span(self):
+        if not self.param_max > self.param_min:
+            raise ValueError("param_max must exceed param_min")
+        return self
+
+
+class HelicalSweepOp(SweepFrameOptions):
+    op: Literal["helical_sweep"]
+    label: Label
+    radius: Positive
+    pitch: Positive
+    length: Positive
+    start_z: float = 0.0
+    hand: Literal["right", "left"] = "right"
+    mode: Literal["add", "cut"] = "cut"
+    profile: Annotated[list[Entity], Field(min_length=1, max_length=500)]
+    dimensions: list[SketchDimension] = []
+    constraints: list[SketchConstraint] = []
+    thin: float | None = Field(default=None, gt=0)
+    system: Literal["cylindrical", "cartesian"] = "cylindrical"
+    equations: Annotated[str, Field(min_length=1, max_length=4000)] | None = None
+    reference_csys: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def profile_valid(self):
+        SketchOp(
+            label=self.label,
+            op="sketch",
+            entities=self.profile,
+            dimensions=self.dimensions,
+            constraints=self.constraints,
+        )
         return self
 
 
@@ -4842,6 +4921,8 @@ Operation = Annotated[
         PatternOp,
         MirrorOp,
         SweepOp,
+        HelicalSweepOp,
+        EquationCurveOp,
         LoftOp,
         DraftOp,
         SheetmetalWallOp,
